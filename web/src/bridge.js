@@ -7,6 +7,8 @@ const nativeHandler = window.webkit?.messageHandlers?.house;
 export const isNativeShell = Boolean(nativeHandler);
 export const isBridge = !isNativeShell && window.__HOUSE_BOOT__?.bridge === true;
 export const isNative = isNativeShell || isBridge;
+export const bridgeUser = isBridge ? window.__HOUSE_BOOT__?.user || null : null;
+export const bridgePermissions = isBridge ? window.__HOUSE_BOOT__?.permissions || null : null;
 
 function detectBridgePlatform() {
   if (typeof matchMedia === 'function' && matchMedia('(max-width: 768px), (pointer: coarse)').matches) {
@@ -79,9 +81,13 @@ function connectWs() {
     }
   });
 
-  socket.addEventListener('close', () => {
+  socket.addEventListener('close', (ev) => {
     if (ws !== socket) return;
     ws = null;
+    if (ev.code === 4001) {
+      location.reload();
+      return;
+    }
     emitBridgeStatus('reconnecting');
     wsRetryTimer = setTimeout(connectWs, wsRetryDelay);
     wsRetryDelay = Math.min(wsRetryDelay * 1.6, 15_000);
@@ -108,8 +114,12 @@ export function post(type, payload = {}) {
     location.href = `./?${qs.toString()}`;
     return;
   }
+  if (type === 'openAccount') {
+    location.href = './?mode=account';
+    return;
+  }
   if (type === 'selectPlan' && payload.plan) {
-    sendWsMessage({ type, ...payload });
+    if (bridgePermissions?.planWrite) sendWsMessage({ type, ...payload });
     const url = new URL(location.href);
     url.searchParams.delete('mode');
     url.searchParams.delete('section');
@@ -118,7 +128,8 @@ export function post(type, payload = {}) {
     return;
   }
   if (type === 'close') {
-    if (new URLSearchParams(location.search).get('mode') === 'editor') {
+    const mode = new URLSearchParams(location.search).get('mode');
+    if (mode === 'editor' || mode === 'account') {
       location.href = './';
     }
     return;

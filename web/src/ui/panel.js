@@ -11,7 +11,7 @@ import { MODE_COLORS } from '../three/ac.js';
 import { AC_SWINGS, AC_TIMER_STEPS, PALETTE_COLORS } from '../store.js';
 import { FESTIVE_PALETTES, FESTIVE_EFFECTS } from '../config.js';
 import { t, tc, tn, formatDuration, formatNumber } from '../i18n.js';
-import { haptic, isPhone, isNative, post } from '../bridge.js';
+import { haptic, isPhone, isNativeShell, bridgePermissions, post } from '../bridge.js';
 import { createCameraFeeds, cameraSheet, cameraTile } from './camera.js';
 import { christmasSeason } from '../config.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
@@ -686,7 +686,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     }
     const look = tree ? t('Style, height, colour, baubles and topper are set in the editor.') : t('Style and length are set in the editor.');
     nodes.push(h('div.sheet-note.festive-note', icon(festiveIcon(cfg), 20), h('span', look),
-      isNative ? h('button.pill', { onclick: () => post('openEditor', { section: `light:${id}` }) }, icon('edit', 13, 2.2), t('Change the look')) : null));
+      (isNativeShell || bridgePermissions?.planWrite) ? h('button.pill', { onclick: () => post('openEditor', { section: `light:${id}` }) }, icon('edit', 13, 2.2), t('Change the look')) : null));
     return {
       nodes,
       update() {

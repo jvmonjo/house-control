@@ -10,7 +10,38 @@ docker compose up -d --build
 
 Open `http://<server-ip>:8099` in your browser.
 
-All persistent data (your saved floor plan, active plan choice, and encrypted-at-rest integration credentials in `/data/secrets` with mode `0600`) lives in the `/data` volume.
+On first launch, the **setup wizard** guides you to create the initial **Admin** account. All integration credentials, users, sessions, and API token records are stored **encrypted at rest with AES-256-GCM** inside `/data/secrets/*.enc` and `/data/auth/*.enc` (mode `0600`).
+
+## Encryption at rest (AES-256-GCM)
+
+The bridge encrypts every sensitive store using AES-256-GCM with random 12-byte IVs and per-store Additional Authenticated Data (AAD, e.g. `secret:homeassistant`, `auth:users`).
+
+Master key resolution order:
+1. **`HOUSE_MASTER_KEY_FILE`** (or `/run/secrets/house_master_key` when mounted as a Docker secret).
+2. **`HOUSE_MASTER_KEY`** environment variable (64 hex chars for a raw 256-bit key, `base64:<32-bytes>`, or a passphrase derived via `scrypt`).
+3. **Automatic fallback**: `<DATA_DIR>/.master.key` (randomly generated 256-bit key, mode `0600`).
+
+> For stronger separation of key and ciphertext, prefer mounting an external Docker secret or passing `HOUSE_MASTER_KEY` rather than relying on `/data/.master.key`.
+
+**Legacy migration:** If an older plaintext `/data/secrets/<service>.json` file is found on startup, it is automatically encrypted into `/data/secrets/<service>.enc` and the plaintext file is deleted.
+
+## Users, roles & authorization (RBAC)
+
+Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified with `timingSafeEqual`. Failed logins are rate-limited (`10` failures per 15 minutes per IP + username).
+
+| Permission | `admin` | `member` | `guest` |
+| --- | :---: | :---: | :---: |
+| View floor plan & device state | Yes | Yes | Yes |
+| Control lights, ACs, TVs, vacuums | Yes | Yes | No |
+| View cameras (snapshots / proxy / HLS) | Yes | Yes | Optional (`allowCameras`) |
+| Edit floor plan & switch server active plan | Yes | No | No |
+| Manage Home Assistant / Hue / Homebridge | Yes | No | No |
+| Manage users & view vault encryption status | Yes | No | No |
+| Manage own sessions & personal API tokens | Yes | Yes | Yes |
+
+- **Last-admin protection:** The bridge prevents deleting, disabling, or demoting the last active `admin`.
+- **Stateful sessions:** Stored hashed in `auth/sessions.enc` (30-day TTL, `HttpOnly; SameSite=Lax`, plus `Secure` over HTTPS). Revoking a session or disabling/deleting a user immediately closes their active WebSocket connections (`4001`).
+- **Personal API tokens:** Created inside **Account → API tokens** with a role capped at the owner's role and optional expiration. Tokens are prefixed with `hc_`, shown only once, and stored hashed (SHA-256). Use via `Authorization: Bearer <token>` or `?token=<token>`.
 
 ## Environment variables
 
@@ -18,17 +49,19 @@ All persistent data (your saved floor plan, active plan choice, and encrypted-at
 | --- | --- | --- |
 | `PORT` | `8099` | HTTP & WebSocket listening port. |
 | `HOST` | `0.0.0.0` | Network interface to bind to. |
-| `DATA_DIR` | `/data` | Directory for `plan.json`, `settings.json`, and `secrets/`. |
+| `DATA_DIR` | `/data` | Directory for `plan.json`, `settings.json`, `secrets/`, and `auth/`. |
 | `STATIC_DIR` | `/app/public` | Built web UI directory (set automatically in the container). |
-| `HOUSE_PASSWORD` | _(unset)_ | Optional password for the PWA sign-in screen. |
-| `HOUSE_TOKEN` | _(unset)_ | Optional bearer token for API/WebSocket clients (`Authorization: Bearer <token>` or `?token=<token>`). |
+| `HOUSE_MASTER_KEY` | _(unset)_ | 32-byte hex key, `base64:...`, or passphrase for AES-256-GCM encryption at rest. |
+| `HOUSE_MASTER_KEY_FILE` | `/run/secrets/house_master_key` (if present) | Path to a file containing the master key. |
+| `HOUSE_ADMIN_USER` | _(unset)_ | Optional headless bootstrap username for the first admin (only when no users exist). |
+| `HOUSE_ADMIN_PASSWORD` | _(unset)_ | Optional headless bootstrap password for the first admin (only when no users exist). |
+| `HOUSE_PASSWORD` | _(deprecated)_ | Legacy single-password bootstrap: creates user `admin` if no users exist yet. |
+| `HOUSE_TOKEN` | _(deprecated)_ | Legacy API token bootstrap: creates a seeded admin API token if no tokens exist yet. |
 | `TZ` | `UTC` | Timezone for container logs. |
-
-If neither `HOUSE_PASSWORD` nor `HOUSE_TOKEN` is set, authentication is disabled (recommended only inside a trusted LAN or behind your own reverse proxy with auth).
 
 ## Supported integrations
 
-Open the gear menu → **Connections** (or `?mode=editor&section=connections`) to configure:
+Open the gear menu → **Connections** (admin only) to configure:
 
 - **Home Assistant** — long-lived access token; lights, switches, climate/AC, temperature sensors, cameras (snapshots & HLS/MJPEG streams), vacuums, and media players, with live WebSocket `state_changed` updates.
 - **Philips Hue** — CLIP v2 over HTTPS on your local Hue Bridge (with self-signed cert support and live SSE updates). Press the round link button to pair.

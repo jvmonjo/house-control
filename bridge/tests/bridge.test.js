@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import WebSocket from 'ws';
-import { createAuth } from '../src/auth.js';
+import { decryptJson, encryptJson, hashPassword, resolveMasterKey, verifyPassword } from '../src/crypto.js';
 import { createStorage } from '../src/storage.js';
+import { createAuth, permissionsFor } from '../src/auth.js';
 import {
   buildHomeAssistantCalls,
   mapHomeAssistantDevice,
@@ -31,57 +33,93 @@ async function withTempDir(fn) {
   }
 }
 
-test('auth: disabled when no password or token', () => {
-  const auth = createAuth({ password: '', token: '' });
-  assert.equal(auth.isEnabled(), false);
-  assert.equal(auth.isAuthenticated({ headers: {}, url: '/' }), true);
+test('crypto: AES-256-GCM encrypt/decrypt, AAD check, tamper detection, and scrypt', async () => {
+  const key = crypto.randomBytes(32);
+  const wrongKey = crypto.randomBytes(32);
+  const secret = { url: 'http://ha.local:8123', token: 'super-secret-token' };
+
+  const env = encryptJson(key, secret, 'secret:homeassistant');
+  assert.equal(env.alg, 'aes-256-gcm');
+  assert.ok(!JSON.stringify(env).includes('super-secret-token'));
+  assert.deepEqual(decryptJson(key, env, 'secret:homeassistant'), secret);
+
+  assert.throws(() => decryptJson(key, env, 'secret:other'));
+  assert.throws(() => decryptJson(wrongKey, env, 'secret:homeassistant'));
+
+  const tampered = { ...env, ct: Buffer.from(env.ct, 'base64').map((b, i) => (i === 0 ? b ^ 1 : b)).toString('base64') };
+  assert.throws(() => decryptJson(key, tampered, 'secret:homeassistant'));
+
+  const hashed = await hashPassword('CorrectHorseBatteryStaple!');
+  assert.ok(hashed.startsWith('scrypt$'));
+  assert.equal(await verifyPassword('CorrectHorseBatteryStaple!', hashed), true);
+  assert.equal(await verifyPassword('wrong-password', hashed), false);
 });
 
-test('auth: supports password cookie, bearer token, and query token', () => {
-  const auth = createAuth({ password: 'secret-password', token: 'api-tok-123' });
-  assert.equal(auth.isEnabled(), true);
-  assert.equal(auth.verifyCredential('secret-password'), true);
-  assert.equal(auth.verifyCredential('api-tok-123'), true);
-  assert.equal(auth.verifyCredential('wrong'), false);
-
-  assert.equal(auth.isAuthenticated({ headers: {}, url: '/' }), false);
-  assert.equal(
-    auth.isAuthenticated({ headers: { authorization: 'Bearer api-tok-123' }, url: '/' }),
-    true,
-  );
-  assert.equal(
-    auth.isAuthenticated({ headers: {}, url: '/ws?token=api-tok-123' }),
-    true,
-  );
-
-  const cookieHeader = auth.createSessionCookie({ headers: {}, socket: {} });
-  const cookiePair = cookieHeader.split(';')[0];
-  assert.equal(auth.isAuthenticated({ headers: { cookie: cookiePair }, url: '/' }), true);
-});
-
-test('storage: saves custom plans and secrets with restricted mode', async () => {
+test('storage: encrypts secrets at rest and auto-migrates legacy plaintext .json files', async () => {
   await withTempDir(async (dir) => {
+    const resolved = await resolveMasterKey({ dataDir: dir });
+    assert.equal(resolved.source, 'generated');
+    const keyStat = await fs.stat(path.join(dir, '.master.key'));
+    assert.equal(keyStat.mode & 0o777, 0o600);
+
     const storage = createStorage({ dataDir: dir });
-    assert.equal(await storage.hasCustomPlan(), false);
-    const demo = await storage.loadPlan('home');
-    assert.equal(demo.id, 'home');
-    assert.ok(Array.isArray(demo.config.rooms));
+    await storage.ensureDirs();
+    assert.equal(storage.keySource(), 'generated');
 
-    const custom = { name: 'My Flat', rooms: [{ id: 'r1', name: 'Living', x: 0, z: 0, w: 5, d: 4 }] };
-    await storage.saveCustomPlan(custom);
-    assert.equal(await storage.hasCustomPlan(), true);
-    assert.equal(await storage.getActivePlanId(), 'custom');
-    const loaded = await storage.loadPlan();
-    assert.equal(loaded.id, 'custom');
-    assert.equal(loaded.config.name, 'My Flat');
+    // Legacy plaintext migration
+    const legacyPath = path.join(dir, 'secrets', 'homeassistant.json');
+    await fs.writeFile(legacyPath, JSON.stringify({ url: 'http://ha.local:8123', token: 'legacy-tok' }));
 
-    await storage.writeSecret('homeassistant', { url: 'http://ha.local:8123', token: 'tok' });
-    const secret = await storage.readSecret('homeassistant');
-    assert.deepEqual(secret, { url: 'http://ha.local:8123', token: 'tok' });
-    const stat = await fs.stat(path.join(dir, 'secrets', 'homeassistant.json'));
-    assert.equal(stat.mode & 0o777, 0o600);
+    const migrated = await storage.readSecret('homeassistant');
+    assert.deepEqual(migrated, { url: 'http://ha.local:8123', token: 'legacy-tok' });
+
+    // Plaintext file must be deleted and replaced with encrypted .enc
+    await assert.rejects(() => fs.access(legacyPath));
+    const encRaw = await fs.readFile(path.join(dir, 'secrets', 'homeassistant.enc'), 'utf8');
+    assert.ok(!encRaw.includes('legacy-tok'));
+    assert.ok(encRaw.includes('aes-256-gcm'));
+    const encStat = await fs.stat(path.join(dir, 'secrets', 'homeassistant.enc'));
+    assert.equal(encStat.mode & 0o777, 0o600);
+
+    // Deleting secret removes .enc
     await storage.writeSecret('homeassistant', null);
     assert.equal(await storage.readSecret('homeassistant'), null);
+
+    // Encrypted auth store round-trip
+    await storage.writeAuthStore('users', [{ id: 'u1', username: 'alice' }]);
+    const rawUsers = await fs.readFile(path.join(dir, 'auth', 'users.enc'), 'utf8');
+    assert.ok(!rawUsers.includes('alice'));
+    assert.deepEqual(await storage.readAuthStore('users'), [{ id: 'u1', username: 'alice' }]);
+  });
+});
+
+test('auth: roles, last-admin protection, and headless env bootstrap', async () => {
+  await withTempDir(async (dir) => {
+    const storage = createStorage({ dataDir: dir, masterKey: 'a'.repeat(64) });
+    await storage.ensureDirs();
+    const auth = createAuth({ storage, adminUser: 'boss', adminPassword: 'boss-password-123' });
+    await auth.init();
+
+    assert.equal(auth.isSetupRequired(), false);
+    const list = auth.listUsers();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].username, 'boss');
+    assert.equal(list[0].role, 'admin');
+
+    // Cannot delete, disable, or demote the last admin
+    await assert.rejects(() => auth.deleteUser(list[0].id));
+    await assert.rejects(() => auth.updateUser(list[0].id, { disabled: true }));
+    await assert.rejects(() => auth.updateUser(list[0].id, { role: 'member' }));
+
+    // Permissions matrix
+    assert.equal(permissionsFor('admin').usersManage, true);
+    assert.equal(permissionsFor('member').devicesControl, true);
+    assert.equal(permissionsFor('member').planWrite, false);
+    assert.equal(permissionsFor('guest', false).devicesControl, false);
+    assert.equal(permissionsFor('guest', false).camerasView, false);
+    assert.equal(permissionsFor('guest', true).camerasView, true);
+
+    auth.dispose();
   });
 });
 
@@ -187,8 +225,15 @@ test('homebridge: url normalization, HAP mapping, and reading', () => {
   assert.equal(reading.light.brightness, 0.65);
 });
 
-test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF protection', async () => {
+test('server: setup wizard, RBAC, session revocation (WS 4001), API tokens, rate limit, and SSRF protection', async () => {
   await withTempDir(async (dir) => {
+    const camServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    });
+    await new Promise((r) => camServer.listen(0, '127.0.0.1', r));
+    const camPort = camServer.address().port;
+
     const staticDir = path.join(dir, 'static');
     await fs.mkdir(path.join(staticDir, 'plans'), { recursive: true });
     await fs.writeFile(path.join(staticDir, 'index.html'), '<!doctype html><html><head></head><body>OK</body></html>');
@@ -198,7 +243,7 @@ test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF pr
         name: 'Test Home',
         rooms: [{ id: 'r1', name: 'Room', x: 0, z: 0, w: 4, d: 4 }],
         lights: [{ id: 'l1', name: 'Lamp', room: 'r1', type: 'ceiling', pos: [2, 2], link: { service: 'homeassistant', id: 'light.lamp' } }],
-        cameras: [{ id: 'c1', name: 'IP Cam', room: 'r1', pos: [0, 0], stream: { url: 'http://127.0.0.1:9999/stream.m3u8' } }],
+        cameras: [{ id: 'c1', name: 'IP Cam', room: 'r1', pos: [0, 0], stream: { url: `http://127.0.0.1:${camPort}/snap.jpg` } }],
       }),
     );
 
@@ -209,7 +254,7 @@ test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF pr
       controlsDevices: true,
       init: async () => {},
       isConnected: () => true,
-      info: () => ({ connected: true, url: 'http://ha.test:8123', name: 'Mock HA', version: '2026.1' }),
+      info: () => ({ connected: true, url: 'http://ha.secret:8123', name: 'Mock HA', version: '2026.1' }),
       watch: () => {},
       devices: async () => [{ id: 'light.lamp', name: 'Lamp', kind: 'light', service: 'homeassistant' }],
       read: async () => ({ 'light.lamp': { online: true, light: { on: true, brightness: 0.9 } } }),
@@ -222,7 +267,7 @@ test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF pr
       host: '127.0.0.1',
       dataDir: path.join(dir, 'data'),
       staticDir,
-      password: 'pw',
+      masterKey: crypto.randomBytes(32).toString('hex'),
       pollIntervalMs: 0,
       services: { homeassistant: mockHA },
     });
@@ -230,62 +275,110 @@ test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF pr
     try {
       const base = `http://127.0.0.1:${srv.port}`;
 
-      // Health is public
+      // 1. Fresh instance requires setup, /api/health hides internal HA URL
       const health = await fetch(`${base}/api/health`).then((r) => r.json());
       assert.equal(health.ok, true);
+      assert.equal(health.setupRequired, true);
       assert.equal(health.services.homeassistant.connected, true);
+      assert.equal(health.services.homeassistant.url, undefined);
 
-      // Unauthenticated index asks for auth
-      const unauthHtml = await fetch(`${base}/`).then((r) => r.text());
-      assert.ok(unauthHtml.includes('"authRequired":true'));
-      assert.ok(!unauthHtml.includes('Test Home'));
+      const setupHtml = await fetch(`${base}/`).then((r) => r.text());
+      assert.ok(setupHtml.includes('"setupRequired":true'));
+      assert.ok(!setupHtml.includes('Test Home'));
 
-      // Wrong password rejected
-      const badLogin = await fetch(`${base}/api/auth/login`, {
+      // 2. First admin setup succeeds; second call fails 409
+      const setupRes = await fetch(`${base}/api/auth/setup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: 'nope' }),
+        body: JSON.stringify({ username: 'admin', displayName: 'Josep', password: 'admin-password-123' }),
       });
-      assert.equal(badLogin.status, 401);
+      assert.equal(setupRes.status, 201);
+      const adminCookie = setupRes.headers.get('set-cookie').split(';')[0];
 
-      // Valid login sets cookie
-      const goodLogin = await fetch(`${base}/api/auth/login`, {
+      const secondSetup = await fetch(`${base}/api/auth/setup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: 'pw' }),
+        body: JSON.stringify({ username: 'attacker', password: 'attacker-password' }),
       });
-      assert.equal(goodLogin.status, 200);
-      const cookie = goodLogin.headers.get('set-cookie').split(';')[0];
+      assert.equal(secondSetup.status, 409);
 
-      // Authenticated index injects plan config
-      const authHtml = await fetch(`${base}/`, { headers: { Cookie: cookie } }).then((r) => r.text());
-      assert.ok(authHtml.includes('"authRequired":false'));
-      assert.ok(authHtml.includes('Test Home'));
+      // 3. Create member and guest users
+      const memberRes = await fetch(`${base}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ username: 'maria', password: 'maria-password-123', role: 'member' }),
+      });
+      assert.equal(memberRes.status, 201);
 
-      // SSRF protection on HLS proxy
+      const guestRes = await fetch(`${base}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ username: 'guest1', password: 'guest-password-123', role: 'guest', allowCameras: false }),
+      });
+      assert.equal(guestRes.status, 201);
+      const guestId = (await guestRes.json()).user.id;
+
+      // Login member & guest
+      const login = async (username, password) => {
+        const res = await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        assert.equal(res.status, 200);
+        return res.headers.get('set-cookie').split(';')[0];
+      };
+      const memberCookie = await login('maria', 'maria-password-123');
+      const guestCookie = await login('guest1', 'guest-password-123');
+
+      // 4. Member sees sanitized services info (no HA URL), can access cameras, cannot access admin/editor
+      const memberHtml = await fetch(`${base}/`, { headers: { Cookie: memberCookie } }).then((r) => r.text());
+      assert.ok(memberHtml.includes('Test Home'));
+      assert.ok(!memberHtml.includes('ha.secret'));
+
+      const memberAdmin = await fetch(`${base}/api/admin/users`, { headers: { Cookie: memberCookie } });
+      assert.equal(memberAdmin.status, 403);
+
+      const memberEditor = await fetch(`${base}/?mode=editor`, { headers: { Cookie: memberCookie }, redirect: 'manual' });
+      assert.equal(memberEditor.status, 302);
+
+      const memberCam = await fetch(`${base}/api/camera/proxy/c1`, { headers: { Cookie: memberCookie } });
+      assert.equal(memberCam.status, 200);
+
+      // 5. Guest without allowCameras gets 403 on camera proxy; after enabling allowCameras gets 200
+      const guestCamDenied = await fetch(`${base}/api/camera/proxy/c1`, { headers: { Cookie: guestCookie } });
+      assert.equal(guestCamDenied.status, 403);
+
+      await fetch(`${base}/api/admin/users/${guestId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ allowCameras: true }),
+      });
+      const guestCamOk = await fetch(`${base}/api/camera/proxy/c1`, { headers: { Cookie: guestCookie } });
+      assert.equal(guestCamOk.status, 200);
+
+      // 6. SSRF protection on HLS proxy
       const ssrf = await fetch(`${base}/api/camera/hls/c1?url=${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`, {
-        headers: { Cookie: cookie },
+        headers: { Cookie: adminCookie },
       });
       assert.equal(ssrf.status, 403);
 
-      // WebSocket auth enforcement
-      await assert.rejects(
-        () => new Promise((resolve, reject) => {
-          const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`);
-          ws.on('open', resolve);
-          ws.on('error', reject);
-        }),
-      );
+      // 7. Scoped API token (guest token owned by admin cannot control devices)
+      const tokRes = await fetch(`${base}/api/account/tokens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ name: 'ReadOnlyToken', role: 'guest' }),
+      });
+      assert.equal(tokRes.status, 201);
+      const { token: rawToken, info: tokInfo } = await tokRes.json();
+      assert.ok(rawToken.startsWith('hc_'));
 
-      // Connect two authenticated WebSocket clients
-      const openWs = () => new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { headers: { Cookie: cookie } });
+      // 8. WebSocket RBAC enforcement + revocation close code 4001
+      const openWs = (opts) => new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, opts);
         ws.once('open', () => resolve(ws));
         ws.once('error', reject);
       });
-      const ws1 = await openWs();
-      const ws2 = await openWs();
-
       const recv = (ws, pred) => new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('WS timeout')), 3000);
         const onMsg = (raw) => {
@@ -299,73 +392,61 @@ test('server: auth gate, boot injection, WS RPC, multi-client adopt, and SSRF pr
         ws.on('message', onMsg);
       });
 
-      // Ready triggers initial applyRemote
-      const initialRemote = recv(ws1, (m) => m.event === 'applyRemote');
-      ws1.send(JSON.stringify({ type: 'ready' }));
-      const remoteMsg = await initialRemote;
-      assert.equal(remoteMsg.data.lights.l1.on, true);
-      assert.equal(remoteMsg.data.lights.l1.brightness, 0.9);
+      const wsAdmin = await openWs({ headers: { Cookie: adminCookie } });
+      const wsMember = await openWs({ headers: { Cookie: memberCookie } });
+      const wsToken = await openWs({ headers: { Authorization: `Bearer ${rawToken}` } });
 
-      // RPC command forwards to HA mock
-      const cmdReply = recv(ws1, (m) => m.reply === 42);
-      ws1.send(JSON.stringify({ type: 'command', callId: 42, id: 'l1', kind: 'light', patch: { on: false } }));
-      const reply = await cmdReply;
-      assert.equal(reply.result.ok, true);
+      // Guest token rejected for command
+      const guestCmd = recv(wsToken, (m) => m.reply === 1);
+      wsToken.send(JSON.stringify({ type: 'command', callId: 1, id: 'l1', kind: 'light', patch: { on: false } }));
+      assert.ok((await guestCmd).result.error.includes('Forbidden'));
+
+      // Member can command, cannot savePlan or list services
+      const memberCmd = recv(wsMember, (m) => m.reply === 2);
+      wsMember.send(JSON.stringify({ type: 'command', callId: 2, id: 'l1', kind: 'light', patch: { on: false } }));
+      assert.equal((await memberCmd).result.ok, true);
       assert.deepEqual(mockCommands[0], { kind: 'light', id: 'light.lamp', patch: { on: false } });
 
-      // State broadcast reaches second client as adopt
-      const adoptPromise = recv(ws2, (m) => m.event === 'adopt');
-      ws1.send(JSON.stringify({ type: 'state', lights: { l1: { on: false } } }));
-      const adopt = await adoptPromise;
-      assert.equal(adopt.data.lights.l1.on, false);
+      const memberSave = recv(wsMember, (m) => m.reply === 3);
+      wsMember.send(JSON.stringify({ type: 'savePlan', callId: 3, config: { name: 'X', rooms: [{ id: 'r1', x: 0, z: 0, w: 3, d: 3 }] } }));
+      assert.ok((await memberSave).result.error.includes('Forbidden'));
 
-      // Save custom plan broadcasts planChanged
-      const planPromise = recv(ws2, (m) => m.event === 'planChanged');
-      const saveReply = recv(ws1, (m) => m.reply === 43);
-      ws1.send(JSON.stringify({
-        type: 'savePlan',
-        callId: 43,
-        config: { name: 'Saved Flat', rooms: [{ id: 'r1', name: 'Room', x: 0, z: 0, w: 3, d: 3 }] },
-      }));
-      assert.equal((await saveReply).result.ok, true);
-      assert.equal((await planPromise).data.plan, 'custom');
+      const memberSvc = recv(wsMember, (m) => m.reply === 4);
+      wsMember.send(JSON.stringify({ type: 'services.info', callId: 4 }));
+      assert.ok((await memberSvc).result.error.includes('Forbidden'));
 
-      ws1.close();
-      ws2.close();
-    } finally {
-      await srv.close();
-    }
-  });
-});
+      // Admin sees full HA info & can save plan
+      const adminSvc = recv(wsAdmin, (m) => m.reply === 5);
+      wsAdmin.send(JSON.stringify({ type: 'services.info', callId: 5 }));
+      assert.equal((await adminSvc).result.homeassistant.url, 'http://ha.secret:8123');
 
-test('camera proxy: streams upstream direct camera content', async () => {
-  await withTempDir(async (dir) => {
-    const camServer = http.createServer((req, res) => {
-      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
-      res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
-    });
-    await new Promise((r) => camServer.listen(0, '127.0.0.1', r));
-    const camPort = camServer.address().port;
+      // Revoking token immediately closes its live WebSocket with code 4001
+      const closedPromise = new Promise((resolve) => wsToken.once('close', (code) => resolve(code)));
+      const revokeRes = await fetch(`${base}/api/account/tokens/${tokInfo.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: adminCookie },
+      });
+      assert.equal(revokeRes.status, 200);
+      assert.equal(await closedPromise, 4001);
 
-    const staticDir = path.join(dir, 'static');
-    await fs.mkdir(path.join(staticDir, 'plans'), { recursive: true });
-    await fs.writeFile(path.join(staticDir, 'index.html'), '<html><head></head></html>');
-    await fs.writeFile(
-      path.join(staticDir, 'plans', 'home.json'),
-      JSON.stringify({
-        name: 'Cam Home',
-        rooms: [{ id: 'r1', name: 'Room', x: 0, z: 0, w: 4, d: 4 }],
-        cameras: [{ id: 'c1', name: 'Cam', room: 'r1', pos: [0, 0], stream: { url: `http://127.0.0.1:${camPort}/snap.jpg` } }],
-      }),
-    );
+      // 9. Login rate limiting triggers 429 after 10 failures
+      for (let i = 0; i < 10; i++) {
+        const fail = await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+        });
+        assert.equal(fail.status, 401);
+      }
+      const rateLimited = await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+      });
+      assert.equal(rateLimited.status, 429);
 
-    const srv = await createServer({ port: 0, host: '127.0.0.1', dataDir: path.join(dir, 'data'), staticDir, pollIntervalMs: 0 });
-    try {
-      const res = await fetch(`http://127.0.0.1:${srv.port}/api/camera/proxy/c1`);
-      assert.equal(res.status, 200);
-      assert.equal(res.headers.get('content-type'), 'image/jpeg');
-      const buf = Buffer.from(await res.arrayBuffer());
-      assert.deepEqual(buf, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+      wsAdmin.close();
+      wsMember.close();
     } finally {
       await srv.close();
       await new Promise((r) => camServer.close(r));

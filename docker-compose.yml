@@ -10,11 +10,20 @@ services:
     environment:
       PORT: "8099"
       TZ: "Europe/Madrid"
-      # Optional authentication (leave unset to disable login screen):
-      # HOUSE_PASSWORD: "change-me"
-      # HOUSE_TOKEN: "optional-bearer-token"
+      # Recommended: external 32-byte hex master key (or use Docker secrets below)
+      # HOUSE_MASTER_KEY: "<64-hex-chars>"
+      # HOUSE_MASTER_KEY_FILE: "/run/secrets/house_master_key"
+      # Optional headless first-admin bootstrap (if omitted, use the PWA setup wizard):
+      # HOUSE_ADMIN_USER: "admin"
+      # HOUSE_ADMIN_PASSWORD: "change-me-strong-password"
+    # secrets:
+    #   - house_master_key
     # Uncomment for direct LAN access / mDNS reachability on Linux hosts:
     # network_mode: host
+
+# secrets:
+#   house_master_key:
+#     file: ./secrets/house_master_key.txt
 
 volumes:
   house-control-data:

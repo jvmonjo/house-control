@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decryptJson, encryptJson, resolveMasterKey } from './crypto.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEMO_PLANS = new Set(['home', 'studio', 'house']);
@@ -19,16 +20,40 @@ function defaultStaticDir() {
   return path.resolve(__dirname, '..', 'public');
 }
 
-export function createStorage({ dataDir = defaultDataDir(), staticDir = defaultStaticDir() } = {}) {
+export function createStorage({
+  dataDir = defaultDataDir(),
+  staticDir = defaultStaticDir(),
+  masterKey,
+  masterKeyFile,
+} = {}) {
   const planPath = path.join(dataDir, 'plan.json');
   const settingsPath = path.join(dataDir, 'settings.json');
   const secretsDir = path.join(dataDir, 'secrets');
+  const authDir = path.join(dataDir, 'auth');
 
   const demoFallbackDir = path.resolve(__dirname, '..', '..', 'web', 'public', 'plans');
+
+  let cachedKey = null;
+  let cachedKeySource = null;
 
   async function ensureDirs() {
     await fs.mkdir(dataDir, { recursive: true });
     await fs.mkdir(secretsDir, { recursive: true, mode: 0o700 });
+    await fs.mkdir(authDir, { recursive: true, mode: 0o700 });
+    if (!cachedKey) {
+      const resolved = await resolveMasterKey({ dataDir, masterKey, masterKeyFile });
+      cachedKey = resolved.key;
+      cachedKeySource = resolved.source;
+    }
+  }
+
+  async function getKey() {
+    if (!cachedKey) await ensureDirs();
+    return cachedKey;
+  }
+
+  function keySource() {
+    return cachedKeySource || 'unknown';
   }
 
   async function readJson(filePath) {
@@ -43,16 +68,16 @@ export function createStorage({ dataDir = defaultDataDir(), staticDir = defaultS
 
   async function writeJsonAtomic(filePath, data, mode) {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+    const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     const content = JSON.stringify(data, null, 2);
     await fs.writeFile(tmp, content, mode ? { mode } : undefined);
     if (mode) await fs.chmod(tmp, mode);
     await fs.rename(tmp, filePath);
   }
 
-  function safeSecretName(name) {
+  function safeStoreName(name) {
     if (!/^[a-z0-9_-]+$/i.test(String(name || ''))) {
-      throw new Error(`Invalid secret name: ${name}`);
+      throw new Error(`Invalid store name: ${name}`);
     }
     return name;
   }
@@ -135,25 +160,62 @@ export function createStorage({ dataDir = defaultDataDir(), staticDir = defaultS
     return { ok: true, id: 'custom', path: planPath };
   }
 
+  async function readEncrypted(dir, name, aadPrefix) {
+    const safe = safeStoreName(name);
+    const encFile = path.join(dir, `${safe}.enc`);
+    const envelope = await readJson(encFile);
+    if (!envelope) return null;
+    const key = await getKey();
+    return decryptJson(key, envelope, `${aadPrefix}:${safe}`);
+  }
+
+  async function writeEncrypted(dir, name, aadPrefix, data) {
+    const safe = safeStoreName(name);
+    const encFile = path.join(dir, `${safe}.enc`);
+    if (data == null) {
+      await fs.rm(encFile, { force: true });
+      return;
+    }
+    const key = await getKey();
+    const envelope = encryptJson(key, data, `${aadPrefix}:${safe}`);
+    await writeJsonAtomic(encFile, envelope, 0o600);
+  }
+
   async function readSecret(name) {
-    const file = path.join(secretsDir, `${safeSecretName(name)}.json`);
-    return readJson(file);
+    const safe = safeStoreName(name);
+    const enc = await readEncrypted(secretsDir, safe, 'secret');
+    if (enc != null) return enc;
+
+    // Seamless migration from legacy plaintext secrets/<name>.json
+    const legacyFile = path.join(secretsDir, `${safe}.json`);
+    const legacy = await readJson(legacyFile);
+    if (legacy != null) {
+      await writeSecret(safe, legacy);
+      return legacy;
+    }
+    return null;
   }
 
   async function writeSecret(name, data) {
-    const file = path.join(secretsDir, `${safeSecretName(name)}.json`);
-    if (data == null) {
-      await fs.rm(file, { force: true });
-      return;
-    }
-    await ensureDirs();
-    await writeJsonAtomic(file, data, 0o600);
+    const safe = safeStoreName(name);
+    const legacyFile = path.join(secretsDir, `${safe}.json`);
+    await writeEncrypted(secretsDir, safe, 'secret', data);
+    await fs.rm(legacyFile, { force: true });
+  }
+
+  async function readAuthStore(name) {
+    return readEncrypted(authDir, name, 'auth');
+  }
+
+  async function writeAuthStore(name, data) {
+    await writeEncrypted(authDir, name, 'auth', data);
   }
 
   return {
     dataDir,
     staticDir,
     ensureDirs,
+    keySource,
     hasCustomPlan,
     getActivePlanId,
     setActivePlanId,
@@ -161,5 +223,7 @@ export function createStorage({ dataDir = defaultDataDir(), staticDir = defaultS
     saveCustomPlan,
     readSecret,
     writeSecret,
+    readAuthStore,
+    writeAuthStore,
   };
 }

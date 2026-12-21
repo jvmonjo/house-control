@@ -1,0 +1,415 @@
+import { h } from './ui/dom.js';
+import { icon } from './ui/icons.js';
+import { t, locale } from './i18n.js';
+
+const ROLE_LABELS = () => ({
+  admin: t('Admin'),
+  member: t('Member'),
+  guest: t('Guest'),
+});
+
+const KEY_SOURCE_LABELS = () => ({
+  file: t('External key file / Docker secret'),
+  env: t('HOUSE_MASTER_KEY environment variable'),
+  generated: t('Auto-generated key file (/data/.master.key)'),
+});
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function makePasswordInput({ id, name, autocomplete, required = true, minLength = 8 }) {
+  const input = h('input', {
+    id,
+    name,
+    type: 'password',
+    autocomplete,
+    ...(required ? { required: true } : {}),
+    ...(minLength ? { minlength: String(minLength) } : {}),
+    'aria-invalid': 'false',
+  });
+  const btn = h('button.pw-toggle', { type: 'button', 'aria-pressed': 'false', 'aria-label': t('Show password') }, t('Show'));
+  btn.addEventListener('click', () => {
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    btn.textContent = showing ? t('Show') : t('Hide');
+    btn.setAttribute('aria-pressed', String(!showing));
+    btn.setAttribute('aria-label', showing ? t('Show password') : t('Hide password'));
+    input.focus();
+  });
+  return { input, el: h('div.pw-row', input, btn) };
+}
+
+export async function bootAccount(root) {
+  let tab = 'profile';
+  let me = null;
+  let users = [];
+  let message = null; // { text, bad }
+  let revealedToken = null;
+  let confirmDeleteId = null;
+
+  const statusBanner = () => (message ? h(`p.acc-msg${message.bad ? '.bad' : '.ok'}`, { role: 'status', 'aria-live': 'polite' }, message.text) : null);
+  const setMsg = (text, bad = false) => {
+    message = text ? { text, bad } : null;
+    render();
+  };
+
+  async function refresh() {
+    me = await api('./api/account/me');
+    if (me.permissions?.usersManage) {
+      const res = await api('./api/admin/users');
+      users = res.users || [];
+    } else {
+      users = [];
+    }
+    render();
+  }
+
+  function renderProfileTab() {
+    const roles = ROLE_LABELS();
+    const sources = KEY_SOURCE_LABELS();
+    const curPw = makePasswordInput({ id: 'pw-current', name: 'current-password', autocomplete: 'current-password', minLength: 1 });
+    const newPw = makePasswordInput({ id: 'pw-new', name: 'new-password', autocomplete: 'new-password', minLength: 8 });
+    const revokeOthers = h('input', { type: 'checkbox', id: 'pw-revoke-others', checked: true });
+
+    const form = h('form.acc-form',
+      h('h3', t('Change password')),
+      h('div.auth-field', h('label', { for: 'pw-current' }, t('Current password')), curPw.el),
+      h('div.auth-field', h('label', { for: 'pw-new' }, t('New password (at least 8 characters)')), newPw.el),
+      h('label.acc-check', revokeOthers, h('span', t('Sign out other active sessions'))),
+      h('button.btn.primary', { type: 'submit' }, t('Update password')),
+    );
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('./api/account/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            currentPassword: curPw.input.value,
+            newPassword: newPw.input.value,
+            revokeOtherSessions: revokeOthers.checked,
+          }),
+        });
+        curPw.input.value = '';
+        newPw.input.value = '';
+        await refresh();
+        setMsg(t('Password updated'));
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    const cards = [
+      h('section.acc-section',
+        h('div.acc-row-head',
+          h('div',
+            h('strong', me.user.displayName || me.user.username),
+            h('div.acc-muted', `@${me.user.username}`),
+          ),
+          h(`span.acc-badge.role-${me.role}`, roles[me.role] || me.role),
+        ),
+        me.vault ? h('div.acc-vault',
+          icon('lock', 14),
+          h('span', `${t('Credentials encrypted at rest')}: ${me.vault.algorithm} · ${sources[me.vault.keySource] || me.vault.keySource}`),
+        ) : null,
+      ),
+      h('section.acc-section', form),
+    ];
+    return cards;
+  }
+
+  function renderTokensTab() {
+    const roles = ROLE_LABELS();
+    const roleOptions = me.role === 'admin' ? ['admin', 'member', 'guest'] : me.role === 'member' ? ['member', 'guest'] : ['guest'];
+    const nameInput = h('input', { id: 'tok-name', name: 'token-name', type: 'text', required: true, placeholder: t('e.g. Home Assistant shortcut') });
+    const roleSelect = h('select', { id: 'tok-role' }, roleOptions.map((r) => h('option', { value: r, selected: r === me.role }, roles[r] || r)));
+    const expiryInput = h('input', { id: 'tok-days', name: 'expiry-days', type: 'number', min: '1', max: '3650', placeholder: t('Never') });
+
+    const form = h('form.acc-form',
+      h('h3', t('Create API token')),
+      h('div.acc-grid',
+        h('div.auth-field', h('label', { for: 'tok-name' }, t('Name')), nameInput),
+        h('div.auth-field', h('label', { for: 'tok-role' }, t('Role')), roleSelect),
+        h('div.auth-field', h('label', { for: 'tok-days' }, t('Expires in (days)')), expiryInput),
+      ),
+      h('button.btn.primary', { type: 'submit' }, t('Create token')),
+    );
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        const res = await api('./api/account/tokens', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: nameInput.value.trim(),
+            role: roleSelect.value,
+            expiresInDays: expiryInput.value ? Number(expiryInput.value) : null,
+          }),
+        });
+        revealedToken = res.token;
+        await refresh();
+        setMsg(t('Token created — copy it now, it will not be shown again'));
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    const revealBox = revealedToken ? h('section.acc-section.acc-reveal',
+      h('div.acc-muted', t('Copy this API token now. For security, it is stored hashed and cannot be viewed again.')),
+      h('div.acc-copy-row',
+        h('code', revealedToken),
+        h('button.btn', {
+          type: 'button',
+          onclick: async () => {
+            try { await navigator.clipboard.writeText(revealedToken); setMsg(t('Copied')); } catch { /* ignore */ }
+          },
+        }, t('Copy')),
+        h('button.btn', { type: 'button', onclick: () => { revealedToken = null; render(); } }, t('Done')),
+      ),
+    ) : null;
+
+    const list = (me.tokens || []).length
+      ? h('div.acc-list', me.tokens.map((tok) => h('div.acc-item',
+        h('div.acc-item-main',
+          h('strong', tok.name),
+          h('div.acc-muted', [tok.prefix, tok.username && `@${tok.username}`, `${t('Last used')}: ${formatDate(tok.lastUsedAt)}`, tok.expiresAt ? `${t('Expires')}: ${formatDate(tok.expiresAt)}` : t('No expiry')].filter(Boolean).join(' · ')),
+        ),
+        h(`span.acc-badge.role-${tok.role}`, roles[tok.role] || tok.role),
+        h('button.btn.danger', {
+          type: 'button',
+          onclick: async () => {
+            try {
+              await api(`./api/account/tokens/${encodeURIComponent(tok.id)}`, { method: 'DELETE' });
+              await refresh();
+              setMsg(t('Token revoked'));
+            } catch (err) {
+              setMsg(err.message, true);
+            }
+          },
+        }, t('Revoke')),
+      )))
+      : h('p.acc-muted', t('No API tokens yet.'));
+
+    return [revealBox, h('section.acc-section', form), h('section.acc-section', h('h3', t('Active tokens')), list)];
+  }
+
+  function renderSessionsTab() {
+    const list = (me.sessions || []).length
+      ? h('div.acc-list', me.sessions.map((s) => h('div.acc-item',
+        h('div.acc-item-main',
+          h('strong', s.current ? t('This device') : (s.userAgent || t('Browser session')).slice(0, 64)),
+          h('div.acc-muted', [s.ip, `${t('Last active')}: ${formatDate(s.lastSeenAt)}`].filter(Boolean).join(' · ')),
+        ),
+        s.current ? h('span.acc-badge.role-admin', t('Current')) : null,
+        h('button.btn.danger', {
+          type: 'button',
+          onclick: async () => {
+            try {
+              await api(`./api/account/sessions/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
+              if (s.current) { location.reload(); return; }
+              await refresh();
+              setMsg(t('Session revoked'));
+            } catch (err) {
+              setMsg(err.message, true);
+            }
+          },
+        }, t('Revoke')),
+      )))
+      : h('p.acc-muted', t('No active sessions.'));
+    return [h('section.acc-section', h('h3', t('Active sessions')), list)];
+  }
+
+  function renderUsersTab() {
+    const roles = ROLE_LABELS();
+    const uName = h('input', { id: 'new-user-name', name: 'new-username', type: 'text', required: true, minlength: '2', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'none', autocomplete: 'off' });
+    const uDisplay = h('input', { id: 'new-user-display', name: 'new-display-name', type: 'text', autocomplete: 'off' });
+    const uPw = makePasswordInput({ id: 'new-user-pw', name: 'new-user-password', autocomplete: 'new-password', minLength: 8 });
+    const uRole = h('select', { id: 'new-user-role' },
+      h('option', { value: 'member', selected: true }, roles.member),
+      h('option', { value: 'guest' }, roles.guest),
+      h('option', { value: 'admin' }, roles.admin),
+    );
+    const uCam = h('input', { type: 'checkbox', id: 'new-user-cam' });
+    const camRow = h('label.acc-check', { hidden: true }, uCam, h('span', t('Allow cameras for guest')));
+    uRole.addEventListener('change', () => { camRow.hidden = uRole.value !== 'guest'; });
+
+    const form = h('form.acc-form',
+      h('h3', t('Add user')),
+      h('div.acc-grid',
+        h('div.auth-field', h('label', { for: 'new-user-name' }, t('Username')), uName),
+        h('div.auth-field', h('label', { for: 'new-user-display' }, t('Display name')), uDisplay),
+        h('div.auth-field', h('label', { for: 'new-user-role' }, t('Role')), uRole),
+      ),
+      h('div.auth-field', h('label', { for: 'new-user-pw' }, t('Password (at least 8 characters)')), uPw.el),
+      camRow,
+      h('button.btn.primary', { type: 'submit' }, t('Create user')),
+    );
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('./api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: uName.value.trim(),
+            displayName: uDisplay.value.trim(),
+            password: uPw.input.value,
+            role: uRole.value,
+            allowCameras: uCam.checked,
+          }),
+        });
+        await refresh();
+        setMsg(t('User created'));
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    const userList = h('div.acc-list', users.map((u) => {
+      const roleSel = h('select.acc-mini-select', { 'aria-label': t('Role') },
+        ['admin', 'member', 'guest'].map((r) => h('option', { value: r, selected: u.role === r }, roles[r])),
+      );
+      roleSel.addEventListener('change', async () => {
+        try {
+          await api(`./api/admin/users/${encodeURIComponent(u.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ role: roleSel.value }),
+          });
+          await refresh();
+          setMsg(t('User updated'));
+        } catch (err) {
+          roleSel.value = u.role;
+          setMsg(err.message, true);
+        }
+      });
+
+      const camToggle = u.role === 'guest'
+        ? h('button.btn', {
+          type: 'button',
+          onclick: async () => {
+            try {
+              await api(`./api/admin/users/${encodeURIComponent(u.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ allowCameras: !u.allowCameras }),
+              });
+              await refresh();
+              setMsg(t('User updated'));
+            } catch (err) {
+              setMsg(err.message, true);
+            }
+          },
+        }, u.allowCameras ? t('Cameras: on') : t('Cameras: off'))
+        : null;
+
+      const disableBtn = h('button.btn', {
+        type: 'button',
+        onclick: async () => {
+          try {
+            await api(`./api/admin/users/${encodeURIComponent(u.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ disabled: !u.disabled }),
+            });
+            await refresh();
+            setMsg(u.disabled ? t('User enabled') : t('User disabled'));
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        },
+      }, u.disabled ? t('Enable') : t('Disable'));
+
+      const deleteControl = confirmDeleteId === u.id
+        ? h('div.acc-inline-confirm',
+          h('button.btn.danger', {
+            type: 'button',
+            onclick: async () => {
+              try {
+                await api(`./api/admin/users/${encodeURIComponent(u.id)}`, { method: 'DELETE' });
+                confirmDeleteId = null;
+                await refresh();
+                setMsg(t('User deleted'));
+              } catch (err) {
+                confirmDeleteId = null;
+                setMsg(err.message, true);
+              }
+            },
+          }, t('Confirm')),
+          h('button.btn', { type: 'button', onclick: () => { confirmDeleteId = null; render(); } }, t('Cancel')),
+        )
+        : h('button.btn.danger', { type: 'button', onclick: () => { confirmDeleteId = u.id; render(); } }, t('Delete'));
+
+      return h(`div.acc-item${u.disabled ? '.disabled' : ''}`,
+        h('div.acc-item-main',
+          h('strong', `${u.displayName || u.username}${u.id === me.user.id ? ` (${t('you')})` : ''}`),
+          h('div.acc-muted', [`@${u.username}`, u.disabled && t('Disabled'), u.lastLoginAt && `${t('Last sign-in')}: ${formatDate(u.lastLoginAt)}`].filter(Boolean).join(' · ')),
+        ),
+        h('div.acc-actions', roleSel, camToggle, disableBtn, deleteControl),
+      );
+    }));
+
+    return [
+      h('section.acc-section', h('h3', t('Users')), userList),
+      h('section.acc-section', form),
+      h('section.acc-section.acc-muted',
+        h('strong', `${t('Roles')}: `),
+        `${roles.admin} (${t('full access')}) · ${roles.member} (${t('control devices and cameras')}) · ${roles.guest} (${t('read-only, optional cameras')})`,
+      ),
+    ];
+  }
+
+  function render() {
+    if (!me) return;
+    const tabs = [
+      { id: 'profile', label: t('Account') },
+      { id: 'tokens', label: t('API tokens') },
+      { id: 'sessions', label: t('Sessions') },
+    ];
+    if (me.permissions?.usersManage) tabs.push({ id: 'users', label: t('Users') });
+
+    let content;
+    if (tab === 'tokens') content = renderTokensTab();
+    else if (tab === 'sessions') content = renderSessionsTab();
+    else if (tab === 'users' && me.permissions?.usersManage) content = renderUsersTab();
+    else content = renderProfileTab();
+
+    const page = h('div.account-page',
+      h('div.account-card',
+        h('header.account-header',
+          h('button.btn', { type: 'button', onclick: () => { location.href = './'; } }, icon('back', 15), t('Back')),
+          h('h1', me.permissions?.usersManage ? t('Users & security') : t('Account')),
+          h('button.btn.danger', {
+            type: 'button',
+            onclick: async () => {
+              await fetch('./api/auth/logout', { method: 'POST' }).catch(() => {});
+              location.href = './';
+            },
+          }, t('Sign out')),
+        ),
+        h('nav.account-tabs', tabs.map((item) => h(`button.acc-tab${tab === item.id ? '.active' : ''}`, {
+          type: 'button',
+          onclick: () => { tab = item.id; message = null; render(); },
+        }, item.label))),
+        statusBanner(),
+        h('div.account-body', content),
+      ),
+    );
+    root.replaceChildren(page);
+  }
+
+  await refresh();
+}

@@ -6,7 +6,7 @@ import { createAgent } from './agent/tools.js';
 import { h, openMenu } from './ui/dom.js';
 import { phoneLayout, sameLayout } from './ui/layout.js';
 import { icon } from './ui/icons.js';
-import { isNativeShell, isBridge, isPhone, isPad, post, incoming, haptic } from './bridge.js';
+import { isNativeShell, isBridge, bridgePermissions, isPhone, isPad, post, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
 import { t } from './i18n.js';
 
@@ -269,9 +269,14 @@ async function boot() {
         { label: t('Settings…'), action: () => post('openSettings') },
         { label: t('Quit House Control'), action: () => post('quit') });
     } else if (isBridge) {
-      items.push('-',
-        { label: t('Edit home…'), action: () => post('openEditor') },
-        { label: t('Connections'), action: () => post('openEditor', { section: 'connections' }) });
+      const bridgeItems = [];
+      if (bridgePermissions?.planWrite) bridgeItems.push({ label: t('Edit home…'), action: () => post('openEditor') });
+      if (bridgePermissions?.servicesManage) bridgeItems.push({ label: t('Connections'), action: () => post('openEditor', { section: 'connections' }) });
+      bridgeItems.push({
+        label: bridgePermissions?.usersManage ? t('Users & security…') : t('Account…'),
+        action: () => post('openAccount'),
+      });
+      items.push('-', ...bridgeItems);
       if (window.__HOUSE_BOOT__?.authEnabled) {
         items.push('-', {
           label: t('Sign out'),
@@ -307,38 +312,106 @@ async function boot() {
   window.__house = { store, world, panel, config }; // handy in the dev console
 }
 
-function renderAuthGate() {
+function makePasswordField({ id, name, autocomplete, enterkeyhint = 'done', minLength }) {
   const input = h('input', {
+    id,
+    name,
     type: 'password',
-    autocomplete: 'current-password',
-    placeholder: t('Password'),
+    autocomplete,
+    enterkeyhint,
+    required: true,
+    ...(minLength ? { minlength: String(minLength) } : {}),
+    'aria-invalid': 'false',
+  });
+  const toggleBtn = h('button.pw-toggle', {
+    type: 'button',
+    'aria-label': t('Show password'),
+    'aria-pressed': 'false',
+  }, t('Show'));
+  toggleBtn.addEventListener('click', () => {
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    toggleBtn.textContent = showing ? t('Show') : t('Hide');
+    toggleBtn.setAttribute('aria-pressed', String(!showing));
+    toggleBtn.setAttribute('aria-label', showing ? t('Show password') : t('Hide password'));
+    input.focus();
+  });
+  return { input, el: h('div.pw-row', input, toggleBtn) };
+}
+
+function bindAccessibleValidation(form) {
+  const sync = (el) => {
+    if (!el?.matches?.('input, select, textarea')) return;
+    el.setAttribute('aria-invalid', el.matches(':user-invalid') ? 'true' : 'false');
+  };
+  form.querySelectorAll('input, select, textarea').forEach((el) => el.setAttribute('aria-invalid', 'false'));
+  form.addEventListener('blur', (e) => sync(e.target), true);
+  form.addEventListener('input', (e) => {
+    if (e.target.hasAttribute?.('aria-invalid')) sync(e.target);
+  });
+  form.addEventListener('invalid', (e) => sync(e.target), true);
+}
+
+function renderSetupGate() {
+  const userInput = h('input', {
+    id: 'setup-username',
+    name: 'username',
+    type: 'text',
+    autocomplete: 'username',
+    spellcheck: 'false',
+    autocorrect: 'off',
+    autocapitalize: 'none',
+    enterkeyhint: 'next',
+    minlength: '2',
     required: true,
   });
-  const errorEl = h('p.auth-error', { hidden: true });
-  const submitBtn = h('button.btn.primary.auth-submit', { type: 'submit' }, t('Sign in'));
+  const nameInput = h('input', {
+    id: 'setup-display-name',
+    name: 'display-name',
+    type: 'text',
+    autocomplete: 'name',
+    enterkeyhint: 'next',
+  });
+  const pw = makePasswordField({
+    id: 'setup-password',
+    name: 'new-password',
+    autocomplete: 'new-password',
+    minLength: 8,
+  });
+  const errorEl = h('p.auth-error', { id: 'setup-error', role: 'alert', 'aria-live': 'polite', hidden: true });
+  const submitBtn = h('button.btn.primary.auth-submit', { type: 'submit' }, t('Create admin account'));
+
   const form = h('form.auth-card',
     h('img.auth-icon', { src: './icons/icon-192.png', alt: 'House Control', width: 64, height: 64 }),
-    h('h1', 'House Control'),
-    input,
+    h('h1', t('Set up House Control')),
+    h('p.auth-sub', t('Create the first administrator account. Credentials are encrypted with AES-256-GCM.')),
+    h('div.auth-field', h('label', { for: 'setup-username' }, t('Username')), userInput),
+    h('div.auth-field', h('label', { for: 'setup-display-name' }, t('Display name')), nameInput),
+    h('div.auth-field', h('label', { for: 'setup-password' }, t('Password (at least 8 characters)')), pw.el),
     errorEl,
     submitBtn,
   );
+  bindAccessibleValidation(form);
+
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     submitBtn.disabled = true;
     errorEl.hidden = true;
     try {
-      const res = await fetch('./api/auth/login', {
+      const res = await fetch('./api/auth/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: input.value }),
+        body: JSON.stringify({
+          username: userInput.value.trim(),
+          displayName: nameInput.value.trim(),
+          password: pw.input.value,
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        errorEl.textContent = data.error || t('Sign in again');
+        errorEl.textContent = data.error || t('Could not create account');
         errorEl.hidden = false;
         submitBtn.disabled = false;
-        input.focus();
         return;
       }
       location.reload();
@@ -349,7 +422,65 @@ function renderAuthGate() {
     }
   });
   app.replaceChildren(h('div.auth-gate', form));
-  setTimeout(() => input.focus(), 50);
+  setTimeout(() => userInput.focus(), 50);
+}
+
+function renderAuthGate() {
+  const userInput = h('input', {
+    id: 'login-username',
+    name: 'username',
+    type: 'text',
+    autocomplete: 'username',
+    spellcheck: 'false',
+    autocorrect: 'off',
+    autocapitalize: 'none',
+    enterkeyhint: 'next',
+    required: true,
+  });
+  const pw = makePasswordField({
+    id: 'login-password',
+    name: 'password',
+    autocomplete: 'current-password',
+  });
+  const errorEl = h('p.auth-error', { id: 'login-error', role: 'alert', 'aria-live': 'polite', hidden: true });
+  const submitBtn = h('button.btn.primary.auth-submit', { type: 'submit' }, t('Sign in'));
+  const form = h('form.auth-card',
+    h('img.auth-icon', { src: './icons/icon-192.png', alt: 'House Control', width: 64, height: 64 }),
+    h('h1', 'House Control'),
+    h('div.auth-field', h('label', { for: 'login-username' }, t('Username')), userInput),
+    h('div.auth-field', h('label', { for: 'login-password' }, t('Password')), pw.el),
+    errorEl,
+    submitBtn,
+  );
+  bindAccessibleValidation(form);
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    submitBtn.disabled = true;
+    errorEl.hidden = true;
+    try {
+      const res = await fetch('./api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: userInput.value.trim(), password: pw.input.value }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        errorEl.textContent = data.error || t('Sign in again');
+        errorEl.hidden = false;
+        submitBtn.disabled = false;
+        pw.input.focus();
+        return;
+      }
+      location.reload();
+    } catch {
+      errorEl.textContent = t('Could not connect');
+      errorEl.hidden = false;
+      submitBtn.disabled = false;
+    }
+  });
+  app.replaceChildren(h('div.auth-gate', form));
+  setTimeout(() => userInput.focus(), 50);
 }
 
 // The floor a home on several floors was last looked at, kept per home.
@@ -378,8 +509,12 @@ async function renderShot(config, store, room) {
 }
 
 const mode = window.__HOUSE_BOOT__?.mode || new URLSearchParams(location.search).get('mode') || 'panel';
-if (window.__HOUSE_BOOT__?.authRequired) {
+if (window.__HOUSE_BOOT__?.setupRequired) {
+  renderSetupGate();
+} else if (window.__HOUSE_BOOT__?.authRequired) {
   renderAuthGate();
+} else if (mode === 'account' && isBridge) {
+  import('./bridge-account.js').then((m) => m.bootAccount(app)).catch((e) => fatal(t('Account failed to start'), e));
 } else if (mode === 'editor') {
   document.documentElement.classList.add('mode-editor');
   import('./editor/editor.js').then((m) => m.bootEditor(app)).catch((e) => fatal(t('Editor failed to start'), e));

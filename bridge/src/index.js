@@ -35,16 +35,39 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(body);
 }
 
+function sendError(res, err) {
+  const status = Number.isInteger(err?.status) ? err.status : 500;
+  sendJson(res, status, { error: err?.message || 'Internal error' });
+}
+
+function sanitizeServicesInfo(info) {
+  const out = {};
+  for (const [k, v] of Object.entries(info || {})) {
+    out[k] = { connected: Boolean(v?.connected) };
+  }
+  return out;
+}
+
 async function readJsonBody(req, maxBytes = 1024 * 1024) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > maxBytes) throw new Error('Request body too large');
+    if (total > maxBytes) {
+      const err = new Error('Request body too large');
+      err.status = 413;
+      throw err;
+    }
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString('utf8');
-  return text ? JSON.parse(text) : {};
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    const err = new Error('Invalid JSON body');
+    err.status = 400;
+    throw err;
+  }
 }
 
 function escapeJsonForScript(obj) {
@@ -137,17 +160,21 @@ export async function createServer({
   host = process.env.HOST || '0.0.0.0',
   dataDir,
   staticDir,
+  masterKey,
+  masterKeyFile,
+  adminUser,
+  adminPassword,
   password,
   token,
   pollIntervalMs = 30_000,
   services,
 } = {}) {
   const startedAt = Date.now();
-  const auth = createAuth({ password, token });
-  const storage = createStorage({ dataDir, staticDir });
+  const storage = createStorage({ dataDir, staticDir, masterKey, masterKeyFile });
   await storage.ensureDirs();
 
   const clients = new Set();
+  const wsAuth = new WeakMap();
   // Allowed origins for HLS proxy per camera id (prevents SSRF).
   const cameraOrigins = new Map();
   let lastRemoteUpdate = null;
@@ -160,6 +187,43 @@ export async function createServer({
     }
   }
 
+  function broadcastServices(info) {
+    const full = JSON.stringify({ event: 'servicesChanged', data: info });
+    const sanitized = JSON.stringify({ event: 'servicesChanged', data: sanitizeServicesInfo(info) });
+    for (const ws of clients) {
+      if (ws.readyState !== 1) continue;
+      const p = wsAuth.get(ws);
+      try { ws.send(p?.permissions?.servicesManage ? full : sanitized); } catch { /* ignore */ }
+    }
+  }
+
+  function revokeSockets({ userId, sessionId, tokenId }) {
+    for (const ws of clients) {
+      const p = wsAuth.get(ws);
+      if (!p) continue;
+      const match = sessionId
+        ? p.sessionId === sessionId
+        : tokenId
+          ? p.tokenId === tokenId
+          : userId
+            ? p.user.id === userId
+            : false;
+      if (match) {
+        try { ws.close(4001, 'Session revoked'); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  const auth = createAuth({
+    storage,
+    adminUser,
+    adminPassword,
+    legacyPassword: password,
+    legacyToken: token,
+    onRevoke: revokeSockets,
+  });
+  await auth.init();
+
   const hub = createHub({
     storage,
     services,
@@ -170,7 +234,7 @@ export async function createServer({
       broadcast({ event: 'applyRemote', data: update });
     },
     onServicesChanged(info) {
-      broadcast({ event: 'servicesChanged', data: info });
+      broadcastServices(info);
     },
   });
 
@@ -190,21 +254,36 @@ export async function createServer({
 
   await syncPlanLinks();
 
-  async function handleRpcCall(ws, id, type, payload = {}) {
+  function requirePerm(principal, perm, message = 'Forbidden') {
+    if (!principal?.permissions?.[perm]) {
+      const err = new Error(message);
+      err.status = 403;
+      throw err;
+    }
+  }
+
+  async function handleRpcCall(ws, principal, id, type, payload = {}) {
     switch (type) {
       case 'command':
+        requirePerm(principal, 'devicesControl', 'Forbidden: read-only role');
         return hub.command({ id: payload.id, kind: payload.kind, patch: payload.patch, state: payload.state });
       case 'services.info':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.servicesInfo();
       case 'devices.all':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.allDevices();
       case 'services.discover':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return { found: await hub.discover(payload.service) };
       case 'homeassistant.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.connectHomeAssistant({ url: payload.url, token: payload.token });
       case 'hue.pair':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.pairHue({ host: payload.host, bridgeId: payload.bridgeId, name: payload.name });
       case 'homebridge.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.connectHomebridge({
           url: payload.url,
           username: payload.username,
@@ -212,8 +291,10 @@ export async function createServer({
           code: payload.code,
         });
       case 'service.disconnect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.disconnect(payload.service);
       case 'savePlan': {
+        requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
         const res = await storage.saveCustomPlan(payload.config);
         await syncPlanLinks('custom');
         lastRemoteUpdate = null;
@@ -222,10 +303,12 @@ export async function createServer({
         return res;
       }
       case 'camera.snapshot': {
+        requirePerm(principal, 'camerasView', 'Forbidden: camera access disabled');
         const jpeg = await hub.cameraSnapshot(payload.id);
         return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}` };
       }
       case 'camera.stream': {
+        requirePerm(principal, 'camerasView', 'Forbidden: camera access disabled');
         const stream = await hub.cameraStream(payload.id);
         if (!stream) return {};
         if (stream.rawUrl) {
@@ -238,7 +321,7 @@ export async function createServer({
     }
   }
 
-  async function handlePost(ws, type, payload = {}) {
+  async function handlePost(ws, principal, type, payload = {}) {
     switch (type) {
       case 'ready': {
         const update = lastRemoteUpdate || (await hub.poll());
@@ -249,13 +332,14 @@ export async function createServer({
         break;
       }
       case 'state': {
+        if (!principal?.permissions?.devicesControl) break;
         const copy = { ...payload };
         delete copy.type;
         broadcast({ event: 'adopt', data: copy }, ws);
         break;
       }
       case 'selectPlan': {
-        if (payload.plan) {
+        if (payload.plan && principal?.permissions?.planWrite) {
           await storage.setActivePlanId(payload.plan);
           await syncPlanLinks(payload.plan);
           lastRemoteUpdate = null;
@@ -281,46 +365,176 @@ export async function createServer({
       sendJson(res, 200, {
         ok: true,
         uptime: Math.floor((Date.now() - startedAt) / 1000),
-        services: hub.servicesInfo(),
+        setupRequired: auth.isSetupRequired(),
+        services: sanitizeServicesInfo(hub.servicesInfo()),
       });
       return;
     }
 
     if (pathname === '/api/auth/status' && req.method === 'GET') {
+      const principal = auth.authenticate(req);
       sendJson(res, 200, {
-        enabled: auth.isEnabled(),
-        authenticated: auth.isAuthenticated(req),
+        setupRequired: auth.isSetupRequired(),
+        authenticated: Boolean(principal),
+        user: principal?.user || null,
+        permissions: principal?.permissions || null,
+        vault: principal?.permissions?.usersManage
+          ? { encrypted: true, algorithm: 'AES-256-GCM', keySource: storage.keySource() }
+          : undefined,
       });
       return;
     }
 
-    if (pathname === '/api/auth/login' && req.method === 'POST') {
-      if (!auth.isEnabled()) {
-        sendJson(res, 200, { ok: true, authenticated: true });
-        return;
-      }
+    if (pathname === '/api/auth/setup' && req.method === 'POST') {
       try {
-        const body = await readJsonBody(req, 8192);
-        const secret = body.password ?? body.token ?? '';
-        if (!auth.verifyCredential(secret)) {
-          sendJson(res, 401, { error: 'Wrong password or token' });
-          return;
-        }
-        sendJson(res, 200, { ok: true, authenticated: true }, { 'Set-Cookie': auth.createSessionCookie(req) });
+        const body = await readJsonBody(req, 16384);
+        const result = await auth.setupFirstAdmin(body, req);
+        sendJson(
+          res,
+          201,
+          { ok: true, user: result.user, permissions: result.permissions },
+          { 'Set-Cookie': result.sessionCookie },
+        );
       } catch (err) {
-        sendJson(res, 400, { error: err.message });
+        sendError(res, err);
+      }
+      return;
+    }
+
+    if (pathname === '/api/auth/login' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 16384);
+        const result = await auth.login(body, req);
+        sendJson(
+          res,
+          200,
+          { ok: true, user: result.user, permissions: result.permissions },
+          { 'Set-Cookie': result.sessionCookie },
+        );
+      } catch (err) {
+        sendError(res, err);
       }
       return;
     }
 
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
-      sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.clearSessionCookie() });
+      const clearCookie = await auth.logout(req);
+      sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+      return;
+    }
+
+    // Authenticated account endpoints
+    if (pathname.startsWith('/api/account/')) {
+      const principal = auth.authenticate(req);
+      if (!principal) {
+        sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      try {
+        if (pathname === '/api/account/me' && req.method === 'GET') {
+          sendJson(res, 200, {
+            user: principal.user,
+            role: principal.role,
+            permissions: principal.permissions,
+            sessions: auth.listSessions(principal.user.id, principal.sessionId),
+            tokens: auth.listTokens(principal),
+            vault: principal.permissions.usersManage
+              ? { encrypted: true, algorithm: 'AES-256-GCM', keySource: storage.keySource() }
+              : undefined,
+          });
+          return;
+        }
+        if (pathname === '/api/account/password' && req.method === 'POST') {
+          const body = await readJsonBody(req, 16384);
+          const out = await auth.changePassword(principal.user.id, {
+            currentPassword: body.currentPassword,
+            newPassword: body.newPassword,
+            revokeOtherSessions: body.revokeOtherSessions !== false,
+            currentSessionId: principal.sessionId || null,
+          });
+          sendJson(res, 200, out);
+          return;
+        }
+        if (pathname.startsWith('/api/account/sessions/') && req.method === 'DELETE') {
+          const sessionId = pathname.slice('/api/account/sessions/'.length);
+          const out = await auth.revokeSession(principal, sessionId);
+          sendJson(res, 200, out);
+          return;
+        }
+        if (pathname === '/api/account/tokens' && req.method === 'GET') {
+          sendJson(res, 200, { tokens: auth.listTokens(principal) });
+          return;
+        }
+        if (pathname === '/api/account/tokens' && req.method === 'POST') {
+          const body = await readJsonBody(req, 16384);
+          const out = await auth.createToken(principal, body);
+          sendJson(res, 201, out);
+          return;
+        }
+        if (pathname.startsWith('/api/account/tokens/') && req.method === 'DELETE') {
+          const tokenId = pathname.slice('/api/account/tokens/'.length);
+          const out = await auth.revokeToken(principal, tokenId);
+          sendJson(res, 200, out);
+          return;
+        }
+        sendJson(res, 404, { error: 'Not found' });
+      } catch (err) {
+        sendError(res, err);
+      }
+      return;
+    }
+
+    // Admin user management endpoints
+    if (pathname.startsWith('/api/admin/')) {
+      const principal = auth.authenticate(req);
+      if (!principal) {
+        sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      if (!principal.permissions.usersManage) {
+        sendJson(res, 403, { error: 'Forbidden: admin role required' });
+        return;
+      }
+      try {
+        if (pathname === '/api/admin/users' && req.method === 'GET') {
+          sendJson(res, 200, { users: auth.listUsers() });
+          return;
+        }
+        if (pathname === '/api/admin/users' && req.method === 'POST') {
+          const body = await readJsonBody(req, 16384);
+          const user = await auth.createUser(body);
+          sendJson(res, 201, { user });
+          return;
+        }
+        if (pathname.startsWith('/api/admin/users/')) {
+          const userId = pathname.slice('/api/admin/users/'.length);
+          if (req.method === 'PATCH') {
+            const body = await readJsonBody(req, 16384);
+            const user = await auth.updateUser(userId, body);
+            sendJson(res, 200, { user });
+            return;
+          }
+          if (req.method === 'DELETE') {
+            const out = await auth.deleteUser(userId);
+            sendJson(res, 200, out);
+            return;
+          }
+        }
+        sendJson(res, 404, { error: 'Not found' });
+      } catch (err) {
+        sendError(res, err);
+      }
       return;
     }
 
     if (pathname.startsWith('/api/camera/proxy/') && req.method === 'GET') {
-      if (!auth.isAuthenticated(req)) {
+      const principal = auth.authenticate(req);
+      if (!principal) {
         sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      if (!principal.permissions.camerasView) {
+        sendJson(res, 403, { error: 'Forbidden: camera access disabled' });
         return;
       }
       const appId = pathname.slice('/api/camera/proxy/'.length);
@@ -356,8 +570,13 @@ export async function createServer({
     }
 
     if (pathname.startsWith('/api/camera/hls/') && req.method === 'GET') {
-      if (!auth.isAuthenticated(req)) {
+      const principal = auth.authenticate(req);
+      if (!principal) {
         sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      if (!principal.permissions.camerasView) {
+        sendJson(res, 403, { error: 'Forbidden: camera access disabled' });
         return;
       }
       const appId = pathname.slice('/api/camera/hls/'.length);
@@ -408,22 +627,33 @@ export async function createServer({
         res.end('House Control web UI not built. Run "npm run build" in web/.');
         return;
       }
-      const authEnabled = auth.isEnabled();
-      const authenticated = auth.isAuthenticated(req);
+      const setupRequired = auth.isSetupRequired();
+      const principal = setupRequired ? null : auth.authenticate(req);
       let boot;
-      if (authEnabled && !authenticated) {
-        boot = { bridge: true, authEnabled: true, authRequired: true };
+      if (setupRequired) {
+        boot = { bridge: true, setupRequired: true, authRequired: true, authEnabled: true };
+      } else if (!principal) {
+        boot = { bridge: true, setupRequired: false, authRequired: true, authEnabled: true };
       } else {
+        if (reqUrl.searchParams.get('mode') === 'editor' && !principal.permissions.planWrite) {
+          res.writeHead(302, { Location: './' });
+          res.end();
+          return;
+        }
         const requestedPlan = reqUrl.searchParams.get('plan') || undefined;
         const loaded = await storage.loadPlan(requestedPlan);
+        const servicesInfo = hub.servicesInfo();
         boot = {
           bridge: true,
-          authEnabled,
+          setupRequired: false,
+          authEnabled: true,
           authRequired: false,
+          user: principal.user,
+          permissions: principal.permissions,
           plan: loaded.id,
           hasCustomPlan: loaded.hasCustomPlan,
           config: loaded.config,
-          services: hub.servicesInfo(),
+          services: principal.permissions.servicesManage ? servicesInfo : sanitizeServicesInfo(servicesInfo),
         };
       }
       const script = `<script>window.__HOUSE_BOOT__=${escapeJsonForScript(boot)};</script>`;
@@ -471,7 +701,7 @@ export async function createServer({
 
   const server = http.createServer((req, res) => {
     handleHttpRequest(req, res).catch((err) => {
-      if (!res.headersSent) sendJson(res, 500, { error: err.message });
+      if (!res.headersSent) sendError(res, err);
     });
   });
 
@@ -484,30 +714,33 @@ export async function createServer({
       socket.destroy();
       return;
     }
-    if (!auth.isAuthenticated(req)) {
+    const principal = auth.authenticate(req);
+    if (!principal) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      wsAuth.set(ws, principal);
       wss.emit('connection', ws, req);
     });
   });
 
   wss.on('connection', (ws) => {
     clients.add(ws);
+    const principal = wsAuth.get(ws);
     ws.on('message', async (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
       if (msg.callId != null) {
         try {
-          const result = await handleRpcCall(ws, msg.callId, msg.type, msg);
+          const result = await handleRpcCall(ws, principal, msg.callId, msg.type, msg);
           if (ws.readyState === 1) ws.send(JSON.stringify({ reply: msg.callId, result }));
         } catch (err) {
           if (ws.readyState === 1) ws.send(JSON.stringify({ reply: msg.callId, result: { error: err.message } }));
         }
       } else if (msg.type) {
-        handlePost(ws, msg.type, msg).catch(() => {});
+        handlePost(ws, principal, msg.type, msg).catch(() => {});
       }
     });
     ws.on('close', () => clients.delete(ws));
@@ -524,6 +757,7 @@ export async function createServer({
 
   async function close() {
     hub.dispose();
+    auth.dispose();
     for (const ws of clients) {
       try { ws.close(); } catch { /* ignore */ }
     }
@@ -538,8 +772,9 @@ export async function createServer({
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   createServer()
-    .then(({ port, close }) => {
-      console.log(`House Control bridge listening on http://0.0.0.0:${port}`);
+    .then(({ port, auth, storage, close }) => {
+      const setupHint = auth.isSetupRequired() ? ' (initial setup required)' : '';
+      console.log(`House Control bridge listening on http://0.0.0.0:${port}${setupHint} · vault: AES-256-GCM (${storage.keySource()})`);
       const shutdown = async () => {
         await close();
         process.exit(0);
