@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { createTvLanCheck } from './tv/lan-state.js';
 import { kindTitle, sendWakeOnLAN, withTimeout } from './tv/common.js';
 import {
   castHostNear,
@@ -54,13 +55,54 @@ export function createTVService({
   companionPortFn = companionPortNear,
   fetchAppleTVInfoFn = fetchAppleTVInfo,
   createDriverFn = null,
+  lanCheck = createTvLanCheck(),
 } = {}) {
   let records = [];
   const drivers = new Map();
   const castHelpers = new Map();
   let watched = new Set();
   const problems = new Map();
+  let lanProblem;
+  let lanTimer;
+  const startingPairings = new Set();
   let pending = null; // { kind: 'androidtv', record, pairing } | { kind: 'appletv', pairing }
+
+  function lanAvailable() {
+    if (!lanCheck) return true;
+    const next = lanCheck();
+    if (next !== lanProblem) {
+      lanProblem = next;
+      if (next) {
+        for (const id of new Set([...drivers.keys(), ...castHelpers.keys()])) drop(id);
+        for (const pairing of startingPairings) {
+          try { pairing.cancel(); } catch { /* ignore */ }
+        }
+        cancelPairing();
+      }
+      onChange();
+    }
+    return next === null;
+  }
+
+  function requireLan() {
+    if (!lanAvailable()) {
+      throw Object.assign(new Error('TV LAN is not ready. House Control remains available.'), { status: 503 });
+    }
+  }
+
+  async function startPairing(pairing, action) {
+    startingPairings.add(pairing);
+    try {
+      requireLan();
+      await action();
+      requireLan();
+    } catch (err) {
+      try { pairing.cancel(); } catch { /* ignore */ }
+      throw err;
+    } finally {
+      startingPairings.delete(pairing);
+    }
+  }
 
   async function save() {
     if (!storage?.writeSecret) return;
@@ -91,10 +133,15 @@ export function createTVService({
       }
     }
     problems.clear();
+    if (lanCheck && !lanTimer) {
+      lanAvailable();
+      lanTimer = setInterval(lanAvailable, 1000);
+      lanTimer.unref?.();
+    }
   }
 
   function isConnected() {
-    return records.length > 0;
+    return lanAvailable() && records.length > 0;
   }
 
   function info() {
@@ -107,6 +154,10 @@ export function createTVService({
         return d;
       }),
     };
+    if (lanCheck) {
+      out.lanReady = lanProblem === null;
+      if (lanProblem) out.lanState = lanProblem;
+    }
     if (pending) {
       if (pending.kind === 'androidtv') {
         out.pairing = {
@@ -149,6 +200,7 @@ export function createTVService({
   }
 
   function getDriver(id) {
+    if (!lanAvailable()) return null;
     if (drivers.has(id)) return drivers.get(id);
     const record = records.find((r) => r.id === id);
     if (!record) return null;
@@ -161,6 +213,7 @@ export function createTVService({
   }
 
   function getCastHelper(record) {
+    if (!lanAvailable()) return null;
     if (record.kind === 'cast' || !record.castHost) return null;
     if (castHelpers.has(record.id)) return castHelpers.get(record.id);
     const helper = createCastDriver({
@@ -187,6 +240,7 @@ export function createTVService({
   }
 
   async function addRecord(record) {
+    requireLan();
     drop(record.id);
     records = records.filter((r) => r.id !== record.id);
     records.push(record);
@@ -196,6 +250,7 @@ export function createTVService({
   }
 
   async function devices() {
+    const ready = lanAvailable();
     return records.map((r) => {
       const detail = [kindTitle(r.kind), r.model, r.host].filter(Boolean).join(' · ');
       return {
@@ -204,7 +259,7 @@ export function createTVService({
         kind: 'tv',
         service: 'tv',
         detail,
-        online: !problems.has(r.id),
+        online: ready && !problems.has(r.id),
       };
     });
   }
@@ -212,6 +267,10 @@ export function createTVService({
   async function read(ids) {
     const out = {};
     for (const id of ids) {
+      if (!lanAvailable()) {
+        out[id] = { tv: { on: false }, online: false };
+        continue;
+      }
       const record = records.find((r) => r.id === id);
       const drv = record ? getDriver(id) : null;
       if (!record || !drv) continue;
@@ -234,6 +293,7 @@ export function createTVService({
             }
           } catch { /* ignore cast enrichment failure */ }
         }
+        requireLan();
         problems.delete(id);
         out[id] = { ...reading, online: reading.online !== false };
       } catch (err) {
@@ -245,12 +305,14 @@ export function createTVService({
   }
 
   async function send(_kind, id, patch = {}) {
+    requireLan();
     const record = records.find((r) => r.id === id);
     const drv = record ? getDriver(id) : null;
     if (!record || !drv) throw new Error('This TV is no longer paired');
     if (patch.on === true && record.mac) {
       await sendWakeOnLAN(record.mac, record.host);
     }
+    requireLan();
     const cast = getCastHelper(record);
     if (cast && typeof patch.key === 'string' && ['playpause', 'play', 'pause', 'stop'].includes(patch.key)) {
       try {
@@ -259,6 +321,7 @@ export function createTVService({
       } catch { /* fallback to native driver */ }
     }
     try {
+      requireLan();
       await withTimeout(8000, () => drv.send(patch));
     } catch (err) {
       drop(id);
@@ -268,6 +331,7 @@ export function createTVService({
 
   function watch(ids) {
     watched = new Set(ids || []);
+    if (!lanAvailable()) return;
     for (const [id, drv] of drivers.entries()) {
       drv.watch?.(watched.has(id));
     }
@@ -277,7 +341,9 @@ export function createTVService({
   }
 
   async function discover() {
+    requireLan();
     const found = await scanFn();
+    requireLan();
     return found.map((tv) => ({
       ...tv,
       title: kindTitle(tv.kind),
@@ -295,6 +361,7 @@ export function createTVService({
     castHost = null,
     companionPort = null,
   } = {}) {
+    requireLan();
     const host = String(rawHost || '').trim();
     if (!host) throw new Error("Type the TV's address");
     const parsedPort = typeof port === 'number' && Number.isFinite(port) && port > 0 ? Math.trunc(port) : null;
@@ -302,6 +369,7 @@ export function createTVService({
       ? Math.trunc(companionPort)
       : null;
     const kind = String(rawKind || '').trim() || await probeFn(host);
+    requireLan();
     let record = {
       id: newId(kind),
       name: String(name || '').trim() || kindTitle(kind),
@@ -323,8 +391,11 @@ export function createTVService({
         const identity = generateAndroidTVIdentity('atvremote');
         record.secrets = { cert: identity.cert, key: identity.key };
         const pairing = new AndroidTVPairing(host, 6467, record.secrets);
-        await pairing.start('House Control');
-        if (!record.castHost) record.castHost = await castHostFn(host);
+        await startPairing(pairing, async () => {
+          await pairing.start('House Control');
+          requireLan();
+          if (!record.castHost) record.castHost = await castHostFn(host);
+        });
         pending = { kind: 'androidtv', record, pairing };
         return info();
       }
@@ -340,9 +411,10 @@ export function createTVService({
           record.model = fetched.model || record.model;
           record.mac = fetched.mac || record.mac;
         }
+        requireLan();
         const compPort = parsedCompPort || await companionPortFn(host, 1.5);
         const pairing = new AppleTVPairing(record, compPort, { findCompanionPort: companionPortFn });
-        await pairing.start();
+        await startPairing(pairing, () => pairing.start());
         pending = { kind: 'appletv', pairing };
         return info();
       }
@@ -367,11 +439,13 @@ export function createTVService({
   }
 
   async function finishPairing({ code = '' } = {}) {
+    requireLan();
     if (!pending) throw new Error('Start pairing again: the TV no longer shows a code');
     const trimmed = String(code || '').trim().toUpperCase();
     if (pending.kind === 'androidtv') {
       const { record, pairing } = pending;
       await pairing.finish(trimmed);
+      requireLan();
       pending = null;
       const paired = { ...record };
       const probe = createAndroidTVDriver(paired);
@@ -394,6 +468,7 @@ export function createTVService({
   }
 
   async function skipPairing() {
+    requireLan();
     if (!pending || pending.kind !== 'appletv' || !pending.pairing.canSkip) {
       throw new Error('Start pairing again: the TV no longer shows a code');
     }
@@ -430,7 +505,9 @@ export function createTVService({
   }
 
   function dispose() {
-    for (const id of [...drivers.keys()]) drop(id);
+    clearInterval(lanTimer);
+    lanTimer = null;
+    for (const id of new Set([...drivers.keys(), ...castHelpers.keys()])) drop(id);
     cancelPairing();
   }
 

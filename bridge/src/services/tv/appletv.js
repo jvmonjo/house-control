@@ -1620,7 +1620,9 @@ export class AppleTVPairing {
 
   get pairingInfo() {
     return {
-      ...this.record,
+      id: this.record.id,
+      name: this.record.name,
+      kind: this.record.kind,
       codeLength: 4,
       codeNumeric: true,
       stage: this.stage,

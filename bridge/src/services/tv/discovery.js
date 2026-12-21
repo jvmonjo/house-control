@@ -1,4 +1,5 @@
 import dgram from 'node:dgram';
+import { networkInterfaces } from 'node:os';
 import { kindTitle, portOpen } from './common.js';
 import { fetchRokuDeviceInfo, rokuName } from './roku.js';
 import { fetchSamsungInfo } from './samsung.js';
@@ -126,9 +127,18 @@ export function mergeFoundTVs(found) {
   return all;
 }
 
+// Read per scan so lease acquisition, release and change do not restart the web app.
+// An explicitly configured device NIC without a lease never falls back to the proxy NIC.
+export function discoveryAddress(name = process.env.TV_DISCOVERY_INTERFACE, interfaces = networkInterfaces()) {
+  if (!name) return undefined;
+  return interfaces[name]?.find((entry) => entry.family === 'IPv4' && !entry.internal)?.address || null;
+}
+
 // MARK: - SSDP search
 
 export function ssdpSearch(seconds = 2) {
+  const address = discoveryAddress();
+  if (address === null) return Promise.resolve([]);
   return new Promise((resolve) => {
     let socket;
     try {
@@ -156,8 +166,11 @@ export function ssdpSearch(seconds = 2) {
         answers.push(parsed);
       }
     });
-    socket.bind(0, () => {
-      try { socket.setMulticastTTL(2); } catch { /* ignore */ }
+    socket.bind(0, address || '0.0.0.0', () => {
+      try {
+        if (address) socket.setMulticastInterface(address);
+        socket.setMulticastTTL(2);
+      } catch { if (address) return finish(); }
       for (let i = 0; i < 2; i++) {
         for (const [st] of SSDP_TARGETS) {
           const buf = Buffer.from(ssdpRequest(st), 'utf8');
@@ -280,6 +293,8 @@ function buildPtrQuery(serviceType) {
 }
 
 export function mdnsBrowse(serviceType, seconds = 2, keep = () => true) {
+  const address = discoveryAddress();
+  if (address === null) return Promise.resolve([]);
   const target = (serviceType.endsWith('.local') ? serviceType : `${serviceType}.local`).toLowerCase();
   const suffix = `.${target}`;
 
@@ -331,8 +346,14 @@ export function mdnsBrowse(serviceType, seconds = 2, keep = () => true) {
       }
     });
 
-    socket.bind(0, () => {
-      try { socket.addMembership('224.0.0.251'); } catch { /* ignore */ }
+    socket.bind(0, address || '0.0.0.0', () => {
+      try {
+        if (address) {
+          socket.setMulticastInterface(address);
+          socket.setMulticastTTL(255);
+        }
+        socket.addMembership('224.0.0.251', address || undefined);
+      } catch { if (address) return finish(); }
       const query = buildPtrQuery(serviceType);
       try { socket.send(query, 5353, '224.0.0.251'); } catch { /* ignore */ }
     });
