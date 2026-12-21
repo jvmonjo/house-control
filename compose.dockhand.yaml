@@ -14,23 +14,9 @@ services:
     environment:
       TZ: ${HOUSE_CONTROL_TZ:-UTC}
       CLOUD_EGRESS_SOCKET: /run/cloud-egress/cloud.sock
-      HOST: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
-      TV_DISCOVERY_INTERFACE: tv-lan
-    sysctls:
-      net.ipv6.conf.all.disable_ipv6: "1"
-      net.ipv6.conf.default.disable_ipv6: "1"
     networks:
       trial:
         ipv4_address: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
-      household-lan:
-        interface_name: tv-lan
-        mac_address: ${HOUSE_CONTROL_LAN_MAC:?Set House Control dedicated link MAC}
-    healthcheck:
-      test: [CMD, node, -e, 'fetch("http://"+process.env.HOST+":"+(process.env.PORT||8099)+"/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1));']
-      interval: 30s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
     read_only: true
     tmpfs:
       - /tmp:noexec,nosuid,nodev,size=16m
@@ -41,32 +27,6 @@ services:
     pids_limit: 128
     mem_limit: 384m
     cpus: 0.5
-
-  lan-dhcp:
-    image: house-control-lan-dhcp:git
-    build:
-      context: .
-      dockerfile: bridge/deploy/Dockerfile.lan
-    network_mode: service:house-control
-    depends_on:
-      house-control:
-        condition: service_started
-        restart: true
-    restart: unless-stopped
-    environment:
-      HOUSE_CONTROL_PROXY_ADDRESS: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
-      HOUSE_CONTROL_DHCP_SERVER: ${HOUSE_CONTROL_DHCP_SERVER:?Set the verified DHCP server}
-      HOUSE_CONTROL_LAN_PREFIX: ${HOUSE_CONTROL_LAN_PREFIX:?Set the verified household IPv4 /24 prefix}
-      HOUSE_CONTROL_NUC_ADDRESS: ${HOUSE_CONTROL_NUC_ADDRESS:?Set the NUC primary IPv4 address}
-    read_only: true
-    cap_drop: [ALL]
-    cap_add: [NET_ADMIN, NET_RAW]
-    security_opt: [no-new-privileges:true]
-    tmpfs:
-      - /tmp:noexec,nosuid,nodev,size=2m
-    pids_limit: 32
-    mem_limit: 64m
-    cpus: 0.1
 
   cloud-egress:
     image: house-control-cloud-egress:git
@@ -100,15 +60,6 @@ networks:
     ipam:
       config:
         - subnet: ${HOUSE_CONTROL_TRIAL_SUBNET:?Set the existing network CIDR in Dockhand}
-
-  household-lan:
-    driver: macvlan
-    internal: true
-    enable_ipv4: false
-    enable_ipv6: false
-    driver_opts:
-      parent: ${HOUSE_CONTROL_LAN_PARENT:?Set the verified wired LAN interface}
-      macvlan_mode: bridge
 
   outbound:
     driver: bridge

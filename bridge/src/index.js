@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createAuth } from './auth.js';
@@ -172,19 +171,6 @@ export async function createServer({
   pollIntervalMs = 30_000,
   services,
 } = {}) {
-  const deviceInterface = process.env.TV_DISCOVERY_INTERFACE;
-  if (deviceInterface) {
-    const webInterface = Object.entries(networkInterfaces()).find(([, addresses]) =>
-      addresses.some((entry) => entry.family === 'IPv4' && !entry.internal && entry.address === host)
-    )?.[0];
-    if (!webInterface || webInterface === deviceInterface) {
-      throw Error('LAN mode requires an explicit private web listener on a separate interface');
-    }
-    const routes = await fs.readFile('/proc/net/route', 'utf8');
-    if (routes.split('\n').slice(1).some((line) => line.trim().split(/\s+/)[1] === '00000000')) {
-      throw Error('LAN-only mode refuses a default IPv4 route');
-    }
-  }
   const startedAt = Date.now();
   const storage = createStorage({ dataDir, staticDir, masterKey, masterKeyFile });
   await storage.ensureDirs();
@@ -1033,9 +1019,9 @@ export async function createServer({
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   createServer()
-    .then(({ server, port, auth, storage, close }) => {
+    .then(({ port, auth, storage, close }) => {
       const setupHint = auth.isSetupRequired() ? ' (initial setup required)' : '';
-      console.log(`House Control bridge listening on http://${server.address().address}:${port}${setupHint} · vault: AES-256-GCM (${storage.keySource()})`);
+      console.log(`House Control bridge listening on http://0.0.0.0:${port}${setupHint} · vault: AES-256-GCM (${storage.keySource()})`);
       const shutdown = async () => {
         await close();
         process.exit(0);
