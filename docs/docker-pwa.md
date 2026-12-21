@@ -12,6 +12,12 @@ Open `http://<server-ip>:8099` in your browser.
 
 On first launch, the **setup wizard** guides you to create the initial **Admin** account. All integration credentials, users, sessions, and API token records are stored **encrypted at rest with AES-256-GCM** inside `/data/secrets/*.enc` and `/data/auth/*.enc` (mode `0600`).
 
+### Isolated deploy with Dockhand
+
+Use `compose.dockhand.yaml` for a Git-managed stack behind an HTTPS reverse proxy. It does not publish a host port. In Dockhand, set `HOUSE_CONTROL_TRIAL_SUBNET` and `HOUSE_CONTROL_TRIAL_ADDRESS` to match the isolated network and container address, and optionally set `HOUSE_CONTROL_TZ`. Attach the reverse proxy to the same network and forward port `8099` and WebSocket upgrades. Complete first-admin setup privately before making the proxy public.
+
+Enable **Build images on deploy** and use a GitHub push webhook with a shared signing secret. Configure the branch you want to deploy. Store the secret in Dockhand and GitHub's webhook settings, never in the repo. If converting an existing stack, keep its Compose project name and existing `trial-data` volume to preserve `/data`.
+
 ## Encryption at rest (AES-256-GCM)
 
 The bridge encrypts every sensitive store using AES-256-GCM with random 12-byte IVs and per-store Additional Authenticated Data (AAD, e.g. `secret:homeassistant`, `auth:users`).
