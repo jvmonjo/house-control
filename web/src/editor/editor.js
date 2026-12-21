@@ -161,6 +161,7 @@ export async function bootEditor(root) {
   if (isPhone) buildPhoneLayout();
   else root.replaceChildren(h('div.editor',
     h('header.bar',
+      isBridge ? h('button.btn', { onclick: () => post('close') }, icon('back', 15, 2.2), t('Back')) : null,
       h('div.bar-title', icon('home', 17), nameInput),
       h('div.bar-actions',
         h('button.btn', { title: t('Undo (⌘Z)'), onclick: () => stepHistory(undo, redo) }, t('Undo')),

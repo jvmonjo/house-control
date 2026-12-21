@@ -7,7 +7,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr) 340px;
+  grid-template-columns: clamp(228px, 18vw, 310px) minmax(0, 1fr) clamp(310px, 24vw, 420px);
   grid-template-rows: 54px minmax(0, 1fr) 34px;
   grid-template-areas: 'bar bar bar' 'side canvas right' 'foot foot foot';
   background:
@@ -224,7 +224,7 @@ dl.keys dd { margin: 0; color: var(--muted); }
 /* ---------- right column ---------- */
 
 .right { grid-area: right; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
-.preview-wrap { position: relative; flex: none; height: 250px; border-bottom: 1px solid var(--line); background: #0a0e1a; }
+.preview-wrap { position: relative; flex: none; height: clamp(210px, 28dvh, 360px); border-bottom: 1px solid var(--line); background: #0a0e1a; }
 .preview, .preview canvas { width: 100%; height: 100%; display: block; }
 .preview-error { padding: 16px; font-size: 12px; color: #ffb4a8; }
 .chip {
@@ -365,6 +365,33 @@ dl.keys dd { margin: 0; color: var(--muted); }
   .note.busy .icon { animation-duration: 2.4s; }
 }
 
+
+@media (max-width: 1020px) {
+  .editor:not(.phone) {
+    grid-template-columns: 210px minmax(0, 1fr) 280px;
+  }
+  .editor:not(.phone) .bar { gap: 10px; padding: 0 12px; }
+}
+@media (max-width: 780px) {
+  .editor:not(.phone) {
+    grid-template-columns: minmax(190px, 42%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(240px, 44dvh) minmax(0, 1fr) 32px;
+    grid-template-areas: 'bar bar' 'canvas canvas' 'side right' 'foot foot';
+  }
+  .editor:not(.phone) .bar { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .editor:not(.phone) .bar-actions { flex-wrap: wrap; }
+  .editor:not(.phone) .side, .editor:not(.phone) .right { border-top: 1px solid var(--line); }
+  .editor:not(.phone) .preview-wrap { height: 170px; }
+}
+@media (max-width: 540px) {
+  .editor:not(.phone) {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(200px, 36dvh) minmax(150px, 26dvh) minmax(0, 1fr) 32px;
+    grid-template-areas: 'bar' 'canvas' 'side' 'right' 'foot';
+  }
+  .editor:not(.phone) .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .editor:not(.phone) .right { border-left: 0; }
+}
 
 /* ---------- iPhone ---------- */
 

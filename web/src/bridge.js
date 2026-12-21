@@ -11,7 +11,7 @@ export const bridgeUser = isBridge ? window.__HOUSE_BOOT__?.user || null : null;
 export const bridgePermissions = isBridge ? window.__HOUSE_BOOT__?.permissions || null : null;
 
 function detectBridgePlatform() {
-  if (typeof matchMedia === 'function' && matchMedia('(max-width: 768px), (pointer: coarse)').matches) {
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) {
     return 'ios';
   }
   return 'web';

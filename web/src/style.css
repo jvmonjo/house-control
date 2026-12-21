@@ -990,6 +990,121 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 }
 @keyframes relayout-in { from { opacity: 0; transform: translateY(10px); } }
 
+/* ---------- Docker bridge PWA (responsive desktop & large screens) ---------- */
+
+html.bridge, html.bridge body { background: var(--bg); }
+html.bridge #app { padding: 0; place-items: stretch; }
+html.bridge .card {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+html.bridge:not(.ios) .card {
+  --stage-h: var(--split-start, clamp(260px, 46dvh, 520px));
+}
+html.bridge .card-clip { border-radius: 0; box-shadow: none; }
+html.bridge .notch { display: none; }
+html.bridge .panel { container-type: inline-size; }
+
+html.bridge:not(.ios):not(.split) .top {
+  padding: calc(var(--safe-top) + 18px) max(22px, var(--safe-right)) 0 max(22px, var(--safe-left));
+}
+html.bridge:not(.ios):not(.split) .panel {
+  padding: 0 max(20px, var(--safe-right)) calc(var(--safe-bottom) + 18px) max(20px, var(--safe-left));
+}
+html.bridge:not(.ios):not(.split) .sheet {
+  padding: 0 max(22px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(22px, var(--safe-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+html.bridge:not(.ios):not(.split) .sheet > * { flex-shrink: 0; }
+@media (min-width: 600px) {
+  html.bridge:not(.ios):not(.split) .sheet > * { width: 100%; max-width: 560px; margin-inline: auto; }
+}
+
+html.bridge:not(.ios).split .stage { inset: 0 auto 0 0; width: var(--split-start); height: auto; }
+html.bridge:not(.ios).split .stage canvas {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+}
+html.bridge:not(.ios).split .floors,
+html.bridge:not(.ios).split .view-reset {
+  bottom: calc(var(--safe-bottom) + 20px);
+}
+html.bridge:not(.ios).split .top {
+  padding: calc(var(--safe-top) + 20px) max(24px, calc(var(--safe-right) + 16px)) 0 max(24px, calc(var(--safe-left) + 16px));
+}
+html.bridge:not(.ios).split .home {
+  flex: 0 1 auto;
+  max-width: calc(var(--split-start) - 48px);
+  margin-inline-end: auto;
+}
+html.bridge:not(.ios).split .home-badge { width: 38px; height: 38px; border-radius: 12px; }
+html.bridge:not(.ios).split .home-name { font-size: 18px; }
+html.bridge:not(.ios).split .home-sub { font-size: 13px; }
+html.bridge:not(.ios).split .panel {
+  inset: 0 0 0 var(--split-end);
+  padding: calc(var(--safe-top) + 80px) max(24px, calc(var(--safe-right) + 16px)) 0 24px;
+  border-left: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.52), rgba(10, 14, 26, 0.72));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+html.bridge:not(.ios).split .rooms { margin: 14px -24px 0; padding: 0 24px; }
+html.bridge:not(.ios).split .devices {
+  margin: 0 -24px 0;
+  padding: 0 24px calc(var(--safe-bottom) + 24px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  overscroll-behavior: contain;
+}
+html.bridge:not(.ios).split .sheet {
+  inset: 0 0 0 var(--split-end);
+  padding: calc(var(--safe-top) + 22px) max(24px, calc(var(--safe-right) + 16px)) calc(var(--safe-bottom) + 24px) 24px;
+  border-left: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.62), rgba(10, 14, 26, 0.82));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+html.bridge:not(.ios).split .sheet > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+html.bridge:not(.ios).split .panel-toast {
+  left: calc(var(--split-end) + 24px);
+  right: max(24px, var(--safe-right));
+  bottom: calc(var(--safe-bottom) + 20px);
+}
+html.bridge .card.relayout .panel:not(.hidden),
+html.bridge .card.relayout .sheet:not(.hidden) {
+  animation: relayout-in 420ms var(--ease) both;
+}
+
+@container (max-width: 319px) {
+  html.bridge:not(.ios) .grid { grid-template-columns: 1fr; }
+}
+@container (min-width: 540px) {
+  html.bridge:not(.ios) .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  html.bridge:not(.ios) .tile { height: 72px; }
+  html.bridge:not(.ios) .scene { height: 68px; font-size: 12.5px; }
+  html.bridge:not(.ios) .cam-thumb { width: 158px; }
+}
+@container (min-width: 720px) {
+  html.bridge:not(.ios) .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  html.bridge:not(.ios) .tile.ac,
+  html.bridge:not(.ios) .tile.camera,
+  html.bridge:not(.ios) .tile.vacuum { grid-column: span 2; }
+}
+
 /* ---------- boot / error ---------- */
 
 .fatal {
@@ -1144,6 +1259,7 @@ html.ios .cam-event { font-size: 14px; padding: 11px 14px; }
 html.ios .cam-full .cam-close { top: calc(var(--safe-top) + 8px); left: max(12px, calc(var(--safe-left) + 8px)); }
 html.ios .cam-full .cam-tools { top: calc(var(--safe-top) + 8px); right: max(12px, calc(var(--safe-right) + 8px)); }
 html.ios .cam-full .cam-badges { top: calc(var(--safe-top) + 16px); left: max(54px, calc(var(--safe-left) + 54px)); }
+html.bridge .cam-full .cam-view { height: 100%; aspect-ratio: auto; }
 
 /* ---------- Christmas ---------- */
 
@@ -1325,7 +1441,7 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
   width: 100%;
   padding: calc(var(--safe-top) + 20px) max(18px, calc(var(--safe-right) + 12px)) calc(var(--safe-bottom) + 24px) max(18px, calc(var(--safe-left) + 12px));
   scroll-padding-bottom: calc(var(--safe-bottom) + 20px);
-  background: var(--bg);
+  background: radial-gradient(70% 50% at 50% 0%, rgba(36, 60, 120, 0.35), transparent 70%), var(--bg);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -1335,7 +1451,7 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
-  width: min(380px, 100%);
+  width: min(420px, 100%);
   padding: 28px 24px;
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.06);
@@ -1403,10 +1519,10 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
 .account-page {
   height: 100%;
   width: 100%;
-  padding: calc(var(--safe-top) + 12px) max(14px, calc(var(--safe-right) + 10px)) calc(var(--safe-bottom) + 28px) max(14px, calc(var(--safe-left) + 10px));
+  padding: max(20px, calc(var(--safe-top) + 14px)) max(18px, calc(var(--safe-right) + 12px)) calc(var(--safe-bottom) + 28px) max(18px, calc(var(--safe-left) + 12px));
   scroll-padding-top: calc(var(--safe-top) + 64px);
   scroll-padding-bottom: calc(var(--safe-bottom) + 24px);
-  background: var(--bg);
+  background: radial-gradient(70% 45% at 50% 0%, rgba(36, 60, 120, 0.28), transparent 70%), var(--bg);
   color: var(--text, #f5f7ff);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -1416,11 +1532,12 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
   align-items: flex-start;
 }
 .account-card {
-  width: min(760px, 100%);
+  width: min(980px, 100%);
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px;
+  padding: clamp(14px, 2.5vw, 26px);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
@@ -1466,6 +1583,13 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
 }
 .acc-tab.active { background: rgba(255, 255, 255, 0.14); color: #fff; }
 .account-body { display: flex; flex-direction: column; gap: 12px; }
+@container (min-width: 740px) {
+  .account-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
+  .account-body > .acc-msg,
+  .account-body > .acc-reveal,
+  .account-body > .acc-section:only-child,
+  .account-body > .acc-section.acc-wide { grid-column: 1 / -1; }
+}
 .acc-section {
   display: flex;
   flex-direction: column;

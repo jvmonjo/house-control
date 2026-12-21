@@ -34,4 +34,16 @@ export function phoneLayout(width, height, fold, { pad = false } = {}) {
   return { kind: 'stack', start: null };
 }
 
+const DESKTOP_SPLIT_MIN = 820;
+const DESKTOP_PANEL_MIN = 380;
+const DESKTOP_PANEL_MAX = 820;
+
+export function bridgeDesktopLayout(width, height) {
+  if (width >= DESKTOP_SPLIT_MIN && width >= height * 0.92) {
+    const panel = Math.round(Math.min(DESKTOP_PANEL_MAX, Math.max(DESKTOP_PANEL_MIN, width * 0.38)));
+    return { kind: 'split', start: width - panel, end: width - panel };
+  }
+  return { kind: 'stack', start: null };
+}
+
 export const sameLayout = (a, b) => a && b && a.kind === b.kind && a.start === b.start && a.end === b.end;

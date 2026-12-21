@@ -735,7 +735,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     tooltip.replaceChildren(h('i.dot'), name, h('span', status));
     tooltip.classList.toggle('on', on);
     tooltip.style.setProperty('--dot', color);
-    tooltip.style.left = `${clamp(hit.x, 70, card.clientWidth - 70)}px`;
+    tooltip.style.left = `${clamp(hit.x, 70, Math.max(70, canvas.clientWidth - 70))}px`;
     tooltip.style.top = `${Math.max(64, hit.y)}px`;
     tooltip.classList.add('show');
   }

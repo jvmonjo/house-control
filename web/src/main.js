@@ -4,7 +4,7 @@ import { createWorld } from './three/world.js';
 import { createPanel } from './ui/panel.js';
 import { createAgent } from './agent/tools.js';
 import { h, openMenu } from './ui/dom.js';
-import { phoneLayout, sameLayout } from './ui/layout.js';
+import { phoneLayout, bridgeDesktopLayout, sameLayout } from './ui/layout.js';
 import { icon } from './ui/icons.js';
 import { isNativeShell, isBridge, bridgePermissions, isPhone, isPad, post, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
@@ -19,6 +19,7 @@ const STAGE_INSETS = [62, 50]; // header above, panel overlap below
 
 const app = document.getElementById('app');
 if (isNativeShell) document.documentElement.classList.add('native');
+if (isBridge) document.documentElement.classList.add('bridge');
 if (isPhone) document.documentElement.classList.add('ios');
 if (isPad) document.documentElement.classList.add('ipad');
 if (isBridge && 'serviceWorker' in navigator) {
@@ -112,12 +113,16 @@ async function boot() {
   let layout = null;
   let wasWide = innerWidth >= 600;
   function applyLayout() {
-    if (!isPhone) return;
-    const next = phoneLayout(innerWidth, innerHeight, fold, { pad: isPad });
-    const wide = innerWidth >= 600;
-    // Opening a Duo replays the sweep the panel plays when it appears.
-    if (layout && wide && !wasWide) world.intro();
-    wasWide = wide;
+    if (!isPhone && !isBridge) return;
+    const next = isPhone
+      ? phoneLayout(innerWidth, innerHeight, fold, { pad: isPad })
+      : bridgeDesktopLayout(innerWidth, innerHeight);
+    if (isPhone) {
+      const wide = innerWidth >= 600;
+      // Opening a Duo replays the sweep the panel plays when it appears.
+      if (layout && wide && !wasWide) world.intro();
+      wasWide = wide;
+    }
     if (sameLayout(layout, next)) return;
     const moved = layout && layout.kind !== next.kind;
     layout = next;
@@ -139,10 +144,12 @@ async function boot() {
   const floorsInset = config.levels.length > 1 ? 44 : 0;
   function applyInsets() {
     if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' ? 36 : 0) + floorsInset);
+    else if (isBridge && layout?.kind === 'split') world.setInsets(72 + safeAreaTop(), 20 + floorsInset);
+    else if (isBridge) world.setInsets(STAGE_INSETS[0] + safeAreaTop(), STAGE_INSETS[1] + floorsInset);
     else world.setInsets(STAGE_INSETS[0], STAGE_INSETS[1] + floorsInset);
   }
   applyInsets();
-  new ResizeObserver(() => (isPhone ? applyInsets() : world.resize())).observe(panel.canvas);
+  new ResizeObserver(() => (isPhone || isBridge ? applyInsets() : world.resize())).observe(panel.canvas);
 
   const show = () => { world.setRunning(true); world.intro(); };
   const hide = () => { world.setRunning(false); };

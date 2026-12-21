@@ -371,7 +371,7 @@ export async function bootAccount(root) {
     }));
 
     return [
-      h('section.acc-section', h('h3', t('Users')), userList),
+      h('section.acc-section.acc-wide', h('h3', t('Users')), userList),
       h('section.acc-section', form),
       h('section.acc-section.acc-muted',
         h('strong', `${t('Roles')}: `),
@@ -504,7 +504,7 @@ export async function bootAccount(root) {
     });
 
     return [
-      h('section.acc-section',
+      h('section.acc-section.acc-wide',
         h('h3', t('Plan file & devices')),
         h('p.acc-muted', t('Plain JSON plan including rooms, furniture, scenes, and linked devices (no credentials).')),
         h('div.acc-actions', exportPlanBtn, importPlanBtn),
