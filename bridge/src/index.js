@@ -8,6 +8,7 @@ import { createAuth } from './auth.js';
 import { decryptWithPassphrase, encryptWithPassphrase } from './crypto.js';
 import { createStorage } from './storage.js';
 import { createHub } from './hub.js';
+import { isRtspUrl } from './services/rtsp.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -243,13 +244,23 @@ export async function createServer({
 
   await hub.init();
 
+  function registerHttpOrigin(appId, rawUrl) {
+    if (!appId || typeof rawUrl !== 'string') return;
+    try {
+      const u = new URL(rawUrl.trim());
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        cameraOrigins.set(appId, u.origin);
+      }
+    } catch { /* ignore */ }
+  }
+
   async function syncPlanLinks(planId) {
     const loaded = await storage.loadPlan(planId);
     hub.setLinks(loaded.config);
     cameraOrigins.clear();
     for (const cam of loaded.config?.cameras || []) {
       if (cam?.id && typeof cam.stream?.url === 'string') {
-        try { cameraOrigins.set(cam.id, new URL(cam.stream.url.trim()).origin); } catch { /* ignore */ }
+        registerHttpOrigin(cam.id, cam.stream.url);
       }
     }
     return loaded;
@@ -299,6 +310,64 @@ export async function createServer({
       case 'roborock.connect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.connectRoborock({ email: payload.email, code: payload.code });
+      case 'aqara.requestCode':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.requestAqaraCode({
+          region: payload.region,
+          appId: payload.appId,
+          keyId: payload.keyId,
+          appKey: payload.appKey,
+          account: payload.account,
+        });
+      case 'aqara.authorizeUrl':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return {
+          url: hub.aqaraAuthorizeUrl({
+            region: payload.region,
+            appId: payload.appId,
+            redirectUri: payload.redirectUri,
+            state: payload.state,
+          }),
+        };
+      case 'aqara.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.connectAqara({
+          region: payload.region,
+          appId: payload.appId,
+          keyId: payload.keyId,
+          appKey: payload.appKey,
+          account: payload.account,
+          authCode: payload.authCode,
+          mode: payload.mode,
+          code: payload.code,
+          redirectUri: payload.redirectUri,
+          accessToken: payload.accessToken,
+          refreshToken: payload.refreshToken,
+        });
+      case 'go2rtc.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.connectGo2rtc({
+          url: payload.url,
+          username: payload.username,
+          password: payload.password,
+        });
+      case 'go2rtc.addStream':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.addGo2rtcStream({
+          name: payload.name,
+          src: payload.src,
+        });
+      case 'go2rtc.homekitExports':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return { exports: await hub.go2rtcHomekitExports() };
+      case 'go2rtc.setHomekitExport':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.setGo2rtcHomekitExport({
+          stream: payload.stream,
+          enabled: payload.enabled,
+          pin: payload.pin,
+          name: payload.name,
+        });
       case 'tv.pair':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.pairTV({
@@ -344,10 +413,14 @@ export async function createServer({
         requirePerm(principal, 'camerasView', 'Forbidden: camera access disabled');
         const stream = await hub.cameraStream(payload.id);
         if (!stream) return {};
-        if (stream.rawUrl) {
-          try { cameraOrigins.set(payload.id, new URL(stream.rawUrl).origin); } catch { /* ignore */ }
-        }
-        return { kind: stream.kind, url: stream.url };
+        if (stream.rawUrl) registerHttpOrigin(payload.id, stream.rawUrl);
+        if (stream.rawHlsUrl) registerHttpOrigin(payload.id, stream.rawHlsUrl);
+        return {
+          kind: stream.kind,
+          url: stream.url,
+          ...(stream.hlsUrl ? { hlsUrl: stream.hlsUrl } : {}),
+          ...(stream.snapshotUrl ? { snapshotUrl: stream.snapshotUrl } : {}),
+        };
       }
       default:
         throw new Error(`Unsupported bridge call: ${type}`);
@@ -652,10 +725,35 @@ export async function createServer({
       const appId = pathname.slice('/api/camera/proxy/'.length);
       const directUrl = hub.directCameraUrl(appId);
       if (directUrl) {
+        if (isRtspUrl(directUrl)) {
+          await hub.streamRtsp(appId, res);
+          return;
+        }
         await proxyHttpStream(directUrl, {}, res);
         return;
       }
       const link = hub.cameraLink(appId);
+      if (link && link.service === 'go2rtc') {
+        const g2 = hub.getService('go2rtc');
+        if (!g2?.isConnected()) {
+          sendJson(res, 503, { error: 'go2rtc not connected' });
+          return;
+        }
+        try {
+          const stream = await g2.cameraStream(link.id);
+          if (stream?.url) {
+            await proxyHttpStream(stream.url, g2.authHeaders(), res);
+            return;
+          }
+          const jpeg = await g2.cameraSnapshot(link.id);
+          res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': jpeg.length });
+          res.end(jpeg);
+          return;
+        } catch (err) {
+          sendJson(res, 502, { error: err.message });
+          return;
+        }
+      }
       if (link && link.service === 'homeassistant') {
         const ha = hub.getService('homeassistant');
         if (!ha?.isConnected()) {
@@ -678,6 +776,32 @@ export async function createServer({
         }
       }
       sendJson(res, 404, { error: 'Camera not found' });
+      return;
+    }
+
+    if (pathname.startsWith('/api/camera/snapshot/') && req.method === 'GET') {
+      const principal = auth.authenticate(req);
+      if (!principal) {
+        sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      if (!principal.permissions.camerasView) {
+        sendJson(res, 403, { error: 'Forbidden: camera access disabled' });
+        return;
+      }
+      const appId = pathname.slice('/api/camera/snapshot/'.length);
+      try {
+        const jpeg = await hub.cameraSnapshot(appId);
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Cache-Control': 'no-store',
+          'Content-Length': jpeg.length,
+        });
+        res.end(jpeg);
+      } catch (err) {
+        const status = /not found|not linked/i.test(err.message) ? 404 : /ffmpeg/i.test(err.message) ? 503 : 502;
+        sendJson(res, status, { error: err.message });
+      }
       return;
     }
 
@@ -709,7 +833,18 @@ export async function createServer({
       let allowedOrigin = cameraOrigins.get(appId);
       let headers = {};
       const link = hub.cameraLink(appId);
-      if (link && link.service === 'homeassistant') {
+      if (link && link.service === 'go2rtc') {
+        const g2 = hub.getService('go2rtc');
+        if (!g2?.isConnected()) {
+          sendJson(res, 503, { error: 'go2rtc not connected' });
+          return;
+        }
+        headers = g2.authHeaders();
+        if (!allowedOrigin) {
+          const info = g2.info();
+          try { allowedOrigin = new URL(info.url).origin; } catch { /* ignore */ }
+        }
+      } else if (link && link.service === 'homeassistant') {
         const ha = hub.getService('homeassistant');
         if (!ha?.isConnected()) {
           sendJson(res, 503, { error: 'Home Assistant not connected' });

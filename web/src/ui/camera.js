@@ -21,10 +21,11 @@ const NIGHT_LABEL = { auto: tc('night vision', 'Auto'), on: tc('night vision', '
 const canPlayHLS = typeof document !== 'undefined' && Boolean(document.createElement('video').canPlayType('application/vnd.apple.mpegurl'));
 const RECENT = 10 * 60 * 1000; // motion this recent is worth a mention on the tile
 
-/** How a camera's own address is played: 'hls', 'mjpeg' or 'jpeg' (refreshed). */
+/** How a camera's own address is played: 'rtsp', 'hls', 'mjpeg' or 'jpeg' (refreshed). */
 export function streamKind(cfg) {
   const url = streamOf(cfg) || '';
-  if (['hls', 'mjpeg', 'jpeg'].includes(cfg?.stream?.kind)) return cfg.stream.kind;
+  if (['hls', 'mjpeg', 'jpeg', 'rtsp'].includes(cfg?.stream?.kind)) return cfg.stream.kind;
+  if (/^rtsps?:\/\//i.test(url)) return 'rtsp';
   if (/\.m3u8(\?|#|$)/i.test(url)) return 'hls';
   if (/mjpe?g|video|stream|faststream/i.test(url)) return 'mjpeg';
   return 'jpeg';
@@ -220,11 +221,11 @@ export function createCameraFeeds(store, getWorld) {
       return () => removeDemo(entry);
     }
 
-    function videoFor(url) {
+    function videoFor(url, onError = () => failed()) {
       const video = h('video', { muted: true, playsinline: true, autoplay: true, 'webkit-playsinline': true, disablepictureinpicture: true });
       video.muted = true;
       video.addEventListener('playing', () => { lastFrame = Date.now(); setCover(null); badges(); });
-      video.addEventListener('error', () => failed());
+      video.addEventListener('error', onError);
       video.src = url;
       video.play?.().catch(() => {});
       return video;
@@ -293,6 +294,19 @@ export function createCameraFeeds(store, getWorld) {
       const own = streamOf(cfg);
       if (own) {
         const kind = streamKind(cfg);
+        if (kind === 'rtsp') {
+          if (!isBridge) { setCover('none', t('RTSP cameras require the Docker bridge')); return; }
+          if (!lastFrame) setCover('loading', t('Connecting…'));
+          if (live) {
+            source = 'mjpeg';
+            media = imageFor(`./api/camera/proxy/${encodeURIComponent(id)}`);
+          } else {
+            source = 'jpeg';
+            media = imageFor(`./api/camera/snapshot/${encodeURIComponent(id)}`, { refreshEvery: 15000 });
+          }
+          box.replaceChildren(media);
+          return;
+        }
         if (kind === 'hls' && !canPlayHLS) { setCover('error', t('This view cannot play the stream')); return; }
         if (!lastFrame) setCover('loading', t('Connecting…'));
         const src = isBridge
@@ -311,9 +325,26 @@ export function createCameraFeeds(store, getWorld) {
       if (live) {
         const stream = await nativeStream(id, fresh);
         if (mine !== generation) return;
-        if (stream?.url && (stream.kind !== 'hls' || canPlayHLS)) {
+        const videoFallback = () => {
+          if (mine !== generation || !running) return;
+          if (store.cameraFeatures(id).snapshot) {
+            source = 'snapshot';
+            snapshots(live ? 1000 : 15000);
+          } else {
+            failed();
+          }
+        };
+        if (stream?.hlsUrl && canPlayHLS) {
+          source = 'hls';
+          media = videoFor(stream.hlsUrl, videoFallback);
+          box.replaceChildren(media);
+          return;
+        }
+        if (stream?.url && (stream.kind === 'mp4' || stream.kind === 'mjpeg' || stream.kind === 'jpeg' || (stream.kind === 'hls' && canPlayHLS))) {
           source = stream.kind || 'hls';
-          media = source === 'hls' ? videoFor(stream.url) : imageFor(stream.url, { refreshEvery: source === 'jpeg' ? 1000 : 0 });
+          media = (source === 'hls' || source === 'mp4')
+            ? videoFor(stream.url, videoFallback)
+            : imageFor(stream.url, { refreshEvery: source === 'jpeg' ? 1000 : 0 });
           box.replaceChildren(media);
           return;
         }

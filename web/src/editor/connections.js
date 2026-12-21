@@ -8,12 +8,14 @@ import { isNative, call } from '../bridge.js';
 import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
 
-const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'roborock', 'tv', 'homekit'];
+const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'homekit'];
 const LOOK = {
   smartlife: { icon: 'plug', tint: '#ff7a3d', blurb: t('Tuya, Smart Life and the many brands built on them') },
   homeassistant: { icon: 'homeassistant', tint: '#18bcf2', blurb: t('Everything it runs: Zigbee, Matter, Nest, Xiaomi, Sonoff…') },
   hue: { icon: 'bulb', tint: '#c38bff', blurb: t('A Hue Bridge on this network. No account needed') },
   homebridge: { icon: 'homebridge', tint: '#8f6bff', blurb: t('Every accessory its plugins bring: Govee, Xiaomi, Nest, Sonoff…') },
+  aqara: { icon: 'bridge', tint: '#2dd4bf', blurb: t('Aqara lights, switches, thermostats, sensors and cameras via Aqara Open Cloud') },
+  go2rtc: { icon: 'cctv', tint: '#f59e0b', blurb: t('RTSP, ONVIF and HomeKit cameras (Aqara G2H, G3, E1, G4, G5 Pro…) via go2rtc') },
   roborock: { icon: 'vacuum', tint: '#3ec7a0', blurb: t('Roborock robot vacuums, through your Roborock app account') },
   tv: { icon: 'tv', tint: '#ff5a7a', blurb: t('Android TV, Apple TV, Samsung, LG, Roku and Chromecast, straight over your Wi-Fi') },
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
@@ -90,11 +92,15 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         : tn(info.count, '{n} device from your iPhone', '{n} devices from your iPhone');
     }
     if (!info.connected) return t('Not connected');
-    if ((id === 'homebridge' && info.expired) || (id === 'roborock' && info.needsSignIn)) return t('Sign in again');
+    if ((id === 'homebridge' && info.expired) || (id === 'roborock' && info.needsSignIn) || (id === 'aqara' && info.needsSignIn)) return t('Sign in again');
     const count = devicesOf(id).length;
     if (id === 'tv') return tn(info.tvs?.length || 0, '{n} TV paired', '{n} TVs paired');
+    if (id === 'go2rtc') {
+      return [info.url, state.devices ? tn(count, '{n} camera', '{n} cameras') : null].filter(Boolean).join(' · ') || t('Connected');
+    }
     const name = ['homeassistant', 'hue', 'homebridge'].includes(id) ? info.name : id === 'smartlife' ? info.account
-      : id === 'roborock' ? info.nickname || info.email : '';
+      : id === 'roborock' ? info.nickname || info.email
+        : id === 'aqara' ? (info.account || info.region?.toUpperCase() || 'Aqara') : '';
     return [name, state.devices ? tn(count, '{n} device', '{n} devices') : null].filter(Boolean).join(' · ') || t('Connected');
   }
 
@@ -147,6 +153,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     try {
       state.info = await call('service.disconnect', { service: id });
       state.devices = state.devices?.filter((d) => d.service !== id) ?? null;
+      if (id === 'go2rtc') g2.hkExports = null;
       toast(t('{service} disconnected', { service: SERVICES[id].name }));
     } catch (e) { toast(e.message, true); }
     rerender();
@@ -425,6 +432,380 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     ];
   }
 
+  /* ---------- Aqara ---------- */
+
+  const aq = {
+    region: 'eu',
+    appId: '',
+    keyId: '',
+    appKey: '',
+    mode: 'code',
+    account: '',
+    authCode: '',
+    sent: '',
+    redirectUri: 'http://localhost:8765/callback',
+    oauthCode: '',
+    accessToken: '',
+    refreshToken: '',
+    error: null,
+    busy: false,
+  };
+
+  function aqara() {
+    const info = state.info.aqara || {};
+    if (info.connected && !info.needsSignIn) {
+      if (!state.devices && !state.loading) setTimeout(() => load(), 0);
+      return [
+        connectedHeader('aqara', t('Account'), info.account || 'Aqara',
+          [info.region && t('region {region}', { region: info.region.toUpperCase() }), info.openId && `ID ${info.openId.slice(0, 8)}…`].filter(Boolean).join(' · ')),
+        info.error ? h('p.note.bad', info.error) : null,
+        h('p.note', t('Aqara Open Cloud controls lights, switches, plugs, thermostats, sensors and camera settings (privacy, LED, night vision, PTZ). For live video, enter the camera’s local rtsp:// address in the camera inspector (G5 Pro, G410, G100, G350, G400) or use go2rtc for HomeKit-only models (G2H, G3, E1, G4).')),
+        deviceList('aqara'),
+      ];
+    }
+    if (info.appId && !aq.appId) aq.appId = info.appId;
+    if (info.keyId && !aq.keyId) aq.keyId = info.keyId;
+    if (info.region && aq.region === 'eu') aq.region = info.region;
+    if (info.account && !aq.account) aq.account = info.account;
+
+    const region = h('select',
+      h('option', { value: 'eu' }, t('Europe (EU)')),
+      h('option', { value: 'us' }, t('United States (US)')),
+      h('option', { value: 'cn' }, t('China (CN)')),
+      h('option', { value: 'sg' }, t('Singapore (SG)')),
+      h('option', { value: 'kr' }, t('Korea (KR)')),
+      h('option', { value: 'ru' }, t('Russia (RU)')));
+    region.value = aq.region;
+    region.addEventListener('change', () => { aq.region = region.value; });
+
+    const mode = h('select',
+      h('option', { value: 'code' }, t('Email or phone verification code')),
+      h('option', { value: 'oauth' }, t('OAuth 2.0 authorization code')),
+      h('option', { value: 'token' }, t('Direct access token')));
+    mode.value = aq.mode;
+    mode.addEventListener('change', () => { aq.mode = mode.value; aq.error = null; rerender(); });
+
+    const appId = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: 'AppId', value: aq.appId });
+    const keyId = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: 'KeyId', value: aq.keyId });
+    const appKey = h('input', { type: 'password', spellcheck: 'false', autocomplete: 'off', placeholder: 'AppKey', value: aq.appKey });
+    appId.addEventListener('input', () => { aq.appId = appId.value; updateButtons(); });
+    keyId.addEventListener('input', () => { aq.keyId = keyId.value; updateButtons(); });
+    appKey.addEventListener('input', () => { aq.appKey = appKey.value; updateButtons(); });
+
+    const hasCreds = () => Boolean(aq.appId.trim() && aq.keyId.trim() && aq.appKey.trim());
+    const canSendCode = () => isNative && !aq.busy && hasCreds() && Boolean(aq.account.trim());
+    const canConnect = () => {
+      if (!isNative || aq.busy || !hasCreds()) return false;
+      if (aq.mode === 'oauth') return Boolean(aq.redirectUri.trim() && aq.oauthCode.trim());
+      if (aq.mode === 'token') return Boolean(aq.accessToken.trim());
+      return Boolean(aq.account.trim() && aq.authCode.trim());
+    };
+
+    const sendCodeBtn = h('button.btn.wide', { onclick: sendCode, disabled: true },
+      aq.busy && aq.sent !== aq.account.trim() ? t('Sending…') : aq.sent ? t('Send a new code') : t('Send code'));
+    const connectBtn = h('button.btn.primary.wide', { onclick: connect, disabled: true },
+      aq.busy ? t('Connecting…') : t('Connect'));
+
+    const updateButtons = () => {
+      sendCodeBtn.disabled = !canSendCode();
+      connectBtn.disabled = !canConnect();
+    };
+
+    async function sendCode() {
+      aq.busy = true; aq.error = null; rerender();
+      try {
+        await call('aqara.requestCode', {
+          region: aq.region,
+          appId: aq.appId.trim(),
+          keyId: aq.keyId.trim(),
+          appKey: aq.appKey.trim(),
+          account: aq.account.trim(),
+        });
+        aq.sent = aq.account.trim();
+        aq.authCode = '';
+      } catch (e) { aq.error = e.message; }
+      aq.busy = false;
+      rerender();
+    }
+
+    async function openOAuth() {
+      if (!hasCreds() || !aq.redirectUri.trim()) {
+        aq.error = t('Enter AppId, KeyId, AppKey and Redirect URI first');
+        rerender();
+        return;
+      }
+      aq.error = null;
+      try {
+        const r = await call('aqara.authorizeUrl', {
+          region: aq.region,
+          appId: aq.appId.trim(),
+          redirectUri: aq.redirectUri.trim(),
+        });
+        if (r?.url) window.open(r.url, '_blank', 'noopener,noreferrer');
+      } catch (e) { aq.error = e.message; rerender(); }
+    }
+
+    async function connect() {
+      aq.busy = true; aq.error = null; rerender();
+      try {
+        state.info = await call('aqara.connect', {
+          region: aq.region,
+          appId: aq.appId.trim(),
+          keyId: aq.keyId.trim(),
+          appKey: aq.appKey.trim(),
+          mode: aq.mode,
+          account: aq.account.trim(),
+          authCode: aq.authCode.trim(),
+          redirectUri: aq.redirectUri.trim(),
+          code: aq.oauthCode.trim(),
+          accessToken: aq.accessToken.trim(),
+          refreshToken: aq.refreshToken.trim(),
+        });
+        aq.appKey = ''; aq.authCode = ''; aq.oauthCode = ''; aq.accessToken = ''; aq.refreshToken = ''; aq.sent = '';
+        toast(t('Connected to {name}', { name: 'Aqara' }));
+        await load();
+      } catch (e) { aq.error = e.message; }
+      aq.busy = false;
+      rerender();
+    }
+
+    const modeFields = [];
+    if (aq.mode === 'code') {
+      const account = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: 'you@example.com', value: aq.account });
+      const authCode = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: t('Verification code'), value: aq.authCode });
+      account.addEventListener('input', () => { aq.account = account.value; updateButtons(); });
+      authCode.addEventListener('input', () => { aq.authCode = authCode.value; updateButtons(); });
+      modeFields.push(
+        h('label.field', h('span', t('Account')), account),
+        sendCodeBtn,
+        aq.sent ? h('p.note', t('Aqara sent a verification code to {account}. Check your email or spam folder.', { account: aq.sent })) : null,
+        h('label.field', h('span', t('Code')), authCode),
+      );
+    } else if (aq.mode === 'oauth') {
+      const redirectUri = h('input', { type: 'url', spellcheck: 'false', autocapitalize: 'off', placeholder: 'http://localhost:8765/callback', value: aq.redirectUri });
+      const oauthCode = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: t('Authorization code'), value: aq.oauthCode });
+      redirectUri.addEventListener('input', () => { aq.redirectUri = redirectUri.value; updateButtons(); });
+      oauthCode.addEventListener('input', () => { aq.oauthCode = oauthCode.value; updateButtons(); });
+      modeFields.push(
+        h('label.field', h('span', t('Redirect URI')), redirectUri),
+        h('button.btn.wide', { onclick: openOAuth, disabled: !isNative || aq.busy }, icon('external', 14), t('Open Aqara sign-in')),
+        h('label.field', h('span', t('Code')), oauthCode),
+        h('p.note', t('After authorizing in the browser, copy the “code” parameter from the redirected URL and paste it above.')),
+      );
+    } else {
+      const accessToken = h('input', { type: 'password', spellcheck: 'false', autocomplete: 'off', placeholder: 'accessToken', value: aq.accessToken });
+      const refreshToken = h('input', { type: 'password', spellcheck: 'false', autocomplete: 'off', placeholder: t('refreshToken (optional)'), value: aq.refreshToken });
+      accessToken.addEventListener('input', () => { aq.accessToken = accessToken.value; updateButtons(); });
+      refreshToken.addEventListener('input', () => { aq.refreshToken = refreshToken.value; updateButtons(); });
+      modeFields.push(
+        h('label.field', h('span', t('Access token')), accessToken),
+        h('label.field', h('span', t('Refresh token')), refreshToken),
+      );
+    }
+    updateButtons();
+
+    return [
+      info.needsSignIn ? h('p.note.bad', t('Aqara ended the session. Sign in again to keep controlling your devices.')) : null,
+      section(t('Aqara Open Cloud'),
+        h('label.field', h('span', t('Region')), region),
+        h('label.field', h('span', 'AppId'), appId),
+        h('label.field', h('span', 'KeyId'), keyId),
+        h('label.field', h('span', 'AppKey'), appKey),
+        h('label.field', h('span', t('Sign-in method')), mode),
+        ...modeFields,
+        connectBtn,
+        aq.error ? h('p.note.bad', aq.error) : null,
+        info.needsSignIn ? h('div.fields', h('button.btn', { onclick: () => disconnect('aqara') }, t('Disconnect'))) : null,
+        h('p.note', t('Credentials come from a project created at developer.aqara.com and are stored encrypted on this server.'))),
+    ];
+  }
+
+  /* ---------- go2rtc ---------- */
+
+  const g2 = {
+    url: '',
+    username: '',
+    password: '',
+    streamName: '',
+    streamSrc: '',
+    hkExports: null,
+    hkLoading: false,
+    hkStream: '',
+    hkName: '',
+    hkPin: '195-50-224',
+    hkBusy: false,
+    hkError: null,
+    error: null,
+    streamError: null,
+    busy: false,
+    adding: false,
+  };
+
+  async function loadGo2rtcHomekit() {
+    if (!isNative || g2.hkLoading) return;
+    g2.hkLoading = true;
+    g2.hkError = null;
+    try {
+      const r = await call('go2rtc.homekitExports');
+      g2.hkExports = r?.exports || {};
+    } catch (e) {
+      g2.hkExports = {};
+      g2.hkError = e.message;
+    }
+    g2.hkLoading = false;
+    rerender();
+  }
+
+  function go2rtc() {
+    const info = state.info.go2rtc || {};
+    if (info.connected) {
+      if (!state.devices && !state.loading) setTimeout(() => load(), 0);
+      if (isNative && g2.hkExports === null && !g2.hkLoading) setTimeout(() => loadGo2rtcHomekit(), 0);
+
+      const streamName = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: 'aqara_g5_pro', value: g2.streamName });
+      const streamSrc = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: 'rtsp://user:pass@192.168.1.20:8554/stream', value: g2.streamSrc });
+      const canAdd = () => isNative && !g2.adding && Boolean(g2.streamName.trim() && g2.streamSrc.trim());
+      const addBtn = h('button.btn.primary.wide', { onclick: addStream, disabled: !canAdd() }, g2.adding ? t('Adding…') : t('Add stream'));
+      streamName.addEventListener('input', () => { g2.streamName = streamName.value; addBtn.disabled = !canAdd(); });
+      streamSrc.addEventListener('input', () => { g2.streamSrc = streamSrc.value; addBtn.disabled = !canAdd(); });
+      async function addStream() {
+        g2.adding = true; g2.streamError = null; rerender();
+        try {
+          await call('go2rtc.addStream', { name: g2.streamName.trim(), src: g2.streamSrc.trim() });
+          toast(t('Stream added to go2rtc'));
+          g2.streamName = ''; g2.streamSrc = '';
+          await load();
+        } catch (e) { g2.streamError = e.message; }
+        g2.adding = false;
+        rerender();
+      }
+
+      const streamList = devicesOf('go2rtc');
+      if (!g2.hkStream && streamList.length) g2.hkStream = streamList[0].id;
+      const hkSelect = h('select',
+        streamList.length
+          ? streamList.map((d) => h('option', { value: d.id }, `${d.name} (${d.id})`))
+          : h('option', { value: '' }, t('No streams configured yet')));
+      hkSelect.value = g2.hkStream || '';
+      hkSelect.addEventListener('change', () => { g2.hkStream = hkSelect.value; hkExportBtn.disabled = !canExport(); });
+
+      const hkName = h('input', { type: 'text', spellcheck: 'false', placeholder: t('Optional display name in Apple Home'), value: g2.hkName });
+      const hkPin = h('input', { type: 'text', inputmode: 'numeric', spellcheck: 'false', placeholder: '195-50-224', value: g2.hkPin });
+      const canExport = () => isNative && !g2.hkBusy && Boolean(g2.hkStream && hkPin.value.trim());
+      const hkExportBtn = h('button.btn.primary.wide', { onclick: exportHomekit, disabled: !canExport() },
+        g2.hkBusy ? t('Saving…') : t('Export to Apple Home'));
+      hkName.addEventListener('input', () => { g2.hkName = hkName.value; });
+      hkPin.addEventListener('input', () => { g2.hkPin = hkPin.value; hkExportBtn.disabled = !canExport(); });
+
+      async function exportHomekit() {
+        g2.hkBusy = true; g2.hkError = null; rerender();
+        try {
+          const r = await call('go2rtc.setHomekitExport', {
+            stream: g2.hkStream,
+            enabled: true,
+            pin: g2.hkPin.trim(),
+            name: g2.hkName.trim(),
+          });
+          g2.hkName = '';
+          toast(t('Exported to Apple Home (PIN: {pin})', { pin: r.pinDisplay || g2.hkPin.trim() }));
+          await loadGo2rtcHomekit();
+        } catch (e) { g2.hkError = e.message; }
+        g2.hkBusy = false;
+        rerender();
+      }
+
+      async function removeHomekit(streamId) {
+        g2.hkBusy = true; g2.hkError = null; rerender();
+        try {
+          await call('go2rtc.setHomekitExport', { stream: streamId, enabled: false });
+          toast(t('Removed {stream} from Apple Home export', { stream: streamId }));
+          await loadGo2rtcHomekit();
+        } catch (e) { g2.hkError = e.message; }
+        g2.hkBusy = false;
+        rerender();
+      }
+
+      const exportedEntries = Object.entries(g2.hkExports || {});
+      const addUrl = `${info.url}/add.html`;
+      return [
+        connectedHeader('go2rtc', t('Server'), 'go2rtc',
+          [info.url, info.version && t('version {version}', { version: info.version })].filter(Boolean).join(' · ')),
+        section(t('Add stream'),
+          h('label.field', h('span', t('Stream name')), streamName),
+          h('label.field', h('span', t('Source URL')), streamSrc),
+          addBtn,
+          g2.streamError ? h('p.note.bad', g2.streamError) : null,
+          h('p.note', t('For Apple HomeKit-only Aqara cameras (G2H, G3, E1, G4), remove them from Apple Home first and pair them from the go2rtc web interface: {url}', { url: addUrl }))),
+        section(t('Apple Home / HomeKit Server'),
+          g2.hkLoading ? h('p.note.busy', icon('spinner', 13), t('Loading HomeKit exports…')) : null,
+          exportedEntries.length ? h('div.devices-list', exportedEntries.map(([streamId, entry]) =>
+            h('div.device',
+              h(`span.dot${entry.paired ? '.on' : ''}`),
+              h('div',
+                h('b', entry.name || prettifyLocal(streamId)),
+                h('span', `${streamId} · PIN ${entry.pinDisplay}`)),
+              h(`span.pill${entry.paired ? '.on' : ''}`, entry.paired ? t('Paired') : t('Ready to pair')),
+              h('button.btn.link', { onclick: () => removeHomekit(streamId), disabled: g2.hkBusy }, t('Remove')))))
+            : null,
+          h('label.field', h('span', t('Stream')), hkSelect),
+          h('label.field', h('span', t('Name')), hkName),
+          h('label.field', h('span', 'PIN'), hkPin),
+          hkExportBtn,
+          g2.hkError ? h('p.note.bad', g2.hkError) : null,
+          h('ol.steps',
+            h('li', t('Unpair the HomeKit-only Aqara camera (G2H, G2H Pro, G3, E1, G4) from Apple Home first (HomeKit allows only one controller at a time).')),
+            h('li', t('Pair it with go2rtc as a client at {url} → Apple HomeKit (requires network_mode: host on Linux for mDNS).', { url: addUrl })),
+            h('li', t('Export the stream above to activate go2rtc’s HomeKit Server module, then add it back in Apple Home → Add Accessory → More options using the 8-digit PIN.'))),
+          h('p.note', t('HomeKit Secure Video (HKSV): RTSP models (G5 Pro, G410, G100, G350, G400) keep native HKSV directly in Apple Home with no unpairing needed — just add their local rtsp:// stream. For HomeKit-only models (G2H, G3, E1, G4), go2rtc HomeKit Server restores live view and snapshots in Apple Home; full iCloud+ HKSV recording requires bridging go2rtc’s RTSP output (rtsp://<host>:8554/<stream>) through Scrypted.'))),
+        deviceList('go2rtc'),
+      ];
+    }
+
+    if (!state.found.go2rtc && !state.scanning.go2rtc) setTimeout(() => scan('go2rtc'), 0);
+    const url = h('input', { type: 'url', spellcheck: 'false', autocapitalize: 'off', placeholder: 'http://go2rtc:1984', value: g2.url });
+    const username = h('input', { type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: t('Optional'), value: g2.username });
+    const password = h('input', { type: 'password', spellcheck: 'false', autocomplete: 'off', placeholder: t('Optional'), value: g2.password });
+    const connectBtn = h('button.btn.primary.wide', { onclick: connect, disabled: !isNative || g2.busy || !g2.url.trim() }, g2.busy ? t('Connecting…') : t('Connect'));
+    url.addEventListener('input', () => { g2.url = url.value; connectBtn.disabled = !isNative || g2.busy || !g2.url.trim(); });
+    username.addEventListener('input', () => { g2.username = username.value; });
+    password.addEventListener('input', () => { g2.password = password.value; });
+
+    async function connect() {
+      g2.busy = true; g2.error = null; rerender();
+      try {
+        state.info = await call('go2rtc.connect', { url: g2.url.trim(), username: username.value.trim(), password: password.value });
+        g2.password = '';
+        g2.hkExports = null;
+        toast(t('Connected to {name}', { name: 'go2rtc' }));
+        await load();
+      } catch (e) { g2.error = e.message; }
+      g2.busy = false;
+      rerender();
+    }
+
+    const found = state.found.go2rtc || [];
+    return [
+      section(t('On this network'),
+        state.scanning.go2rtc ? h('p.note.busy', icon('spinner', 13), t('Looking for go2rtc…'))
+          : !found.length ? h('p.note', t('No go2rtc server answered yet. Type its address below, usually http://go2rtc:1984 or http://127.0.0.1:1984.'))
+            : found.map((s) => h('button.device.pick', { onclick: () => { g2.url = s.url; g2.error = null; rerender(); } },
+              h('span.dot.on'), h('div', h('b', s.name || 'go2rtc'), h('span', [s.url, s.version].filter(Boolean).join(' · '))), icon('next', 14))),
+        state.scanning.go2rtc ? null : h('button.btn.link', { onclick: () => scan('go2rtc') }, icon('radar', 13), t('Look again'))),
+      section(t('Connect'),
+        h('label.field', h('span', t('Address')), url),
+        h('label.field', h('span', t('User name')), username),
+        h('label.field', h('span', t('Password')), password),
+        connectBtn,
+        g2.error ? h('p.note.bad', g2.error) : null,
+        h('p.note', t('Streams RTSP, ONVIF and Apple HomeKit cameras (Aqara G2H, G3, E1, G4, G5 Pro…) to the browser with low latency.'))),
+    ];
+  }
+
+  function prettifyLocal(raw) {
+    const s = String(raw || '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : raw;
+  }
+
   /* ---------- TVs ---------- */
 
   // Pairing: a TV found on the network (or typed in) is paired with one tap. Android TV and
@@ -583,6 +964,8 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'homeassistant') return homeAssistant();
     if (id === 'hue') return hue();
     if (id === 'homebridge') return homebridge();
+    if (id === 'aqara') return aqara();
+    if (id === 'go2rtc') return go2rtc();
     if (id === 'roborock') return roborock();
     if (id === 'tv') return tvs();
     return homeKit();
@@ -625,8 +1008,9 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     select.addEventListener('change', () => {
       snapshot();
       const value = select.value;
+      const [nextService] = value ? value.split('|') : [];
       delete item.link;
-      if (value) delete item.stream;
+      if (value && !(kind === 'camera' && nextService === 'aqara')) delete item.stream;
       if (item.tuya) {
         for (const key of ['deviceId', 'sceneSwitch', 'keys', 'homeId']) delete item.tuya[key];
         if (!Object.keys(item.tuya).length) delete item.tuya;
@@ -772,9 +1156,10 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   /** A camera's "Real camera" section: a camera of a connected platform, or its own stream address. */
   function cameraSection(item, hooks) {
     const own = streamOf(item) || item.stream?.url || '';
-    const url = h('input', { type: 'url', placeholder: 'http://192.168.1.20/stream.m3u8', value: own, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
+    const url = h('input', { type: 'text', inputmode: 'url', placeholder: 'rtsp://user:pass@192.168.1.20:8554/stream', value: own, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
     const kind = h('select',
       h('option', { value: '' }, t('Recognise by the address')),
+      h('option', { value: 'rtsp' }, t('RTSP stream (ffmpeg)')),
       h('option', { value: 'hls' }, t('HLS video (.m3u8)')),
       h('option', { value: 'mjpeg' }, t('MJPEG stream')),
       h('option', { value: 'jpeg' }, t('Still picture, refreshed')));
@@ -785,20 +1170,20 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       if (!value) delete item.stream;
       else {
         item.stream = { url: value, ...(kind.value ? { kind: kind.value } : {}) };
-        delete item.link;
+        if (item.link?.service !== 'aqara') delete item.link;
         if (item.tuya) delete item.tuya;
       }
-      hooks.changed(value && !/^https?:\/\//i.test(value) ? t('A stream address starts with http:// or https://') : null);
+      hooks.changed(value && !/^(https?|rtsps?):\/\//i.test(value) ? t('A stream address starts with http://, https://, rtsp:// or rtsps://') : null);
     };
     url.addEventListener('change', apply);
     kind.addEventListener('change', apply);
     const platform = anyConnected() ? deviceSection(item, 'camera', hooks) : section(t('Real camera'),
-      h('p.note', t('A demo camera: it films the 3D model. Connect Home Assistant or Smart Life, or Apple Home on iPhone or iPad, or enter its stream address below.')),
+      h('p.note', t('A demo camera: it films the 3D model. Connect Home Assistant, go2rtc, Aqara or Smart Life, or Apple Home on iPhone or iPad, or enter its stream address below.')),
       h('button.btn.wide', { onclick: () => onOpen(null) }, icon('link', 14), t('Open Connections')));
     return [platform, section(t('Stream address'),
       h('label.field', h('span', t('Address')), url),
       h('label.field', h('span', t('Kind')), kind),
-      h('p.note', t('For a camera on your network that serves its own picture: an HLS playlist, an MJPEG stream or a JPEG snapshot. The address may carry the camera’s user name and password.')))];
+      h('p.note', t('For a camera on your network that serves its own picture: an RTSP stream (Aqara G5 Pro, G410, G100, G350, G400…), an HLS playlist, an MJPEG stream or a JPEG snapshot. You can also combine an Aqara Cloud camera link (for privacy/PTZ controls) with its local rtsp:// address.')))];
   }
 
   /** An AC's thermometer: any platform's sensor (a Smart Life one only beside a Smart Life AC). */

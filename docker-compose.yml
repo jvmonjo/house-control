@@ -10,6 +10,7 @@ services:
     environment:
       PORT: "8099"
       TZ: "Europe/Madrid"
+      GO2RTC_URL: "http://go2rtc:1984"
       # Recommended: external 32-byte hex master key (or use Docker secrets below)
       # HOUSE_MASTER_KEY: "<64-hex-chars>"
       # HOUSE_MASTER_KEY_FILE: "/run/secrets/house_master_key"
@@ -21,9 +22,26 @@ services:
     # Uncomment for direct LAN access / mDNS reachability on Linux hosts:
     # network_mode: host
 
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    container_name: house-control-go2rtc
+    restart: unless-stopped
+    ports:
+      - "1984:1984"
+      - "8554:8554"
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    volumes:
+      - go2rtc-data:/config
+      # Optional: mount the starter config file instead of managing via the web UI:
+      # - ./go2rtc/go2rtc.yaml:/config/go2rtc.yaml
+    # Uncomment on Linux hosts for mDNS discovery / pairing HomeKit-only Aqara cameras (G2H, G3, E1, G4):
+    # network_mode: host
+
 # secrets:
 #   house_master_key:
 #     file: ./secrets/house_master_key.txt
 
 volumes:
   house-control-data:
+  go2rtc-data:

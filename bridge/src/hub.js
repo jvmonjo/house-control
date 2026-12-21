@@ -3,8 +3,12 @@ import { createHueService } from './services/hue.js';
 import { createHomebridgeService } from './services/homebridge.js';
 import { createRoborockService } from './services/roborock.js';
 import { createTVService } from './services/tv.js';
+import { createAqaraService } from './services/aqara.js';
+import { createGo2rtcService } from './services/go2rtc.js';
+import { createRtspManager, isRtspUrl } from './services/rtsp.js';
 
 function streamKindFromUrl(url) {
+  if (isRtspUrl(url)) return 'rtsp';
   const clean = String(url || '').split('?')[0].toLowerCase();
   if (clean.endsWith('.m3u8')) return 'hls';
   if (clean.endsWith('.jpg') || clean.endsWith('.jpeg') || clean.endsWith('.png') || clean.includes('snapshot')) {
@@ -33,6 +37,7 @@ export function createHub({
       const update = await poll();
       if (update) onRemoteUpdate(update);
     }, 300);
+    refreshTimer.unref?.();
   };
 
   const homeassistant = providedServices?.homeassistant || createHomeAssistantService({ storage, onChange: scheduleRefresh });
@@ -40,13 +45,16 @@ export function createHub({
   const homebridge = providedServices?.homebridge || createHomebridgeService({ storage, onChange: scheduleRefresh });
   const roborock = providedServices?.roborock || createRoborockService({ storage, onChange: scheduleRefresh });
   const tv = providedServices?.tv || createTVService({ storage, onChange: scheduleRefresh });
+  const aqara = providedServices?.aqara || createAqaraService({ storage, onChange: scheduleRefresh });
+  const go2rtc = providedServices?.go2rtc || createGo2rtcService({ storage, onChange: scheduleRefresh });
+  const rtsp = providedServices?.rtsp || createRtspManager();
 
-  const serviceMap = { homeassistant, hue, homebridge, roborock, tv };
-  const serviceList = [homeassistant, hue, homebridge, roborock, tv];
+  const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc };
+  const serviceList = [homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc];
 
   // Plan links: appId -> { kind, service, id, sensor }
   let links = new Map();
-  // Direct IP cameras: appId -> url
+  // Direct IP cameras (HTTP/HTTPS or RTSP/RTSPS): appId -> url
   let directCameras = new Map();
   // Serial command queue per device key
   const commandQueues = new Map();
@@ -72,6 +80,8 @@ export function createHub({
       homebridge: new Set(),
       roborock: new Set(),
       tv: new Set(),
+      aqara: new Set(),
+      go2rtc: new Set(),
     };
 
     if (plan && typeof plan === 'object') {
@@ -88,7 +98,7 @@ export function createHub({
           const sensor = item.sensor?.service && item.sensor?.id
             ? { service: item.sensor.service, id: item.sensor.id }
             : null;
-          if (kind === 'camera' && typeof item.stream?.url === 'string' && /^https?:\/\//i.test(item.stream.url.trim())) {
+          if (kind === 'camera' && typeof item.stream?.url === 'string' && /^(https?|rtsps?):\/\//i.test(item.stream.url.trim())) {
             directCameras.set(item.id, item.stream.url.trim());
           }
           if (item.link?.service && item.link?.id) {
@@ -122,6 +132,8 @@ export function createHub({
       homebridge: homebridge.info(),
       roborock: roborock.info(),
       tv: tv.info(),
+      aqara: aqara.info(),
+      go2rtc: go2rtc.info(),
     };
   }
 
@@ -233,15 +245,22 @@ export function createHub({
   }
 
   async function cameraSnapshot(appId) {
+    const directUrl = directCameras.get(appId);
     const link = links.get(appId);
+    if (directUrl && (isRtspUrl(directUrl) || link?.service === 'aqara' || !link?.id)) {
+      if (isRtspUrl(directUrl)) return rtsp.snapshot(directUrl);
+      const res = await fetch(directUrl, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`Camera answered ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    }
     if (link && link.kind === 'camera' && link.id) {
       const svc = serviceMap[link.service];
       if (!svc || !svc.isConnected()) throw new Error(`Connect ${svc?.title || link.service} to see this camera`);
       if (!svc.cameraSnapshot) throw new Error(`${svc.title} cameras do not support snapshots`);
       return svc.cameraSnapshot(link.id);
     }
-    const directUrl = directCameras.get(appId);
     if (directUrl) {
+      if (isRtspUrl(directUrl)) return rtsp.snapshot(directUrl);
       const res = await fetch(directUrl, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`Camera answered ${res.status}`);
       return Buffer.from(await res.arrayBuffer());
@@ -253,6 +272,14 @@ export function createHub({
     const directUrl = directCameras.get(appId);
     if (directUrl) {
       const kind = streamKindFromUrl(directUrl);
+      if (kind === 'rtsp') {
+        return {
+          kind: 'rtsp',
+          url: `/api/camera/proxy/${encodeURIComponent(appId)}`,
+          snapshotUrl: `/api/camera/snapshot/${encodeURIComponent(appId)}`,
+          rawUrl: directUrl,
+        };
+      }
       return {
         kind,
         url: kind === 'hls'
@@ -266,22 +293,38 @@ export function createHub({
       const svc = serviceMap[link.service];
       if (!svc?.isConnected() || !svc.cameraStream) return null;
       const stream = await svc.cameraStream(link.id);
-      if (!stream?.url) return null;
-      return {
+      if (!stream?.url && !stream?.hlsUrl) return null;
+      const out = {
         kind: stream.kind,
-        url: stream.kind === 'hls'
-          ? `/api/camera/hls/${encodeURIComponent(appId)}?url=${encodeURIComponent(stream.url)}`
-          : `/api/camera/proxy/${encodeURIComponent(appId)}`,
-        rawUrl: stream.url,
+        url: stream.url
+          ? (stream.kind === 'hls'
+            ? `/api/camera/hls/${encodeURIComponent(appId)}?url=${encodeURIComponent(stream.url)}`
+            : `/api/camera/proxy/${encodeURIComponent(appId)}`)
+          : null,
+        rawUrl: stream.url || null,
         headers: stream.headers || {},
       };
+      if (stream.hlsUrl) {
+        out.hlsUrl = `/api/camera/hls/${encodeURIComponent(appId)}?url=${encodeURIComponent(stream.hlsUrl)}`;
+        out.rawHlsUrl = stream.hlsUrl;
+      }
+      return out;
     }
     return null;
+  }
+
+  async function streamRtsp(appId, res) {
+    const directUrl = directCameras.get(appId);
+    if (!directUrl || !isRtspUrl(directUrl)) {
+      throw new Error('RTSP camera stream not found');
+    }
+    await rtsp.streamMjpeg(directUrl, res);
   }
 
   async function discover(service) {
     if (service === 'hue' && hue.discover) return hue.discover();
     if (service === 'tv' && tv.discover) return tv.discover();
+    if (service === 'go2rtc' && go2rtc.discover) return go2rtc.discover();
     return [];
   }
 
@@ -362,6 +405,47 @@ export function createHub({
     return servicesInfo();
   }
 
+  async function requestAqaraCode(payload) {
+    await aqara.requestCode(payload);
+    return { ok: true };
+  }
+
+  function aqaraAuthorizeUrl(payload) {
+    return aqara.authorizeUrl(payload);
+  }
+
+  async function connectAqara(payload) {
+    await aqara.connect(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function connectGo2rtc(payload) {
+    await go2rtc.connect(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function addGo2rtcStream(payload) {
+    const out = await go2rtc.addStream(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return out;
+  }
+
+  async function go2rtcHomekitExports() {
+    return go2rtc.homekitExports();
+  }
+
+  async function setGo2rtcHomekitExport(payload) {
+    const out = await go2rtc.setHomekitExport(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return out;
+  }
+
   async function disconnect(service) {
     if (serviceMap[service]) {
       await serviceMap[service].disconnect();
@@ -394,6 +478,7 @@ export function createHub({
     stopped = true;
     clearTimeout(refreshTimer);
     clearInterval(pollTimer);
+    rtsp.dispose?.();
     for (const s of serviceList) s.dispose?.();
   }
 
@@ -407,6 +492,7 @@ export function createHub({
     command,
     cameraSnapshot,
     cameraStream,
+    streamRtsp,
     directCameraUrl,
     cameraLink,
     getService,
@@ -416,6 +502,13 @@ export function createHub({
     connectHomebridge,
     requestRoborockCode,
     connectRoborock,
+    requestAqaraCode,
+    aqaraAuthorizeUrl,
+    connectAqara,
+    connectGo2rtc,
+    addGo2rtcStream,
+    go2rtcHomekitExports,
+    setGo2rtcHomekitExport,
     pairTV,
     tvCode,
     tvSkip,

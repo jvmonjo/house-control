@@ -23,7 +23,7 @@ export function linkOf(d) {
 }
 
 /** A camera's own stream address, when it has one (an IP camera linked by its URL). */
-export const streamOf = (d) => (typeof d?.stream?.url === 'string' && /^https?:\/\//i.test(d.stream.url.trim()) ? d.stream.url.trim() : null);
+export const streamOf = (d) => (typeof d?.stream?.url === 'string' && /^(https?|rtsps?):\/\//i.test(d.stream.url.trim()) ? d.stream.url.trim() : null);
 
 export const isLinked = (d) => Boolean(linkOf(d) || streamOf(d));
 
@@ -33,6 +33,8 @@ export const SERVICES = {
   homeassistant: { name: 'Home Assistant', short: 'Home Assistant' },
   hue: { name: 'Philips Hue', short: 'Hue' },
   homebridge: { name: 'Homebridge', short: 'Homebridge' },
+  aqara: { name: 'Aqara', short: 'Aqara' },
+  go2rtc: { name: 'go2rtc', short: 'go2rtc' },
   homekit: { name: 'Apple Home', short: 'Apple Home' },
   roborock: { name: 'Roborock', short: 'Roborock' },
   tv: { name: t('TVs'), short: t('TV') },

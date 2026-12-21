@@ -17,6 +17,11 @@ test('cloud egress is opt-in by named provider, certificate hostname and port', 
   assert.equal(allowedDestination('homeassistant', 'euiot.roborock.com', 443), false);
   assert.equal(allowedDestination('roborock', 'example.org', 443), false);
   assert.equal(allowedDestination('roborock', 'euiot.roborock.com', 80), false);
+  assert.equal(allowedDestination('aqara', 'open-ger.aqara.com', 443), true);
+  assert.equal(allowedDestination('aqara', 'open-usa.aqara.com', 443), true);
+  assert.equal(allowedDestination('aqara', 'open-ger.aqara.com', 80), false);
+  assert.equal(allowedDestination('aqara', 'euiot.roborock.com', 443), false);
+  assert.equal(allowedDestination('roborock', 'open-ger.aqara.com', 443), false);
 });
 
 test('outbound address policy accepts public IPv4 only', () => {

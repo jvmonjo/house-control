@@ -1,0 +1,59 @@
+# Default go2rtc configuration for House Control
+# Web UI / HTTP API: http://<host>:1984
+#
+# IMPORTANT for Apple HomeKit (client pairing & HomeKit Server re-export):
+#   1. Keep the /config volume persistent (go2rtc-data:/config) so HomeKit
+#      client & server pairings survive container restarts.
+#   2. On Linux, uncomment `network_mode: host` on the `go2rtc` service in
+#      docker-compose.yml so mDNS discovery works in both directions.
+#
+# Workflow for HomeKit-only Aqara cameras (G2H, G2H Pro, G3, E1, G4):
+#   1. Remove the camera from Apple Home first (HomeKit allows only one
+#      controller at a time).
+#   2. Open http://<host>:1984/add.html -> Apple HomeKit and pair the camera
+#      with go2rtc as a client (this adds a `homekit://...` stream below).
+#   3. Re-export the stream back to Apple Home by enabling the `homekit:`
+#      server module below — OR directly inside House Control under
+#      Connections -> go2rtc -> Apple Home / HomeKit Server.
+#   4. In the Apple Home app, tap + -> Add Accessory -> More options, select
+#      the camera, and enter the 8-digit PIN (e.g. 195-50-224).
+#
+# HomeKit Secure Video (HKSV) note:
+#   - Aqara cameras with native RTSP LAN Preview (G5 Pro, G410, G100, G350, G400)
+#     keep native HKSV directly in Apple Home with NO unpairing needed. Just add
+#     their local `rtsp://` address to House Control (directly or via go2rtc).
+#   - On HomeKit-only models (G2H, G3, E1, G4), go2rtc's HomeKit Server restores
+#     live view and snapshots in Apple Home (and Apple TV PiP), but does NOT
+#     currently implement iCloud+ HKSV recording natively. To keep full HKSV
+#     recordings alongside House Control on those models, bridge go2rtc's RTSP
+#     restream (`rtsp://<host>:8554/<stream>`) through Scrypted's HomeKit plugin.
+
+api:
+  listen: ":1984"
+
+rtsp:
+  listen: ":8554"
+
+webrtc:
+  listen: ":8555"
+
+streams: {}
+  # Aqara cameras with native RTSP LAN Preview (G5 Pro, G410, G100, G350, G400):
+  # aqara_g5_pro: rtsp://user:pass@192.168.1.20:8554/stream
+  # aqara_g410_doorbell: rtsp://user:pass@192.168.1.21:8554/stream
+  #
+  # HomeKit-only Aqara camera (paired through http://<host>:1984/add.html):
+  # Add `ffmpeg:<stream>#audio=opus` if audio transcoding is needed for Apple Home.
+  # aqara_g3_living:
+  #   - homekit://192.168.1.30:80?device_id=...
+  #   - ffmpeg:aqara_g3_living#audio=opus
+
+# HomeKit Server module (re-export streams back to Apple Home):
+# Can also be managed from House Control -> Connections -> go2rtc.
+# Keep the stream key stable: go2rtc derives each accessory's HomeKit identity
+# from the key and automatically writes `pairings:` here after pairing.
+#
+# homekit:
+#   aqara_g3_living:
+#     pin: "19550224"
+#     name: "Living Room G3"

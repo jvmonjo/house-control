@@ -3,11 +3,18 @@ import { BlockList, isIP } from 'node:net';
 // A new cloud integration needs a named policy. User-configured LAN URLs never use this gateway.
 const roborockHttps = /^(?:(?:us|eu|cn|ru)iot|api-(?:us|eu|cn|ru)(?:-[0-9]{1,3})?)\.roborock\.com$/;
 const roborockMqtt = /^mqtt-(?:us|eu|cn|ru)(?:-[0-9]{1,3})?\.roborock\.com$/;
+const aqaraHttps = /^open-(?:ger|usa|cn|sg|kr|ru)\.aqara\.com$/;
 
 export function allowedDestination(service, hostname, port) {
-  if (service !== 'roborock' || typeof hostname !== 'string' || /[^a-z0-9.-]/.test(hostname)) return false;
-  return (port === 443 && roborockHttps.test(hostname)) ||
-    (port === 8883 && roborockMqtt.test(hostname));
+  if (typeof hostname !== 'string' || /[^a-z0-9.-]/.test(hostname)) return false;
+  if (service === 'roborock') {
+    return (port === 443 && roborockHttps.test(hostname)) ||
+      (port === 8883 && roborockMqtt.test(hostname));
+  }
+  if (service === 'aqara') {
+    return port === 443 && aqaraHttps.test(hostname);
+  }
+  return false;
 }
 
 // This deployment uses IPv4. Fail closed for all special-use ranges, even those
