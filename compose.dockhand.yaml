@@ -63,6 +63,9 @@ networks:
 
   outbound:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${HOUSE_CONTROL_EGRESS_SUBNET:?Set an unused private subnet for the cloud gateway}
 
 volumes:
   trial-data:
