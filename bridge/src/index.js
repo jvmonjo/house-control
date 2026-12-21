@@ -293,6 +293,12 @@ export async function createServer({
           password: payload.password,
           code: payload.code,
         });
+      case 'roborock.requestCode':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.requestRoborockCode({ email: payload.email });
+      case 'roborock.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.connectRoborock({ email: payload.email, code: payload.code });
       case 'service.disconnect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.disconnect(payload.service);

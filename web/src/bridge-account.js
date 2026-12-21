@@ -433,7 +433,7 @@ export async function bootAccount(root) {
       h('h3', t('Export encrypted backup')),
       h('p.acc-muted', t('Encrypts your backup with AES-256-GCM using a passphrase derived via scrypt.')),
       h('label.acc-check', incPlan, h('span', t('Floor plan & device links'))),
-      h('label.acc-check', incSecrets, h('span', t('Integration credentials (HA, Hue, Homebridge)'))),
+      h('label.acc-check', incSecrets, h('span', t('Integration credentials (HA, Hue, Homebridge, Roborock)'))),
       h('label.acc-check', incUsers, h('span', t('Users & API tokens'))),
       h('div.auth-field', h('label', { for: 'bk-export-pw' }, t('Backup passphrase (at least 8 characters)')), expPw.el),
       h('button.btn.primary', { type: 'submit' }, t('Download encrypted backup')),

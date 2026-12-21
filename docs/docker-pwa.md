@@ -41,7 +41,7 @@ Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified w
 | Control lights, ACs, TVs, vacuums | Yes | Yes | No |
 | View cameras (snapshots / proxy / HLS) | Yes | Yes | Optional (`allowCameras`) |
 | Edit floor plan & switch server active plan | Yes | No | No |
-| Manage Home Assistant / Hue / Homebridge | Yes | No | No |
+| Manage Home Assistant / Hue / Homebridge / Roborock | Yes | No | No |
 | Manage users & view vault encryption status | Yes | No | No |
 | Manage own sessions & personal API tokens | Yes | Yes | Yes |
 
@@ -74,7 +74,7 @@ Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified w
     - `GET /api/plan` (`?download=1` for attachment download, any authenticated user)
     - `PUT /api/plan` (admin only, validates `rooms` and updates live clients)
 - **Full encrypted backup (`.hcbackup.json`):**
-  - Admin **Users & security → Backup** can export/restore the floor plan, integration credentials (Home Assistant, Hue, Homebridge), and users/API tokens in a portable file encrypted with **AES-256-GCM** using a key derived from your backup passphrase via `scrypt`.
+  - Admin **Users & security → Backup** can export/restore the floor plan, integration credentials (Home Assistant, Hue, Homebridge, Roborock), and users/API tokens in a portable file encrypted with **AES-256-GCM** using a key derived from your backup passphrase via `scrypt`.
   - When restoring onto another Docker host with a different master key, credentials are decrypted with the backup passphrase and automatically re-encrypted under the destination host's master key.
   - Restoring users clears all active sessions and disconnects live WebSockets (`4001`).
   - API endpoints (admin only): `POST /api/admin/backup/export` and `POST /api/admin/backup/restore`.
@@ -86,9 +86,10 @@ Open the gear menu → **Connections** (admin only) to configure:
 - **Home Assistant** — long-lived access token; lights, switches, climate/AC, temperature sensors, cameras (snapshots & HLS/MJPEG streams), vacuums, and media players, with live WebSocket `state_changed` updates.
 - **Philips Hue** — CLIP v2 over HTTPS on your local Hue Bridge (with self-signed cert support and live SSE updates). Press the round link button to pair.
 - **Homebridge** — `homebridge-config-ui-x` REST API and Socket.IO updates; lights, outlets/switches, heater-coolers, thermostats, temperature sensors, and TVs. Supports optional 2FA and automatic JWT renewal.
+- **Roborock** — Roborock app account login via emailed code (regional API v4/v1, Hawk IoT API, and encrypted MQTT 5 TLS V1 RPC); lists S, Q, and Qrevo robot vacuums with room cleaning, suction power, mop water level, locate, pause, stop, dock, and live pushed status updates.
 - **IP Cameras** — direct `stream.url` cameras (HLS, MJPEG, JPEG) and Home Assistant cameras are proxied through `/api/camera/proxy/:id` and `/api/camera/hls/:id` to avoid CORS and mixed-content issues in HTTPS PWAs.
 
-> **Note:** Native Apple Home (HomeKit) camera live viewing, Apple TV direct AirPlay 2 / Companion Link pairing, Smart Life, and Roborock remain exclusive to the macOS/iOS native apps in this branch.
+> **Note:** Native Apple Home (HomeKit) camera live viewing, Apple TV direct AirPlay 2 / Companion Link pairing, and Smart Life remain exclusive to the macOS/iOS native apps in this branch.
 
 ## Installing the PWA
 

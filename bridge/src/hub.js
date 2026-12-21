@@ -1,6 +1,7 @@
 import { createHomeAssistantService } from './services/homeassistant.js';
 import { createHueService } from './services/hue.js';
 import { createHomebridgeService } from './services/homebridge.js';
+import { createRoborockService } from './services/roborock.js';
 
 function streamKindFromUrl(url) {
   const clean = String(url || '').split('?')[0].toLowerCase();
@@ -36,9 +37,10 @@ export function createHub({
   const homeassistant = providedServices?.homeassistant || createHomeAssistantService({ storage, onChange: scheduleRefresh });
   const hue = providedServices?.hue || createHueService({ storage, onChange: scheduleRefresh });
   const homebridge = providedServices?.homebridge || createHomebridgeService({ storage, onChange: scheduleRefresh });
+  const roborock = providedServices?.roborock || createRoborockService({ storage, onChange: scheduleRefresh });
 
-  const serviceMap = { homeassistant, hue, homebridge };
-  const serviceList = [homeassistant, hue, homebridge];
+  const serviceMap = { homeassistant, hue, homebridge, roborock };
+  const serviceList = [homeassistant, hue, homebridge, roborock];
 
   // Plan links: appId -> { kind, service, id, sensor }
   let links = new Map();
@@ -62,7 +64,7 @@ export function createHub({
   function setLinks(plan) {
     links = new Map();
     directCameras = new Map();
-    const watchByService = { homeassistant: new Set(), hue: new Set(), homebridge: new Set() };
+    const watchByService = { homeassistant: new Set(), hue: new Set(), homebridge: new Set(), roborock: new Set() };
 
     if (plan && typeof plan === 'object') {
       const groups = [
@@ -110,6 +112,7 @@ export function createHub({
       homeassistant: homeassistant.info(),
       hue: hue.info(),
       homebridge: homebridge.info(),
+      roborock: roborock.info(),
     };
   }
 
@@ -303,6 +306,18 @@ export function createHub({
     }
   }
 
+  async function requestRoborockCode(payload) {
+    await roborock.requestCode(payload);
+    return { ok: true };
+  }
+
+  async function connectRoborock(payload) {
+    await roborock.connect(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
   async function disconnect(service) {
     if (serviceMap[service]) {
       await serviceMap[service].disconnect();
@@ -355,6 +370,8 @@ export function createHub({
     connectHomeAssistant,
     pairHue,
     connectHomebridge,
+    requestRoborockCode,
+    connectRoborock,
     disconnect,
     scheduleRefresh,
     dispose,

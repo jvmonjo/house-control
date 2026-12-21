@@ -30,6 +30,46 @@ import {
   mapHomebridgeReading,
   normalizeHomebridgeUrl,
 } from '../src/services/homebridge.js';
+import {
+  VACUUM_FANS,
+  VACUUM_MOPS,
+  clientId as roborockClientId,
+  crc32,
+  dataFromHex,
+  decodeFrame,
+  encodeFrame,
+  encodeTimestamp,
+  endpoint as roborockEndpoint,
+  errorText as roborockErrorText,
+  fanValue as roborockFanValue,
+  frameKey,
+  hawk as roborockHawk,
+  hawkNonce,
+  hex,
+  isPercentFan,
+  mapFan as roborockMapFan,
+  mapMop as roborockMapMop,
+  mapRoborockFeatures,
+  mapRoborockReading,
+  mopValue as roborockMopValue,
+  mqttCredentials,
+  newDeviceIdentifier,
+  panelStatus as roborockPanelStatus,
+  randomAlphanumeric,
+  requestPayload,
+} from '../src/services/roborock-protocol.js';
+import { MQTTPacket } from '../src/services/roborock-mqtt.js';
+import {
+  buildRoborockCommand,
+  checkRoborockResult,
+  createRoborockService,
+  encodeFormPairs,
+  mapRoborockRooms,
+  parseRoborockHome,
+  parseUserData,
+  roborockApiFailure,
+  roborockRpcFailure,
+} from '../src/services/roborock.js';
 import { createServer } from '../src/index.js';
 
 async function withTempDir(fn) {
@@ -619,6 +659,455 @@ test('backup & plan API: passphrase round-trip, GET/PUT /api/plan RBAC, and cros
     } finally {
       await srvA.close();
       await srvB.close();
+    }
+  });
+});
+
+test('roborock protocol: exact known frame vector, CRC-32, Hawk, MQTT credentials, and form encoding', () => {
+  const vectorPlaintext = '{"dps":{"101":"{\\"id\\":12345,\\"method\\":\\"get_status\\",\\"params\\":[]}"},"t":1700000000}';
+  const vectorFrame = '312e30000186a1000030396553f10000650060cd75d0cc7be588661f01a212fcb60d6beb2cc7abec7dfb460f123abaa8f7c1749e39307b23d48dab10d077bd85816d986dc21cfda2fbf778441e893e19a2e78204c155cd49b2f2e43160389a86c8500ed340a39fd8e8af87a6ece520e97c666327991e3f';
+
+  assert.equal(encodeTimestamp(1_700_000_000), '1030556f');
+  assert.equal(hex(frameKey('0123456789abcdef', 1_700_000_000)), '636322e9ad7f7117a110699a5f24b854');
+
+  const frame = {
+    seq: 100_001,
+    random: 12345,
+    timestamp: 1_700_000_000,
+    proto: 101,
+    payload: Buffer.from(vectorPlaintext, 'utf8'),
+  };
+  assert.equal(hex(encodeFrame(frame, '0123456789abcdef')), vectorFrame);
+  assert.deepEqual(decodeFrame(dataFromHex(vectorFrame), '0123456789abcdef'), frame);
+
+  // Round-trip with security block and corruption/short/wrong-key checks
+  const payload = requestPayload({
+    id: 20000,
+    method: 'app_segment_clean',
+    params: [{ segments: [16, 17] }],
+    timestamp: 1_712_345_678,
+    security: { endpoint: 'QVQ26O4H', nonce: '00ff' },
+  });
+  const encoded = encodeFrame({ seq: 999_999, random: 99999, timestamp: 1_712_345_678, proto: 102, payload }, 'localKeyOfRobot1');
+  const decoded = decodeFrame(encoded, 'localKeyOfRobot1');
+  assert.equal(decoded.proto, 102);
+  assert.deepEqual(decoded.payload, payload);
+
+  const outer = JSON.parse(payload.toString('utf8'));
+  assert.equal(outer.t, 1_712_345_678);
+  const inner = JSON.parse(outer.dps['101']);
+  assert.equal(inner.id, 20000);
+  assert.equal(inner.method, 'app_segment_clean');
+  assert.deepEqual(inner.params[0].segments, [16, 17]);
+  assert.deepEqual(inner.security, { endpoint: 'QVQ26O4H', nonce: '00ff' });
+
+  const corrupted = Buffer.from(encoded);
+  corrupted[25] ^= 0x01;
+  assert.throws(() => decodeFrame(corrupted, 'localKeyOfRobot1'));
+  assert.throws(() => decodeFrame(encoded.subarray(0, 10), 'localKeyOfRobot1'));
+  let wrongKeyPayload = null;
+  try { wrongKeyPayload = decodeFrame(encoded, 'anotherRobotsKey').payload; } catch { /* expected */ }
+  assert.notDeepEqual(wrongKeyPayload, payload);
+
+  // CRC-32
+  assert.equal(crc32(Buffer.from('123456789', 'utf8')), 0xcbf43926);
+  assert.equal(crc32(Buffer.alloc(0)), 0);
+
+  // MQTT credentials & endpoint
+  assert.deepEqual(mqttCredentials({ u: 'uid123', s: 'sec456', k: 'key789' }), {
+    username: '418bf470',
+    password: 'c20c862fba52bfd8',
+  });
+  assert.equal(roborockEndpoint('key789'), 'QVQ26O4H');
+
+  // Hawk header
+  assert.equal(
+    roborockHawk({ id: 'uid123', session: 'sec456', key: 'hkey', path: '/v3/user/homes/123', timestamp: 1_700_000_000, nonce: 'AbCdEfGh' }),
+    'Hawk id="uid123",s="sec456",ts="1700000000",nonce="AbCdEfGh",mac="xMaQeTqfnJ0VH43zRKj4qKBFOi3xIIiUUD+3de4MAgE="',
+  );
+  assert.ok(
+    roborockHawk({ id: 'uid123', session: 'sec456', key: 'hkey', path: '/v3/user/homes/123', params: { b: '2', a: '1' }, timestamp: 1_700_000_000, nonce: 'AbCdEfGh' })
+      .endsWith('mac="mMqbPD7SLjmSWBAwNlzqkK4nPy5cU7KKFI+/Knxgazs="'),
+  );
+  assert.equal(hawkNonce().length, 8);
+
+  // Client ID, device identifier, random sign key, form encoding
+  assert.equal(roborockClientId('owner@example.com', 'device-abc'), 'k3OA3E3nB0ubrC/jUbn2hg==');
+  const identifier = newDeviceIdentifier();
+  assert.equal(identifier.length, 22);
+  assert.ok(!/[+/=]/.test(identifier));
+  const ks = randomAlphanumeric(16);
+  assert.equal(ks.length, 16);
+  assert.ok(/^[A-Za-z0-9]+$/.test(ks));
+  assert.equal(encodeFormPairs([['email', 'a+b@x.io'], ['platform', '']]), 'email=a%2Bb%40x.io&platform=');
+});
+
+test('roborock MQTT 5 packets: varint, encode, and stream parse', () => {
+  const varintCases = [
+    [0, [0x00]],
+    [127, [0x7f]],
+    [128, [0x80, 0x01]],
+    [321, [0xc1, 0x02]],
+    [16383, [0xff, 0x7f]],
+    [16384, [0x80, 0x80, 0x01]],
+    [2_097_152, [0x80, 0x80, 0x80, 0x01]],
+  ];
+  for (const [val, expected] of varintCases) {
+    assert.deepEqual([...MQTTPacket.varint(val)], expected, `varint(${val})`);
+  }
+
+  assert.deepEqual(
+    [...MQTTPacket.connect({ clientId: 'c', username: 'u', password: 'p', keepAlive: 45 })],
+    [0x10, 20, 0, 4, 0x4d, 0x51, 0x54, 0x54, 5, 0xc2, 0, 45, 0, 0, 1, 0x63, 0, 1, 0x75, 0, 1, 0x70],
+  );
+  assert.deepEqual(
+    [...MQTTPacket.subscribe({ packetId: 1, topic: 'a/b' })],
+    [0x82, 9, 0, 1, 0, 0, 3, 0x61, 0x2f, 0x62, 0],
+  );
+  assert.deepEqual(
+    [...MQTTPacket.publish({ topic: 't', payload: Buffer.from([0xaa, 0xbb]) })],
+    [0x30, 6, 0, 1, 0x74, 0, 0xaa, 0xbb],
+  );
+
+  const big = MQTTPacket.publish({ topic: 't', payload: Buffer.alloc(200) });
+  assert.deepEqual([...big.subarray(0, 3)], [0x30, 0xcc, 0x01]);
+  assert.equal(big.length, 3 + 204);
+
+  let buf = Buffer.from([
+    0x20, 0x03, 0x00, 0x87, 0x00, // CONNACK 135
+    0x90, 0x04, 0x00, 0x01, 0x00, 0x00, // SUBACK id 1, QoS 0
+    0x30, 0x08, 0x00, 0x03, 0x61, 0x2f, 0x62, 0x00, 0x68, 0x69, // PUBLISH a/b "hi"
+    0x32, 0x0a, 0x00, 0x01, 0x74, 0x00, 0x07, 0x02, 0x01, 0x01, 0x6f, 0x6b, // QoS 1 with property
+    0xd0, 0x00, // PINGRESP
+    0x30, 0x10, 0x00, // partial trailing PUBLISH
+  ]);
+
+  let res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.deepEqual(res.packet, { type: 'connack', reason: 135 });
+  res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.deepEqual(res.packet, { type: 'suback', packetId: 1, reasons: [0] });
+  res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.deepEqual(res.packet, { type: 'publish', topic: 'a/b', payload: Buffer.from('hi'), qos: 0, packetId: null });
+  res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.deepEqual(res.packet, { type: 'publish', topic: 't', payload: Buffer.from('ok'), qos: 1, packetId: 7 });
+  res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.deepEqual(res.packet, { type: 'pingResponse' });
+  res = MQTTPacket.parse(buf); buf = res.rest;
+  assert.equal(res.packet, null);
+  assert.equal(buf.length, 3);
+});
+
+test('roborock status, commands, service lifecycle, WS RPC RBAC, and backup round-trip', async () => {
+  // Status mapping
+  const cleaning = mapRoborockReading({
+    state: 5, battery: 87, fan_power: 102, water_box_mode: 201,
+    clean_area: 25_500_000, clean_time: 1830, error_code: 0, in_cleaning: 1,
+  });
+  assert.equal(cleaning.online, true);
+  assert.deepEqual(cleaning.state, { battery: 87, status: 'cleaning', fan: 'balanced', mop: 'low', area: 25.5, time: 31 });
+  assert.equal(mapRoborockReading({ state: 8, battery: 64 }).state.status, 'charging');
+  assert.equal(mapRoborockReading({ state: 8, battery: 100 }).state.status, 'docked');
+  assert.equal(mapRoborockReading({ state: 100, battery: 100 }).state.status, 'docked');
+  assert.equal(mapRoborockReading({ state: 15, battery: 40 }).state.status, 'returning');
+  assert.equal(mapRoborockReading({ state: 10, battery: 40 }).state.status, 'paused');
+  assert.equal(mapRoborockReading({ state: 3, battery: 40 }).state.status, 'idle');
+  assert.equal(mapRoborockReading({ state: 6302, battery: 40 }).state.status, 'cleaning');
+  assert.equal(mapRoborockReading({ state: 29, battery: 40 }).state.status, 'cleaning');
+  assert.equal(mapRoborockReading({ state: 103, battery: 40 }).state.status, 'idle');
+  const stuck = mapRoborockReading({ state: 12, battery: 40, error_code: 5 });
+  assert.equal(stuck.state.status, 'error');
+  assert.equal(stuck.state.error, 'Main brush jammed');
+  assert.equal(roborockErrorText(41), 'Clean water tank empty');
+  assert.equal(roborockErrorText(77), 'Error 77');
+  assert.equal(mapRoborockReading({ state: 101, battery: 40 }).online, false);
+  for (const s of [5, 8, 10, 12, 15, 3]) {
+    assert.ok(['docked', 'charging', 'cleaning', 'returning', 'paused', 'idle', 'error'].includes(roborockPanelStatus(s, 50)));
+  }
+
+  // Fan & mop codes
+  assert.equal(roborockMapFan(101), 'quiet');
+  assert.equal(roborockMapFan(104), 'max');
+  assert.equal(roborockMapFan(108), 'max');
+  assert.equal(roborockMapFan(105), null);
+  assert.deepEqual([38, 60, 75, 77, 90, 100].map(roborockMapFan), ['quiet', 'balanced', 'turbo', 'turbo', 'max', 'max']);
+  assert.equal(isPercentFan(60), true);
+  assert.equal(isPercentFan(102), false);
+  assert.equal(roborockFanValue('balanced', true), 60);
+  assert.equal(roborockFanValue('turbo', false), 103);
+  assert.equal(roborockMapMop(207), 'medium');
+  assert.equal(roborockMopValue('high'), 203);
+  assert.deepEqual(mapRoborockFeatures({ water_box_mode: 200 }, []).mops, VACUUM_MOPS);
+  assert.deepEqual(mapRoborockFeatures({ state: 8 }, []).mops, []);
+  assert.deepEqual(mapRoborockFeatures({}, []).fans, VACUUM_FANS);
+
+  // Commands & error formatting
+  assert.equal(buildRoborockCommand('clean')[0], 'app_start');
+  assert.equal(buildRoborockCommand('clean', [], { state: 10, in_cleaning: 3 })[0], 'resume_segment_clean');
+  assert.equal(buildRoborockCommand('clean', [], { state: 10, in_cleaning: 2 })[0], 'resume_zoned_clean');
+  assert.equal(buildRoborockCommand('clean', [], { state: 15, in_cleaning: 1 })[0], 'app_start');
+  assert.equal(buildRoborockCommand('pause')[0], 'app_pause');
+  assert.equal(buildRoborockCommand('stop')[0], 'app_stop');
+  assert.equal(buildRoborockCommand('dock')[0], 'app_charge');
+  assert.equal(buildRoborockCommand('locate')[0], 'find_me');
+  assert.deepEqual(buildRoborockCommand('clean', [16, 18]), ['app_segment_clean', [{ segments: [16, 18] }]]);
+  assert.throws(() => buildRoborockCommand('mow'));
+  assert.doesNotThrow(() => checkRoborockResult(['ok'], 'fan'));
+  assert.doesNotThrow(() => checkRoborockResult('ok', 'fan'));
+  assert.throws(() => checkRoborockResult('unknown_method', 'fan'));
+  assert.equal(roborockRpcFailure({ code: -10007, message: 'invalid status' }).message, 'The vacuum cannot do that right now.');
+  assert.ok(roborockApiFailure({ code: 2018 }).message.includes('code is not right'));
+  assert.ok(roborockApiFailure({ code: 3009 }).message.includes('agreement'));
+  assert.ok(roborockApiFailure({ code: 9002 }).message.includes('too many codes'));
+  assert.equal(roborockApiFailure({ code: 1234, message: 'nope' }).message, 'Roborock answered 1234 (nope).');
+
+  // Home data & rooms parsing
+  const home = parseRoborockHome({
+    products: [
+      { id: 'p1', name: 'Roborock Qrevo', model: 'roborock.vacuum.a75', category: 'robot.vacuum.cleaner' },
+      { id: 'p2', name: 'Roborock Dyad', model: 'roborock.wetdryvac.a56', category: 'roborock.wetdryvac' },
+      { id: 'p3', name: 'Roborock Saros', model: 'roborock.vacuum.b01', category: 'robot.vacuum.cleaner' },
+    ],
+    devices: [
+      { duid: 'd1', name: 'Downstairs', localKey: '0123456789abcdef', productId: 'p1', pv: '1.0', online: true },
+      { duid: 'd2', name: 'Dyad', localKey: 'k2', productId: 'p2', pv: 'A01', online: true },
+    ],
+    receivedDevices: [
+      { duid: 'd3', name: 'Upstairs', localKey: 'k3', productId: 'p3', pv: 'B01', online: false },
+    ],
+    rooms: [
+      { id: 1_234_567, name: 'Kitchen' },
+      { id: 1_234_568, name: 'Hall' },
+    ],
+  });
+  assert.equal(Object.keys(home.robots).length, 3);
+  assert.equal(home.robots.d1.supported, true);
+  assert.equal(home.robots.d2.isVacuum, false);
+  assert.equal(home.robots.d3.isVacuum, true);
+  assert.equal(home.robots.d3.supported, false);
+  assert.equal(home.rooms['1234567'], 'Kitchen');
+  assert.deepEqual(mapRoborockRooms([[16, '1234567'], [17, '1234568', 14], [18, '999']], home.rooms), [
+    { id: '16', name: 'Kitchen' },
+    { id: '17', name: 'Hall' },
+    { id: '18', name: 'Room 18' },
+  ]);
+
+  const loginData = {
+    uid: 4242,
+    token: 'rr-token',
+    rruid: 'rr123',
+    region: 'eu',
+    countrycode: '49',
+    country: 'DE',
+    nickname: 'Owner',
+    rriot: {
+      u: 'uid123',
+      s: 'sec456',
+      h: 'hkey',
+      k: 'key789',
+      r: { r: 'EU', a: 'https://api-eu.roborock.com', m: 'ssl://mqtt-eu-3.roborock.com:8883', l: 'https://wood-eu.roborock.com' },
+    },
+  };
+  assert.equal(parseUserData(loginData).uid, 4242);
+  assert.equal(parseUserData({ token: 'x' }), null);
+
+  // Mocked end-to-end service lifecycle + encrypted storage + MQTT RPC + WS RBAC + backup
+  await withTempDir(async (dir) => {
+    const storage = createStorage({ dataDir: dir, masterKey: '2'.repeat(64) });
+    await storage.ensureDirs();
+
+    const sentRpcs = [];
+    let pushedChanges = 0;
+    let fakeMqtt = null;
+    const robotKey = '0123456789abcdef';
+
+    const fakeFetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/v1/getUrlByEmail')) {
+        return Response.json({ code: 200, msg: 'success', data: { url: 'https://euiot.roborock.com', country: 'ES', countrycode: '34' } });
+      }
+      if (u.includes('/api/v4/email/code/send')) {
+        return Response.json({ code: 200, msg: 'success' });
+      }
+      if (u.includes('/api/v3/key/sign')) {
+        return Response.json({ code: 200, msg: 'success', data: { k: 'signed-k' } });
+      }
+      if (u.includes('/api/v3/app/agreement/latest')) {
+        return Response.json({ code: 200, msg: 'success', data: { majorVersion: 14, minorVersion: 1 } });
+      }
+      if (u.includes('/api/v4/auth/email/login/code')) {
+        return Response.json({ code: 200, msg: 'success', data: loginData });
+      }
+      if (u.includes('/api/v1/getHomeDetail')) {
+        return Response.json({ code: 200, msg: 'success', data: { rrHomeId: 999 } });
+      }
+      if (u.includes('/v3/user/homes/999')) {
+        return Response.json({
+          success: true,
+          result: {
+            products: [{ id: 'p1', name: 'Roborock Qrevo', model: 'roborock.vacuum.a75', category: 'robot.vacuum.cleaner' }],
+            devices: [{ duid: 'd1', name: 'Qrevo', localKey: robotKey, productId: 'p1', pv: '1.0', online: true }],
+            rooms: [{ id: 100, name: 'Salon' }],
+          },
+        });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    };
+
+    const makeFakeMqtt = () => {
+      const client = {
+        isOpen: false,
+        onMessage: null,
+        onClose: null,
+        subscribed: [],
+        async connect() { this.isOpen = true; },
+        async subscribe(topic) { this.subscribed.push(topic); },
+        async publish(topic, data) {
+          const frame = decodeFrame(data, robotKey);
+          const outer = JSON.parse(frame.payload.toString('utf8'));
+          const inner = JSON.parse(outer.dps['101']);
+          sentRpcs.push(inner);
+          const duid = topic.split('/').at(-1);
+          const replyTopic = `rr/m/o/uid123/418bf470/${duid}`;
+          let result = ['ok'];
+          if (inner.method === 'get_status') {
+            result = [{ state: 8, battery: 92, fan_power: 102, water_box_mode: 201, clean_area: 12_000_000, clean_time: 600 }];
+          } else if (inner.method === 'get_room_mapping') {
+            result = [[16, '100']];
+          }
+          const replyPayload = Buffer.from(JSON.stringify({
+            dps: { 102: JSON.stringify({ id: inner.id, result }) },
+          }), 'utf8');
+          const replyFrame = encodeFrame({ seq: 1, random: 1, timestamp: 1_700_000_000, proto: 102, payload: replyPayload }, robotKey);
+          queueMicrotask(() => this.onMessage?.(replyTopic, replyFrame));
+        },
+        close() { this.isOpen = false; },
+      };
+      fakeMqtt = client;
+      return client;
+    };
+
+    const rr = createRoborockService({
+      storage,
+      onChange: () => { pushedChanges++; },
+      fetchFn: fakeFetch,
+      createMqtt: makeFakeMqtt,
+    });
+
+    try {
+      await rr.init();
+      assert.equal(rr.isConnected(), false);
+
+      await rr.requestCode({ email: 'owner@example.com' });
+      const info = await rr.connect({ email: 'owner@example.com', code: '123456' });
+      assert.equal(info.connected, true);
+      assert.equal(info.email, 'owner@example.com');
+      assert.equal(info.region, 'EU');
+
+      // Persisted encrypted at rest
+      const encRaw = await fs.readFile(path.join(dir, 'secrets', 'roborock.enc'), 'utf8');
+      assert.ok(!encRaw.includes('rr-token'));
+      const savedSecret = await storage.readSecret('roborock');
+      const keptDeviceId = savedSecret.deviceIdentifier;
+      assert.equal(savedSecret.user.token, 'rr-token');
+
+      const devs = await rr.devices();
+      assert.equal(devs.length, 1);
+      assert.equal(devs[0].id, 'd1');
+      assert.equal(devs[0].kind, 'vacuum');
+      assert.equal(devs[0].online, true);
+
+      rr.watch(['d1']);
+      const readings = await rr.read(new Set(['d1']));
+      assert.equal(readings.d1.online, true);
+      assert.equal(readings.d1.vacuum.status, 'charging');
+      assert.equal(readings.d1.vacuum.battery, 92);
+      assert.deepEqual(readings.d1.vacuumFeatures.rooms, [{ id: '16', name: 'Salon' }]);
+
+      await rr.send('vacuum', 'd1', { fan: 'turbo', mop: 'high', action: 'clean', rooms: ['16'] });
+      assert.ok(sentRpcs.some((r) => r.method === 'set_custom_mode' && r.params[0] === 103));
+      assert.ok(sentRpcs.some((r) => r.method === 'set_water_box_custom_mode' && r.params[0] === 203));
+      assert.ok(sentRpcs.some((r) => r.method === 'app_segment_clean' && r.params[0].segments[0] === 16));
+
+      // Pushed DP update triggers debounced onChange
+      const pushFrame = encodeFrame({
+        seq: 2, random: 2, timestamp: 1_700_000_001, proto: 102,
+        payload: Buffer.from(JSON.stringify({ dps: { 121: 5, 122: 88 } }), 'utf8'),
+      }, robotKey);
+      fakeMqtt.onMessage('rr/m/o/uid123/418bf470/d1', pushFrame);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.ok(pushedChanges >= 1);
+
+      // Verify encrypted backup exports & restores roborock secret
+      const backup = await storage.exportBackupData({ includePlan: false, includeSecrets: true, includeUsers: false });
+      assert.equal(backup.secrets.roborock.user.token, 'rr-token');
+
+      // Disconnect clears session while preserving deviceIdentifier
+      await rr.disconnect();
+      assert.equal(rr.isConnected(), false);
+      const afterDisconnect = await storage.readSecret('roborock');
+      assert.equal(afterDisconnect.deviceIdentifier, keptDeviceId);
+      assert.equal(afterDisconnect.user, undefined);
+
+      // Restore backup brings roborock session back
+      const restored = await storage.restoreBackupData(backup, { restorePlan: false, restoreSecrets: true, restoreUsers: false });
+      assert.ok(restored.secrets.includes('roborock'));
+      assert.equal((await storage.readSecret('roborock')).user.token, 'rr-token');
+
+      // Server WS RPC RBAC check
+      const srv = await createServer({
+        port: 0,
+        dataDir: path.join(dir, 'srv'),
+        masterKey: '3'.repeat(64),
+        adminUser: 'admin',
+        adminPassword: 'admin-password-1',
+        pollIntervalMs: 0,
+        services: { roborock: rr },
+      });
+      try {
+        const base = `http://127.0.0.1:${srv.port}`;
+        const loginRes = await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'admin', password: 'admin-password-1' }),
+        });
+        const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+        const health = await fetch(`${base}/api/health`).then((r) => r.json());
+        assert.ok(Object.prototype.hasOwnProperty.call(health.services, 'roborock'));
+
+        await fetch(`${base}/api/admin/users`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+          body: JSON.stringify({ username: 'guest1', password: 'guest-password-1', role: 'guest' }),
+        });
+        const guestLogin = await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'guest1', password: 'guest-password-1' }),
+        });
+        const guestCookie = guestLogin.headers.get('set-cookie').split(';')[0];
+
+        const callWs = (cookie, msg) => new Promise((resolve, reject) => {
+          const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { headers: { Cookie: cookie } });
+          ws.on('open', () => ws.send(JSON.stringify({ callId: 1, ...msg })));
+          ws.on('message', (d) => {
+            const parsed = JSON.parse(String(d));
+            if (parsed.reply === 1) { ws.close(); resolve(parsed.result); }
+          });
+          ws.on('error', reject);
+        });
+
+        const guestDeny = await callWs(guestCookie, { type: 'roborock.requestCode', email: 'owner@example.com' });
+        assert.ok(guestDeny.error?.includes('Forbidden'));
+        const adminCode = await callWs(adminCookie, { type: 'roborock.requestCode', email: 'owner@example.com' });
+        assert.equal(adminCode.ok, true);
+        const adminConnect = await callWs(adminCookie, { type: 'roborock.connect', email: 'owner@example.com', code: '123456' });
+        assert.equal(adminConnect.roborock.connected, true);
+      } finally {
+        await srv.close();
+      }
+    } finally {
+      rr.dispose();
     }
   });
 });
