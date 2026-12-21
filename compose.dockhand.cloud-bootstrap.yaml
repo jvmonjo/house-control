@@ -1,0 +1,9 @@
+# Explicit build overlay for a fresh Docker host or deliberate gateway-image maintenance.
+# Do not add this file to Dockhand's ordinary Git deployment.
+services:
+  cloud-egress:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: cloud-egress
+    pull_policy: build

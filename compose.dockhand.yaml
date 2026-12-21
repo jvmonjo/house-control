@@ -29,10 +29,10 @@ services:
     cpus: 0.5
 
   cloud-egress:
+    # Ordinary app deploys must preserve the running local gateway image.
+    # Build it explicitly using compose.dockhand.cloud-bootstrap.yaml when needed.
     image: house-control-cloud-egress:git
-    build:
-      context: .
-      target: cloud-egress
+    pull_policy: never
     restart: unless-stopped
     environment:
       CLOUD_EGRESS_SOCKET: /run/cloud-egress/cloud.sock
