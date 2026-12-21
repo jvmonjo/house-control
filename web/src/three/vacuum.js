@@ -46,7 +46,9 @@ class Path {
   }
 }
 
-const inside = (r, [x, z]) => x > r.x - 1e-3 && x < r.x + r.w + 1e-3 && z > r.z - 1e-3 && z < r.z + r.d + 1e-3;
+import { pointInRoom, roomRects } from '../room-geo.js';
+
+const inside = (r, p) => pointInRoom(r, p, 1e-3);
 
 // The doors and open passages between rooms of a floor: for each pair of rooms, a point just
 // inside each of them on either side of the gap.
@@ -88,14 +90,13 @@ function route(ways, from, to) {
   return steps;
 }
 
-// Lanes up and down room `r`, starting from the corner nearest to `from`.
-function lanes(r, from) {
-  const x0 = r.x + MARGIN;
-  const x1 = r.x + r.w - MARGIN;
-  const z0 = r.z + MARGIN;
-  const z1 = r.z + r.d - MARGIN;
-  if (x1 <= x0 || z1 <= z0) return [[(r.x + r.x + r.w) / 2, (r.z + r.z + r.d) / 2]];
-  const wide = r.w >= r.d; // the lanes run along the longer side
+function rectLanes([rx, rz, rw, rd], from) {
+  const x0 = rx + MARGIN;
+  const x1 = rx + rw - MARGIN;
+  const z0 = rz + MARGIN;
+  const z1 = rz + rd - MARGIN;
+  if (x1 <= x0 || z1 <= z0) return [[rx + rw / 2, rz + rd / 2]];
+  const wide = rw >= rd; // the lanes run along the longer side
   const across = wide ? [z0, z1] : [x0, x1];
   const ends = wide ? [x0, x1] : [z0, z1];
   const n = Math.max(1, Math.round((across[1] - across[0]) / LANE));
@@ -110,6 +111,28 @@ function lanes(r, from) {
     if (wide) pts.push([e0, c], [e1, c]); else pts.push([c, e0], [c, e1]);
   }
   return pts;
+}
+
+// Lanes up and down room `r`, visiting each sub-rect greedily nearest-first from `from`.
+function lanes(r, from) {
+  const remaining = roomRects(r);
+  if (remaining.length <= 1) return rectLanes(remaining[0] || [r.x, r.z, r.w, r.d], from);
+  const out = [];
+  let cur = from;
+  while (remaining.length) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i += 1) {
+      const [rx, rz, rw, rd] = remaining[i];
+      const dist = Math.hypot(cur[0] - (rx + rw / 2), cur[1] - (rz + rd / 2));
+      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+    }
+    const [next] = remaining.splice(bestIdx, 1);
+    const pts = rectLanes(next, cur);
+    out.push(...pts);
+    if (pts.length) cur = pts[pts.length - 1];
+  }
+  return out;
 }
 
 /* ---------- the unit ---------- */

@@ -139,14 +139,43 @@ export function floorMaterial(kind) {
   return floorMaterials.get(name);
 }
 
-// Floor quad whose UVs are in world metres, so every room shares one texture scale.
+import { roomRects } from '../room-geo.js';
+
+// Floor mesh whose UVs are in world metres, so every room shares one texture scale.
 export function floorMesh(room, kind) {
-  const geo = new THREE.PlaneGeometry(room.w, room.d);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(room.x + room.w / 2, 0, room.z + room.d / 2);
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
+  const rects = roomRects(room);
+  let geo;
+  if (rects.length <= 1) {
+    const [rx, rz, rw, rd] = rects[0] || [room.x, room.z, room.w, room.d];
+    geo = new THREE.PlaneGeometry(rw, rd);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(rx + rw / 2, 0, rz + rd / 2);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
+  } else {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    for (const [rx, rz, rw, rd] of rects) {
+      const x0 = rx; const x1 = rx + rw;
+      const z0 = rz; const z1 = rz + rd;
+      // Two upward-facing triangles per sub-rect (CCW viewed from +Y).
+      positions.push(
+        x0, 0, z0, x0, 0, z1, x1, 0, z1,
+        x0, 0, z0, x1, 0, z1, x1, 0, z0,
+      );
+      for (let i = 0; i < 6; i += 1) normals.push(0, 1, 0);
+      uvs.push(
+        x0 / TILE, z0 / TILE, x0 / TILE, z1 / TILE, x1 / TILE, z1 / TILE,
+        x0 / TILE, z0 / TILE, x1 / TILE, z1 / TILE, x1 / TILE, z0 / TILE,
+      );
+    }
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  }
   const mesh = new THREE.Mesh(geo, floorMaterial(kind));
   mesh.receiveShadow = true;
   return mesh;

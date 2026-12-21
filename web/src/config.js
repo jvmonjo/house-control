@@ -1,6 +1,7 @@
 // Loads and normalises a floor plan ("home.json"). Everything the 3D scene and the UI
 // know about the apartment comes from this one document, so swapping the file swaps the home.
 import { t, tc } from './i18n.js';
+import { roomRects, rectBounds, normalizeRects, roomEdges, pointInRoom } from './room-geo.js';
 
 const LIGHT_TYPES = ['ceiling', 'pendant', 'spots', 'floor', 'table', 'strip'];
 const WALLS = ['north', 'south', 'east', 'west'];
@@ -100,22 +101,28 @@ function festiveOf(l, H) {
  *  the model's front (+z) into the room; `inset` is half the wall's thickness, so the plate
  *  touches the wall's face (exterior walls are thicker than the ones between two rooms). */
 export function wallMount(room, rooms, [x, z]) {
-  const walls = [
-    { d: z - room.z, pos: [x, room.z], rot: 0, n: [0, 1] },
-    { d: room.z + room.d - z, pos: [x, room.z + room.d], rot: 180, n: [0, -1] },
-    { d: x - room.x, pos: [room.x, z], rot: 90, n: [1, 0] },
-    { d: room.x + room.w - x, pos: [room.x + room.w, z], rot: -90, n: [-1, 0] },
-  ];
-  const wall = walls.reduce((a, b) => (b.d < a.d ? b : a));
-  const along = wall.n[0] ? 1 : 0; // the coordinate that runs along the wall
-  const lo = along ? room.z : room.x;
-  const hi = along ? room.z + room.d : room.x + room.w;
+  const edges = roomEdges(room);
+  const candidates = edges.map((e) => {
+    const t = Math.min(e.b, Math.max(e.a, e.axis === 'x' ? x : z));
+    const px = e.axis === 'x' ? t : e.c;
+    const pz = e.axis === 'x' ? e.c : t;
+    const dist = Math.hypot(x - px, z - pz);
+    let rot; let n;
+    if (e.axis === 'x' && e.inside === 1) { rot = 0; n = [0, 1]; }
+    else if (e.axis === 'x' && e.inside === -1) { rot = 180; n = [0, -1]; }
+    else if (e.axis === 'z' && e.inside === 1) { rot = 90; n = [1, 0]; }
+    else { rot = -90; n = [-1, 0]; }
+    return { e, dist, pos: [px, pz], rot, n };
+  });
+  const wall = candidates.reduce((a, b) => (b.dist < a.dist ? b : a));
+  const len = wall.e.b - wall.e.a;
+  const margin = Math.min(0.15, len / 3);
+  const along = wall.n[0] ? 1 : 0; // coordinate running along the wall
   const p = [...wall.pos];
-  p[along] = Math.min(hi - 0.15, Math.max(lo + 0.15, p[along]));
+  p[along] = Math.min(wall.e.b - margin, Math.max(wall.e.a + margin, p[along]));
   // Interior when another room on the same floor lies right behind this wall at that point.
   const behind = [p[0] - wall.n[0] * 0.1, p[1] - wall.n[1] * 0.1];
-  const interior = rooms.some((r) => r !== room && r.level === room.level
-    && behind[0] > r.x && behind[0] < r.x + r.w && behind[1] > r.z && behind[1] < r.z + r.d);
+  const interior = rooms.some((r) => r !== room && r.level === room.level && pointInRoom(r, behind, -1e-4));
   const inset = (interior ? 0.05 : 0.1) + 0.002;
   return { pos: [p[0] + wall.n[0] * inset, p[1] + wall.n[1] * inset], rot: wall.rot, interior, out: [-wall.n[0], -wall.n[1]] };
 }
@@ -205,12 +212,24 @@ export function normalize(raw) {
 
   const rooms = raw.rooms.map((r) => {
     unique(r.id, t('A room is missing an "id"'));
-    need(Array.isArray(r.rect) && r.rect.length === 4 && r.rect.every(Number.isFinite),
-      t('Room "{id}" needs "rect": [x, z, width, depth]', { id: r.id }));
-    const [x, z, w, d] = r.rect;
-    need(w > 0 && d > 0, t('Room "{id}" has an empty rect', { id: r.id }));
+    let rects;
+    if (Array.isArray(r.rects) && r.rects.length > 0) {
+      for (const sr of r.rects) {
+        need(Array.isArray(sr) && sr.length === 4 && sr.every(Number.isFinite) && sr[2] > 0 && sr[3] > 0,
+          t('Room "{id}" needs "rect": [x, z, width, depth]', { id: r.id }));
+      }
+      rects = normalizeRects(r.rects);
+      need(rects.length > 0, t('Room "{id}" has an empty rect', { id: r.id }));
+    } else {
+      need(Array.isArray(r.rect) && r.rect.length === 4 && r.rect.every(Number.isFinite),
+        t('Room "{id}" needs "rect": [x, z, width, depth]', { id: r.id }));
+      const [rw, rd] = [r.rect[2], r.rect[3]];
+      need(rw > 0 && rd > 0, t('Room "{id}" has an empty rect', { id: r.id }));
+      rects = [[r.rect[0], r.rect[1], rw, rd]];
+    }
+    const [x, z, w, d] = rectBounds(rects);
     const level = levelOf(r, (floor) => t('Room "{id}" is on unknown floor "{floor}"', { id: r.id, floor }));
-    return { id: r.id, name: r.name || r.id, x, z, w, d, floor: r.floor || 'oak', level };
+    return { id: r.id, name: r.name || r.id, x, z, w, d, rects, floor: r.floor || 'oak', level };
   });
   const roomIds = new Set(rooms.map((r) => r.id));
   const roomLevel = new Map(rooms.map((r) => [r.id, r.level]));

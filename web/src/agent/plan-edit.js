@@ -1,6 +1,7 @@
 // Edits to the floor plan an AI asks for: small, checked operations on the plan as it is
 // written on disk. Nothing here touches the page, so it runs (and is tested) under Node too.
 import { normalize, LIGHT_KINDS, FLOOR_KINDS, LINK_FIELDS, isLinked, levelsOf } from '../config.js';
+import { pointInRoom } from '../room-geo.js';
 import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 
 export const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'bed', 'tv', 'sparkles'];
@@ -67,9 +68,7 @@ function cleanFurniture(item, where) {
 // The room at a point; on a home with floors, only a room on `level` (when given) counts.
 function roomAt(plan, [x, z], level) {
   const first = levelsOf(plan)[0].id;
-  return (plan.rooms || []).find((r) => (level == null || (r.level ?? first) === level)
-    && x >= r.rect[0] - 0.01 && x <= r.rect[0] + r.rect[2] + 0.01
-    && z >= r.rect[1] - 0.01 && z <= r.rect[1] + r.rect[3] + 0.01);
+  return (plan.rooms || []).find((r) => (level == null || (r.level ?? first) === level) && pointInRoom(r, [x, z], 0.01));
 }
 
 // The floor something is on: its own "level", else the first floor.

@@ -14,6 +14,11 @@ import { icon } from '../ui/icons.js';
 import { isNative, isNativeShell, isBridge, isPhone, platform, call, post, haptic, incoming } from '../bridge.js';
 import { createConnections } from './connections.js';
 import { t, tc, tn, formatNumber } from '../i18n.js';
+import {
+  roomRects, rectBounds, normalizeRects, roomEdges, roomOutlinePath,
+  pointInRoom, pointOnRoomEdge, roomArea, roomLabelPoint,
+  roomsAreContiguous, areRoomsConnected, mergeRoomRects, openingOnInternalSeam,
+} from '../room-geo.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}, ...kids) => {
@@ -118,6 +123,7 @@ export async function bootEditor(root) {
   let previewLights = true;
   let level = levelsOf(doc)[0].id; // the floor being edited
   let view = null; // the part of the plan on show, a box in metres, or null to fit the floor
+  let mergeFrom = null; // room index when picking a contiguous room to merge with
   const undo = [];
   const redo = [];
   const tuya = {
@@ -146,11 +152,43 @@ export async function bootEditor(root) {
   nameInput.addEventListener('input', () => { snapshot('name'); doc.name = nameInput.value; touch({ inspector: sel.kind === 'home' }); });
   const status = h('div.status');
   const saveBtn = h('button.btn.primary', { onclick: save }, icon('check', 15, 2.4), t('Save & apply'));
+  const closeLabel = h('span', t('Close'));
+  const closeBtn = h('button.btn', { title: t('Close'), onclick: () => requestDesktopClose() }, icon('close', 14, 2.2), closeLabel);
+  const mergeBar = h('div.merge-bar', { hidden: true });
   const hint = h('div.hint', t('Tap to select · drag what is selected · pinch to zoom'));
   const levelBar = h('div.levels', { role: 'tablist', 'aria-label': t('Floors') });
   // An empty floor says how to start it.
   const emptyCard = h('div.empty-card');
   const toastEl = h('div.toast');
+
+  const closeEditor = () => {
+    if (isNativeShell) post('close');
+    else location.href = './';
+  };
+
+  let desktopDialog = null;
+  const hideDesktopDialog = () => { if (desktopDialog) desktopDialog.hidden = true; };
+  function requestDesktopClose() {
+    if (!dirty) { closeEditor(); return; }
+    if (!desktopDialog) {
+      desktopDialog = h('div.ed-dialog-backdrop', { hidden: true, onclick: (ev) => { if (ev.target === desktopDialog) hideDesktopDialog(); } },
+        h('div.ed-dialog', { role: 'dialog', 'aria-modal': 'true' },
+          h('h3', t('Unsaved changes')),
+          h('p', t('Save your changes before closing?')),
+          h('div.ed-dialog-actions',
+            h('button.btn.primary', { onclick: async () => { hideDesktopDialog(); await save(); if (!dirty) closeEditor(); } }, t('Save and close')),
+            h('button.btn.danger', { onclick: () => { hideDesktopDialog(); setDirty(false); closeEditor(); } }, t('Discard changes')),
+            h('button.btn', { onclick: hideDesktopDialog }, t('Keep editing')))));
+      root.append(desktopDialog);
+    }
+    desktopDialog.hidden = false;
+  }
+
+  function syncCloseButton() {
+    const label = dirty ? t('Cancel') : t('Close');
+    closeLabel.textContent = label;
+    closeBtn.title = label;
+  }
 
   const sidebar = h('aside.side');
   const plan = sv('svg', { class: 'plan', tabindex: 0 });
@@ -161,16 +199,17 @@ export async function bootEditor(root) {
   if (isPhone) buildPhoneLayout();
   else root.replaceChildren(h('div.editor',
     h('header.bar',
-      isBridge ? h('button.btn', { onclick: () => post('close') }, icon('back', 15, 2.2), t('Back')) : null,
+      !isNativeShell ? h('button.btn', { onclick: () => requestDesktopClose() }, icon('back', 15, 2.2), t('Back')) : null,
       h('div.bar-title', icon('home', 17), nameInput),
       h('div.bar-actions',
         h('button.btn', { title: t('Undo (⌘Z)'), onclick: () => stepHistory(undo, redo) }, t('Undo')),
         h('button.btn', { title: t('Redo (⇧⌘Z)'), onclick: () => stepHistory(redo, undo) }, t('Redo')),
         h('button.btn', { onclick: importPlan }, t('Import…')),
         h('button.btn', { onclick: exportPlan }, t('Export…')),
+        closeBtn,
         saveBtn)),
     sidebar,
-    h('main.canvas', plan, levelBar, emptyCard, addBar(), zoomBar()),
+    h('main.canvas', plan, levelBar, mergeBar, emptyCard, addBar(), zoomBar()),
     h('aside.right', h('div.preview-wrap', previewHost, previewToggle), inspector),
     h('footer.foot', status),
     toastEl));
@@ -191,8 +230,13 @@ export async function bootEditor(root) {
     to.push(JSON.stringify(doc));
     doc = JSON.parse(from.pop());
     lastSnapshotKey = null;
+    mergeFrom = null;
     checkLevel();
     if (sel.index != null && !doc[KEYS[sel.kind]]?.[sel.index]) sel = { kind: 'home' };
+    if (sel.kind === 'rooms') {
+      const kept = sel.indices.filter((i) => doc.rooms[i] && here('room', doc.rooms[i]));
+      sel = kept.length > 1 ? { kind: 'rooms', indices: kept } : kept.length === 1 ? { kind: 'room', index: kept[0] } : { kind: 'home' };
+    }
     if (sel.kind === 'level' && !levelList().some((l) => l.id === sel.id)) sel = { kind: 'home' };
     nameInput.value = doc.name || '';
     touch();
@@ -202,6 +246,7 @@ export async function bootEditor(root) {
   function setDirty(next) {
     if (next === dirty) return;
     dirty = next;
+    syncCloseButton();
     if (platform === 'macos') post('editorDirty', { dirty });
   }
 
@@ -215,6 +260,7 @@ export async function bootEditor(root) {
   }
 
   function select(next) {
+    mergeFrom = null;
     // Something on another floor (picked in the list or a scene's rules): that floor comes up.
     const item = next.index != null ? doc[KEYS[next.kind]]?.[next.index] : null;
     const on = item && levelOf(next.kind, item);
@@ -349,14 +395,7 @@ export async function bootEditor(root) {
   // An opening on a wall only one room of the floor has (an outside wall).
   function outside(o, rooms) {
     const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
-    const on = (r) => {
-      const [x, z, w, d] = r.rect;
-      const inX = mid[0] >= x - 1e-3 && mid[0] <= x + w + 1e-3;
-      const inZ = mid[1] >= z - 1e-3 && mid[1] <= z + d + 1e-3;
-      return inX && inZ && (Math.abs(mid[0] - x) < 1e-3 || Math.abs(mid[0] - x - w) < 1e-3
-        || Math.abs(mid[1] - z) < 1e-3 || Math.abs(mid[1] - z - d) < 1e-3);
-    };
-    return rooms.filter(on).length < 2;
+    return rooms.filter((r) => pointOnRoomEdge(r, mid, 1e-2)).length < 2;
   }
 
   // The rooms of the floor below, copied up: the same walls, windows and inner doors.
@@ -367,7 +406,9 @@ export async function bootEditor(root) {
     pinLevels();
     const rooms = levelRooms(from.id);
     for (const r of rooms) {
-      doc.rooms.push({ id: uniqueId(`${r.id}.${id}`.replace(/[^a-z0-9.]+/gi, '')), name: r.name, rect: [...r.rect], floor: r.floor, level: id });
+      const next = { id: uniqueId(`${r.id}.${id}`.replace(/[^a-z0-9.]+/gi, '')), name: r.name, rect: [...r.rect], floor: r.floor, level: id };
+      if (Array.isArray(r.rects) && r.rects.length > 1) next.rects = structuredClone(r.rects);
+      doc.rooms.push(next);
     }
     for (const o of doc.openings.filter((x) => x.level === from.id)) {
       if (o.type === 'door' && outside(o, rooms)) continue; // the front door stays downstairs
@@ -582,7 +623,12 @@ export async function bootEditor(root) {
   /* ---------- sidebar ---------- */
 
   function rowLabel(kind, item) {
-    if (kind === 'room') return [item.name || item.id, t('{width} × {depth} m', { width: formatNumber(fix(item.rect[2])), depth: formatNumber(fix(item.rect[3])) })];
+    if (kind === 'room') {
+      if (Array.isArray(item.rects) && item.rects.length > 1) {
+        return [item.name || item.id, t('{area} m²', { area: formatNumber(roomArea(item)) })];
+      }
+      return [item.name || item.id, t('{width} × {depth} m', { width: formatNumber(fix(item.rect[2])), depth: formatNumber(fix(item.rect[3])) })];
+    }
     if (kind === 'light') {
       const look = item.tree ? t('Christmas tree') : item.garland ? t('Garland') : item.outlet ? t('Outlet') : label(LIGHT_LABEL, item.type);
       return [item.name || item.id, `${roomName(item.room)} · ${look}`];
@@ -597,7 +643,32 @@ export async function bootEditor(root) {
   }
 
   const roomName = (id) => doc.rooms.find((r) => r.id === id)?.name || id || '';
-  const roomAt = ([x, z]) => levelRooms().find((r) => x >= r.rect[0] && x <= r.rect[0] + r.rect[2] && z >= r.rect[1] && z <= r.rect[1] + r.rect[3]);
+  const roomAt = (p) => levelRooms().find((r) => pointInRoom(r, p));
+  const isRoomSelected = (i) => (sel.kind === 'room' && sel.index === i) || (sel.kind === 'rooms' && sel.indices.includes(i));
+  const contiguousNeighbors = (i) => {
+    const r = doc.rooms[i];
+    if (!r) return [];
+    const out = [];
+    for (let j = 0; j < doc.rooms.length; j += 1) {
+      if (j !== i && here('room', doc.rooms[j]) && roomsAreContiguous(r, doc.rooms[j])) out.push(j);
+    }
+    return out;
+  };
+  function toggleRoomSelection(index) {
+    if (!doc.rooms[index] || !here('room', doc.rooms[index])) return;
+    if (sel.kind === 'rooms') {
+      const next = sel.indices.includes(index)
+        ? sel.indices.filter((i) => i !== index)
+        : [...sel.indices, index];
+      if (next.length === 0) select({ kind: 'home' });
+      else if (next.length === 1) select({ kind: 'room', index: next[0] });
+      else select({ kind: 'rooms', indices: next });
+    } else if (sel.kind === 'room' && sel.index !== index && here('room', doc.rooms[sel.index])) {
+      select({ kind: 'rooms', indices: [sel.index, index] });
+    } else {
+      select({ kind: 'room', index });
+    }
+  }
 
   function linkedDeviceCount() {
     const all = [
@@ -641,12 +712,27 @@ export async function bootEditor(root) {
       items.forEach((item, index) => {
         if (!here(kind, item)) return;
         const [name, sub] = rowLabel(kind, item);
-        const active = sel.kind === kind && sel.index === index;
-        nodes.push(h(`div.row${active ? '.active' : ''}`, { role: 'button', tabindex: 0, onclick: () => select({ kind, index }) },
-          h('span.row-name', name),
-          isLinked(item) ? h('span.linked', { title: t('Linked to a real device') }, icon('link', 12, 2.2)) : null,
-          h('span.row-sub', sub),
-          h('button.del', { title: t('Remove'), 'aria-label': t('Remove {name}', { name }), onclick: (e) => { e.stopPropagation(); remove(kind, index); } }, icon('close', 13, 2.4))));
+        const active = kind === 'room' ? isRoomSelected(index) : sel.kind === kind && sel.index === index;
+        nodes.push(h(`div.row${active ? '.active' : ''}`, {
+          role: 'button',
+          tabindex: 0,
+          onclick: (e) => {
+            if (kind === 'room' && mergeFrom !== null) {
+              if (index !== mergeFrom && roomsAreContiguous(doc.rooms[mergeFrom], item)) mergeRooms([mergeFrom, index], mergeFrom);
+              else { mergeFrom = null; select({ kind: 'room', index }); }
+              return;
+            }
+            if (kind === 'room' && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+              toggleRoomSelection(index);
+              return;
+            }
+            select({ kind, index });
+          },
+        },
+        h('span.row-name', name),
+        isLinked(item) ? h('span.linked', { title: t('Linked to a real device') }, icon('link', 12, 2.2)) : null,
+        h('span.row-sub', sub),
+        h('button.del', { title: t('Remove'), 'aria-label': t('Remove {name}', { name }), onclick: (e) => { e.stopPropagation(); remove(kind, index); } }, icon('close', 13, 2.4))));
       });
     }
     const top = sidebar.scrollTop;
@@ -751,9 +837,13 @@ export async function bootEditor(root) {
     snapshot();
     const copy = structuredClone(item);
     if (kind === 'room') {
+      const shift = item.rect[2];
       copy.id = uniqueId(item.id);
       copy.name = `${item.name || item.id} 2`;
-      copy.rect[0] = fix(item.rect[0] + item.rect[2]);
+      copy.rect[0] = fix(item.rect[0] + shift);
+      if (Array.isArray(copy.rects)) {
+        for (const r of copy.rects) r[0] = fix(r[0] + shift);
+      }
     } else if (kind === 'light' || kind === 'ac' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') {
       copy.id = uniqueId(item.id);
       for (const key of ['tuya', 'link', 'sensor', 'stream']) delete copy[key];
@@ -788,10 +878,113 @@ export async function bootEditor(root) {
     touch();
   }
 
-  // Splits a room across its longer side, with a door between the two halves.
+  function unmergeRoom(index) {
+    const room = doc.rooms[index];
+    if (!room || !Array.isArray(room.rects) || room.rects.length <= 1) return;
+    snapshot();
+    const parts = room.rects.map((r) => [...r]);
+    delete room.rects;
+    room.rect = parts[0];
+    const created = [room];
+    for (let p = 1; p < parts.length; p += 1) {
+      const next = structuredClone(room);
+      next.id = uniqueId(`${room.id}-${p + 1}`);
+      next.name = `${room.name || room.id} ${p + 1}`;
+      next.rect = parts[p];
+      doc.rooms.push(next);
+      created.push(next);
+    }
+    const devs = [...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs];
+    for (const dev of devs) {
+      if (dev.room !== room.id) continue;
+      let target = created.find((r) => pointInRoom(r, dev.pos, 1e-4));
+      if (!target) {
+        let bestD = Infinity;
+        for (const r of created) {
+          const cx = r.rect[0] + r.rect[2] / 2;
+          const cz = r.rect[1] + r.rect[3] / 2;
+          const dist = Math.hypot(dev.pos[0] - cx, dev.pos[1] - cz);
+          if (dist < bestD) { bestD = dist; target = r; }
+        }
+      }
+      if (target) dev.room = target.id;
+    }
+    mergeFrom = null;
+    sel = { kind: 'room', index };
+    touch();
+    toast(t('Split into {n} rooms', { n: created.length }));
+  }
+
+  function mergeRooms(indices, primaryIdx = indices[0]) {
+    const unique = [...new Set(indices)].filter((i) => Number.isInteger(i) && doc.rooms[i]);
+    if (unique.length < 2) return;
+    const primary = doc.rooms[primaryIdx] || doc.rooms[unique[0]];
+    const targets = unique.map((i) => doc.rooms[i]);
+    const targetLevel = primary.level ?? firstLevel();
+    if (targets.some((r) => (r.level ?? firstLevel()) !== targetLevel)) {
+      toast(t('Selected rooms must touch to be merged'), true);
+      return;
+    }
+    if (!areRoomsConnected(targets)) {
+      toast(t('Selected rooms must touch to be merged'), true);
+      return;
+    }
+    snapshot();
+    const merged = mergeRoomRects(targets);
+    primary.rect = rectBounds(merged);
+    if (merged.length > 1) primary.rects = merged;
+    else delete primary.rects;
+
+    const absorbedIds = new Set(targets.filter((r) => r !== primary).map((r) => r.id));
+    for (const dev of [...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs]) {
+      if (absorbedIds.has(dev.room)) dev.room = primary.id;
+    }
+    doc.openings = doc.openings.filter((o) => {
+      if ((o.level ?? firstLevel()) !== targetLevel) return true;
+      return !openingOnInternalSeam(o, primary);
+    });
+    const dropIndices = unique.filter((i) => doc.rooms[i] !== primary).sort((a, b) => b - a);
+    for (const idx of dropIndices) doc.rooms.splice(idx, 1);
+
+    const newIndex = doc.rooms.indexOf(primary);
+    mergeFrom = null;
+    sel = { kind: 'room', index: newIndex, ...(merged.length > 1 ? { part: 0 } : {}) };
+    touch();
+    toast(t('Merged {n} rooms', { n: unique.length }));
+  }
+
+  function renderMergeBar() {
+    if (mergeFrom !== null && doc.rooms[mergeFrom]) {
+      const r = doc.rooms[mergeFrom];
+      mergeBar.hidden = false;
+      mergeBar.replaceChildren(
+        icon('merge', 15, 2.1),
+        h('span', t('Select a contiguous room to merge with {name}', { name: r.name || r.id })),
+        h('button.btn', { onclick: () => { mergeFrom = null; renderPlan(); renderMergeBar(); } }, t('Cancel')),
+      );
+      return;
+    }
+    if (sel.kind === 'rooms' && sel.indices.length >= 2) {
+      const targets = sel.indices.map((i) => doc.rooms[i]).filter(Boolean);
+      const connected = areRoomsConnected(targets);
+      mergeBar.hidden = false;
+      mergeBar.replaceChildren(
+        icon('merge', 15, 2.1),
+        h('span', connected ? t('{n} rooms selected', { n: targets.length }) : t('Selected rooms must touch to be merged')),
+        h('button.btn.primary', { disabled: !connected, onclick: () => mergeRooms(sel.indices, sel.indices[0]) }, t('Merge {n} rooms', { n: targets.length })),
+        h('button.btn', { onclick: () => select({ kind: 'room', index: sel.indices[0] }) }, t('Cancel')),
+      );
+      return;
+    }
+    mergeBar.hidden = true;
+    mergeBar.replaceChildren();
+  }
+
+  // Splits a room across its longer side (or separates a merged room into its parts).
   function splitRoom(index) {
     const room = doc.rooms[index];
     if (!room) return;
+    if (Array.isArray(room.rects) && room.rects.length > 1) { unmergeRoom(index); return; }
     const [x, z, w, d] = room.rect;
     if (Math.max(w, d) < MIN_ROOM * 2) { toast(t('Too small to split'), true); return; }
     snapshot();
@@ -823,8 +1016,7 @@ export async function bootEditor(root) {
     const room = doc.rooms[index];
     if (!room || id === (room.level ?? firstLevel())) return;
     pinLevels();
-    const [x, z, w, d] = room.rect;
-    const inside = ([px, pz]) => px >= x - 1e-6 && px <= x + w + 1e-6 && pz >= z - 1e-6 && pz <= z + d + 1e-6;
+    const inside = (p) => pointInRoom(room, p, 1e-6);
     for (const f of doc.furniture) if (f.level === room.level && Array.isArray(f.pos) && inside(f.pos)) f.level = id;
     for (const o of doc.openings) if (o.level === room.level && inside(o.from) && inside(o.to)) o.level = id;
     room.level = id;
@@ -835,13 +1027,12 @@ export async function bootEditor(root) {
 
   // The middle of the room, or the nearest place around it no other lamp stands on.
   function freeSpot(room, center) {
-    const [x, z, w, d] = room.rect;
     const taken = (p) => doc.lights.some((l) => here('light', l) && Math.hypot(l.pos[0] - p[0], l.pos[1] - p[1]) < 0.45);
     for (let ring = 0; ring < 4; ring++) {
       for (let k = 0; k < Math.max(1, ring * 6); k++) {
         const a = (k / Math.max(1, ring * 6)) * Math.PI * 2;
         const p = [fix(round(center[0] + Math.cos(a) * ring * 0.6)), fix(round(center[1] + Math.sin(a) * ring * 0.6))];
-        if (p[0] > x + 0.2 && p[0] < x + w - 0.2 && p[1] > z + 0.2 && p[1] < z + d - 0.2 && !taken(p)) return p;
+        if (pointInRoom(room, p, -0.2) && !taken(p)) return p;
       }
     }
     return center;
@@ -895,6 +1086,7 @@ export async function bootEditor(root) {
   function renderPlan() {
     applyView();
     renderLevels();
+    renderMergeBar();
     // Fingers are bigger than a mouse pointer: on a phone small things get a wider target.
     const big = isPhone;
     const kids = [
@@ -910,8 +1102,13 @@ export async function bootEditor(root) {
     if (under) {
       const ghost = sv('g', { class: 'p-ghost' });
       for (const r of levelRooms(under.id)) {
-        const [x, z, w, d] = r.rect;
-        ghost.append(sv('rect', { x, y: z, width: w, height: d }), svText({ x: x + w / 2, y: z + d / 2, class: 'p-ghost-label' }, r.name || r.id));
+        const [lx, lz] = roomLabelPoint(r);
+        if (Array.isArray(r.rects) && r.rects.length > 1) {
+          ghost.append(sv('path', { d: roomOutlinePath(r), 'fill-rule': 'evenodd' }), svText({ x: lx, y: lz, class: 'p-ghost-label' }, r.name || r.id));
+        } else {
+          const [x, z, w, d] = r.rect;
+          ghost.append(sv('rect', { x, y: z, width: w, height: d }), svText({ x: x + w / 2, y: z + d / 2, class: 'p-ghost-label' }, r.name || r.id));
+        }
       }
       kids.push(ghost);
       // The stairs coming up from below show over this floor's rooms: that is where the landing goes.
@@ -925,11 +1122,30 @@ export async function bootEditor(root) {
 
     doc.rooms.forEach((r, i) => {
       if (!here('room', r)) return;
-      const [x, z, w, d] = r.rect;
-      kids.push(sv('g', { class: `p-room${isSel('room', i) ? ' sel' : ''}`, 'data-kind': 'room', 'data-index': i },
-        sv('rect', { x, y: z, width: w, height: d, fill: FLOOR_FILL[r.floor] || FLOOR_FILL.oak }),
-        svText({ x: x + w / 2, y: z + d / 2 - 0.02, class: 'p-label' }, r.name || r.id),
-        svText({ x: x + w / 2, y: z + d / 2 + 0.3, class: 'p-dim' }, `${fix(w)} × ${fix(d)}`)));
+      const isComposite = Array.isArray(r.rects) && r.rects.length > 1;
+      const mergeTarget = mergeFrom !== null && i !== mergeFrom && doc.rooms[mergeFrom] && roomsAreContiguous(doc.rooms[mergeFrom], r);
+      const cls = `p-room${isRoomSelected(i) ? ' sel' : ''}${mergeTarget ? ' merge-target' : ''}`;
+      const fill = FLOOR_FILL[r.floor] || FLOOR_FILL.oak;
+      const [lx, lz] = roomLabelPoint(r);
+      const dimText = isComposite ? t('{area} m²', { area: formatNumber(roomArea(r)) }) : `${fix(r.rect[2])} × ${fix(r.rect[3])}`;
+      const shape = isComposite
+        ? sv('path', { d: roomOutlinePath(r), fill, 'fill-rule': 'evenodd' })
+        : sv('rect', { x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3], fill });
+      const g = sv('g', { class: cls, 'data-kind': 'room', 'data-index': i },
+        shape,
+        svText({ x: lx, y: lz - 0.02, class: 'p-label' }, r.name || r.id),
+        svText({ x: lx, y: lz + 0.3, class: 'p-dim' }, dimText));
+      if (isComposite && sel.kind === 'room' && sel.index === i) {
+        const activePart = clamp(sel.part ?? 0, 0, r.rects.length - 1);
+        r.rects.forEach(([px, pz, pw, pd], pi) => {
+          g.append(sv('rect', {
+            x: px, y: pz, width: pw, height: pd,
+            class: `p-room-part${pi === activePart ? ' active' : ''}`,
+            'data-kind': 'room-part', 'data-index': i, 'data-part': pi,
+          }));
+        });
+      }
+      kids.push(g);
     });
 
     kids.push(ghostStairs);
@@ -1025,10 +1241,13 @@ export async function bootEditor(root) {
         const room = doc.rooms.find((r) => r.id === l.room);
         let along = true;
         if (room) {
-          const [x, z, w, d] = room.rect;
-          const dx = Math.min(l.pos[0] - x, x + w - l.pos[0]);
-          const dz = Math.min(l.pos[1] - z, z + d - l.pos[1]);
-          along = dz <= dx;
+          const edges = roomEdges(room);
+          let bestD = Infinity;
+          for (const e of edges) {
+            const t = clamp(e.axis === 'x' ? l.pos[0] : l.pos[1], e.a, e.b);
+            const dist = Math.hypot((e.axis === 'x' ? l.pos[0] - t : l.pos[0] - e.c), (e.axis === 'x' ? l.pos[1] - e.c : l.pos[1] - t));
+            if (dist < bestD) { bestD = dist; along = e.axis === 'x'; }
+          }
         }
         const len = l.length || 2.4;
         const dots = [];
@@ -1053,11 +1272,18 @@ export async function bootEditor(root) {
     const reach = pixels(big ? 22 : 9);
     const room = sel.kind === 'room' && doc.rooms[sel.index];
     if (room && here('room', room)) {
-      const [x, z, w, d] = room.rect;
+      const isComposite = Array.isArray(room.rects) && room.rects.length > 1;
+      const activePart = isComposite ? clamp(sel.part ?? 0, 0, room.rects.length - 1) : null;
+      const [x, z, w, d] = isComposite ? room.rects[activePart] : room.rect;
       for (const [name, [fx, fz]] of Object.entries(HANDLES)) {
         const cx = x + w * fx;
         const cz = z + d * fz;
-        const attrs = { 'data-kind': 'resize', 'data-index': sel.index, 'data-handle': name };
+        const attrs = {
+          'data-kind': 'resize',
+          'data-index': sel.index,
+          'data-handle': name,
+          ...(activePart !== null ? { 'data-part': activePart } : {}),
+        };
         kids.push(sv('circle', { cx, cy: cz, r: reach, class: `hit grab ${name}`, ...attrs }),
           sv('circle', { cx, cy: cz, r: name.length === 2 ? r : r * 0.8, class: `p-handle ${name}`, ...attrs }));
       }
@@ -1095,26 +1321,29 @@ export async function bootEditor(root) {
   function snapAC(ac, [x, z], margin = 0.6) {
     const room = roomAt([x, z]) || doc.rooms.find((r) => r.id === ac.room);
     if (!room) return;
-    const [rx, rz, rw, rd] = room.rect;
-    const options = [
-      ['north', Math.abs(z - rz)], ['south', Math.abs(z - (rz + rd))],
-      ['west', Math.abs(x - rx)], ['east', Math.abs(x - (rx + rw))],
-    ].sort((p, q) => p[1] - q[1]);
-    const wall = options[0][0];
+    const edges = roomEdges(room);
+    if (!edges.length) return;
+    const candidates = edges.map((e) => {
+      const t = clamp(e.axis === 'x' ? x : z, e.a, e.b);
+      const px = e.axis === 'x' ? t : e.c;
+      const pz = e.axis === 'x' ? e.c : t;
+      const dist = Math.hypot(x - px, z - pz);
+      const wall = e.axis === 'x' ? (e.inside === 1 ? 'north' : 'south') : (e.inside === 1 ? 'west' : 'east');
+      return { e, wall, dist };
+    }).sort((p, q) => p.dist - q.dist);
+    const best = candidates[0];
+    const m = Math.min(margin, (best.e.b - best.e.a) / 3);
     ac.room = room.id;
-    ac.wall = wall;
-    const cx = fix(clamp(round(x), rx + margin, rx + rw - margin));
-    const cz = fix(clamp(round(z), rz + margin, rz + rd - margin));
-    ac.pos = wall === 'north' ? [cx, rz] : wall === 'south' ? [cx, fix(rz + rd)] : wall === 'west' ? [rx, cz] : [fix(rx + rw), cz];
+    ac.wall = best.wall;
+    const along = fix(clamp(round(best.e.axis === 'x' ? x : z), best.e.a + m, best.e.b - m));
+    ac.pos = best.e.axis === 'x' ? [along, fix(best.e.c)] : [fix(best.e.c), along];
   }
 
   // Every room edge on this floor: a wall running along `axis` at `c`, from `a` to `b`.
   function walls() {
     const out = [];
     for (const r of levelRooms()) {
-      const [x, z, w, d] = r.rect;
-      out.push({ axis: 'x', c: z, a: x, b: x + w }, { axis: 'x', c: z + d, a: x, b: x + w },
-        { axis: 'z', c: x, a: z, b: z + d }, { axis: 'z', c: x + w, a: z, b: z + d });
+      for (const e of roomEdges(r)) out.push({ axis: e.axis, c: e.c, a: e.a, b: e.b });
     }
     return out;
   }
@@ -1145,8 +1374,10 @@ export async function bootEditor(root) {
     const rooms = [...levelRooms(), ...(below() ? levelRooms(below().id) : [])];
     for (const r of rooms) {
       if (r === skip) continue;
-      xs.push(r.rect[0], r.rect[0] + r.rect[2]);
-      zs.push(r.rect[1], r.rect[1] + r.rect[3]);
+      for (const [rx, rz, rw, rd] of roomRects(r)) {
+        xs.push(rx, rx + rw);
+        zs.push(rz, rz + rd);
+      }
     }
     return { xs, zs };
   }
@@ -1169,6 +1400,7 @@ export async function bootEditor(root) {
     plan.focus({ preventScroll: true });
     const el = ev.target.closest('[data-kind]');
     const kind = el?.dataset.kind;
+    const index = Number(el?.dataset.index);
     plan.setPointerCapture(ev.pointerId);
     // The empty plan, the middle button or the space bar held: the plan moves.
     if (!kind || kind === 'none' || ev.button === 1 || spaceHeld) {
@@ -1176,14 +1408,41 @@ export async function bootEditor(root) {
       plan.classList.add('panning');
       return;
     }
-    startDrag(kind, Number(el.dataset.index), ev, el.dataset.handle);
+    // Merge pick mode: click a contiguous room to merge immediately.
+    if (mergeFrom !== null && (kind === 'room' || kind === 'room-part')) {
+      if (index !== mergeFrom && roomsAreContiguous(doc.rooms[mergeFrom], doc.rooms[index])) {
+        mergeRooms([mergeFrom, index], mergeFrom);
+      } else {
+        mergeFrom = null;
+        select({ kind: 'room', index });
+      }
+      return;
+    }
+    // Shift/Cmd/Ctrl-click rooms to multi-select for merging.
+    if ((kind === 'room' || kind === 'room-part') && (ev.shiftKey || ev.metaKey || ev.ctrlKey)) {
+      toggleRoomSelection(index);
+      return;
+    }
+    if (kind === 'room-part') {
+      const part = Number(el.dataset.part);
+      sel = { kind: 'room', index, part };
+      renderPlan();
+      renderInspector();
+      startDrag('room', index, ev, null, part);
+      return;
+    }
+    const part = el.dataset.part != null ? Number(el.dataset.part) : null;
+    startDrag(kind, index, ev, el.dataset.handle, part);
   });
 
   // Picks up an item (or a handle of one) under the pointer.
-  function startDrag(kind, index, ev, handle) {
+  function startDrag(kind, index, ev, handle, part = null) {
     const start = planPoint(ev);
     if (kind === 'resize') {
-      drag = { kind, index, start, handle, rect: [...doc.rooms[index].rect] };
+      const room = doc.rooms[index];
+      const usePart = part != null && Array.isArray(room.rects) && room.rects[part] ? part : null;
+      const base = usePart !== null ? room.rects[usePart] : room.rect;
+      drag = { kind, index, start, handle, part: usePart, rect: [...base] };
       return;
     }
     if (kind === 'oend') {
@@ -1191,13 +1450,17 @@ export async function bootEditor(root) {
       drag = { kind, index, start, handle, from: [...o.from], to: [...o.to] };
       return;
     }
-    if (!isSel(kind, index)) select({ kind, index });
+    if (kind === 'room') {
+      if (sel.kind !== 'room' || sel.index !== index) select({ kind: 'room', index, ...(part != null ? { part } : {}) });
+    } else if (!isSel(kind, index)) {
+      select({ kind, index });
+    }
     const item = doc[KEYS[kind]][index];
     drag = { kind, index, start, moved: false };
     if (kind === 'room') {
-      const [x, z, w, d] = item.rect;
-      const inside = ([px, pz]) => px >= x - 1e-6 && px <= x + w + 1e-6 && pz >= z - 1e-6 && pz <= z + d + 1e-6;
+      const inside = (p) => pointInRoom(item, p, 1e-6);
       drag.rect = [...item.rect];
+      drag.rects = Array.isArray(item.rects) ? item.rects.map((r) => [...r]) : null;
       // Everything standing in the room travels with it.
       drag.riders = [
         ...doc.lights.filter((l) => l.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
@@ -1257,7 +1520,13 @@ export async function bootEditor(root) {
       if (hd.includes('e')) x1 = Math.max(edge(x + w + px - drag.start[0], lines.xs, 'x'), x0 + MIN_ROOM);
       if (hd.includes('n')) z0 = Math.min(edge(z + pz - drag.start[1], lines.zs, 'z'), z1 - MIN_ROOM);
       if (hd.includes('s')) z1 = Math.max(edge(z + d + pz - drag.start[1], lines.zs, 'z'), z0 + MIN_ROOM);
-      item.rect = [fix(x0), fix(z0), fix(x1 - x0), fix(z1 - z0)];
+      const nextRect = [fix(x0), fix(z0), fix(x1 - x0), fix(z1 - z0)];
+      if (drag.part != null && Array.isArray(item.rects) && item.rects[drag.part]) {
+        item.rects[drag.part] = nextRect;
+        item.rect = rectBounds(item.rects);
+      } else {
+        item.rect = nextRect;
+      }
     } else if (drag.kind === 'oend') {
       const o = doc.openings[drag.index];
       const alongX = drag.from[1] === drag.to[1];
@@ -1281,6 +1550,9 @@ export async function bootEditor(root) {
       }
       item.rect[0] = fix(x + mx);
       item.rect[1] = fix(z + mz);
+      if (drag.rects && Array.isArray(item.rects)) {
+        item.rects = drag.rects.map((r) => [fix(r[0] + mx), fix(r[1] + mz), r[2], r[3]]);
+      }
       for (const r of drag.riders) r.o.pos = [fix(r.pos[0] + mx), fix(r.pos[1] + mz)];
       for (const r of drag.openings) {
         r.o.from = [fix(r.from[0] + mx), fix(r.from[1] + mz)];
@@ -1311,6 +1583,27 @@ export async function bootEditor(root) {
 
   const endDrag = () => {
     const guides = drag?.guides?.length;
+    if (drag?.kind === 'resize' && drag.moved && drag.part != null) {
+      const item = doc.rooms[drag.index];
+      if (item && Array.isArray(item.rects)) {
+        const norm = normalizeRects(item.rects);
+        if (norm.length > 1) {
+          item.rects = norm;
+          item.rect = rectBounds(norm);
+          if (sel.kind === 'room' && sel.index === drag.index) {
+            sel.part = clamp(sel.part ?? 0, 0, norm.length - 1);
+          }
+        } else if (norm.length === 1) {
+          item.rect = norm[0];
+          delete item.rects;
+          if (sel.kind === 'room' && sel.index === drag.index) delete sel.part;
+        }
+        drag = null;
+        lastSnapshotKey = null;
+        touch();
+        return;
+      }
+    }
     drag = null;
     lastSnapshotKey = null;
     if (guides) renderPlan();
@@ -1318,7 +1611,10 @@ export async function bootEditor(root) {
   const endPointer = (ev) => {
     if (isPhone) return;
     if (pan) {
-      if (!pan.moved && pan.empty && ev.type === 'pointerup') select({ kind: 'home' });
+      if (!pan.moved && pan.empty && ev.type === 'pointerup') {
+        mergeFrom = null;
+        select({ kind: 'home' });
+      }
       pan = null;
       plan.classList.remove('panning');
     }
@@ -1432,6 +1728,7 @@ export async function bootEditor(root) {
           h('dt', t('Arrows · ⇧ arrows')), h('dd', t('Nudge 5 cm · 50 cm')),
           h('dt', t('⌥ while dragging')), h('dd', t('No snapping')),
           h('dt', t('Page Up · Page Down')), h('dd', t('Floor above · below')),
+          h('dt', t('⇧-click rooms')), h('dd', t('Select multiple rooms to merge')),
           h('dt', '⌘0 · Esc · ⌫'), h('dd', t('Whole floor · deselect · remove')))),
       section(t('How it works'),
         h('p.note', isPhone
@@ -1530,12 +1827,46 @@ export async function bootEditor(root) {
         nodes.push(h('p.note', t('Add lamps, ACs, cameras, vacuums or TVs to your rooms in the editor to link them here.')));
       }
       nodes.push(h('p.note', t('Remember to save the plan after linking your devices.')));
+    } else if (kind === 'rooms') {
+      const targets = (sel.indices || []).map((i) => ({ index: i, room: doc.rooms[i] })).filter((x) => x.room);
+      const connected = areRoomsConnected(targets.map((x) => x.room));
+      let primaryIdx = targets[0]?.index;
+      head(t('Merge rooms'), t('{n} rooms selected', { n: targets.length }));
+      const primarySel = choice(targets.map(({ index: ri, room: rr }) => [String(ri), rr.name || rr.id]));
+      primarySel.addEventListener('change', () => { primaryIdx = Number(primarySel.value); });
+      nodes.push(section(t('Merge rooms'),
+        h('label.field', h('span', t('Keep name and flooring from')), primarySel),
+        connected
+          ? h('p.note', t('Total area: {area} m²', { area: formatNumber(roomArea({ rects: mergeRoomRects(targets.map((x) => x.room)) })) }))
+          : h('p.note', t('Selected rooms must touch to be merged')),
+        h('button.btn.primary.wide', {
+          disabled: !connected,
+          onclick: () => mergeRooms(targets.map((x) => x.index), primaryIdx),
+        }, icon('merge', 14, 2.1), t('Merge {n} rooms', { n: targets.length })),
+        h('button.btn.wide', { onclick: () => select({ kind: 'room', index: targets[0]?.index ?? 0 }) }, t('Cancel'))));
     } else if (!item) {
       head(t('Nothing selected'));
       if (isPhone) nodes.push(h('p.note', t('Tap a room, a lamp or anything else on the plan.')));
     } else if (kind === 'room') {
-      head(item.name || item.id, t('id: {id}', { id: item.id }));
+      const isComposite = Array.isArray(item.rects) && item.rects.length > 1;
+      const activePart = isComposite ? clamp(sel.part ?? 0, 0, item.rects.length - 1) : null;
+      const neighbors = contiguousNeighbors(sel.index);
+      head(item.name || item.id, isComposite
+        ? `${t('id: {id}', { id: item.id })} · ${t('Total area: {area} m²', { area: formatNumber(roomArea(item)) })}`
+        : t('id: {id}', { id: item.id }));
       const list = levelList();
+      const bindRect = (lbl, idx) => bind(lbl, number(0.1), {
+        get: () => (isComposite ? item.rects[activePart][idx] : item.rect[idx]),
+        set: (v) => {
+          if (isComposite) {
+            item.rects[activePart][idx] = idx >= 2 ? Math.max(MIN_ROOM, v) : v;
+            item.rect = rectBounds(item.rects);
+          } else {
+            item.rect[idx] = idx >= 2 ? Math.max(MIN_ROOM, v) : v;
+          }
+        },
+        parse: parseNum,
+      });
       nodes.push(section(t('Room'),
         bind(t('Name'), text(), prop(item, 'name', '')),
         row(bind(t('Flooring'), choice(labelled(FLOOR_KINDS, FLOOR_LABEL)), { ...prop(item, 'floor', 'oak'), event: 'change' }),
@@ -1543,11 +1874,21 @@ export async function bootEditor(root) {
             get: () => item.level ?? firstLevel(), set: (v) => moveRoomToLevel(sel.index, v), event: 'change',
           }) : null),
         h('div.fields',
-          h('button.btn', { onclick: () => splitRoom(sel.index) }, icon('split', 14, 2.2), t('Split in two')),
-          h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate')))),
+          h('button.btn', { onclick: () => splitRoom(sel.index) }, icon('split', 14, 2.2), isComposite ? t('Split into parts') : t('Split in two')),
+          h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate'))),
+        neighbors.length ? h('button.btn.wide', {
+          onclick: () => { mergeFrom = sel.index; renderPlan(); renderMergeBar(); },
+        }, icon('merge', 14, 2.1), t('Merge…')) : null),
+      neighbors.length ? section(t('Merge with contiguous room'),
+        h('div.merge-list', neighbors.map((ni) => h('button.btn.wide', {
+          onclick: () => mergeRooms([sel.index, ni], sel.index),
+        }, icon('merge', 14, 2.1), t('Merge with {name}', { name: doc.rooms[ni].name || doc.rooms[ni].id }))))) : null,
       section(t('Position & size, m'),
-        row(bind('X', number(0.1), { ...at(item, 'rect', 0), parse: parseNum }), bind('Z', number(0.1), { ...at(item, 'rect', 1), parse: parseNum })),
-        row(bind(t('Width'), number(0.1), { ...at(item, 'rect', 2), parse: parseNum }), bind(t('Depth'), number(0.1), { ...at(item, 'rect', 3), parse: parseNum })),
+        isComposite ? h('div.part-tabs', item.rects.map((_, pi) => h(`button.btn${pi === activePart ? '.active' : ''}`, {
+          onclick: () => { sel = { kind: 'room', index: sel.index, part: pi }; renderPlan(); renderInspector(); },
+        }, t('Part {n}', { n: pi + 1 })))) : null,
+        row(bindRect('X', 0), bindRect('Z', 1)),
+        row(bindRect(t('Width'), 2), bindRect(t('Depth'), 3)),
         h('p.note', isPhone ? t('Drag the dots on its corners and sides to resize it. Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.')
           : t('Drag the dots on its corners and sides to resize it; edges snap to other rooms (hold ⌥ not to). Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.'))));
     } else if (kind === 'light') {
@@ -1998,6 +2339,8 @@ export async function bootEditor(root) {
       spaceHeld = true;
       plan.classList.add('can-pan');
     } else if (ev.key === 'Escape') {
+      if (desktopDialog && !desktopDialog.hidden) { hideDesktopDialog(); return; }
+      if (mergeFrom !== null) { mergeFrom = null; renderPlan(); renderMergeBar(); return; }
       if (sel.kind !== 'home') select({ kind: 'home' });
     } else if (key === 'r' && !cmd) {
       rotate(ev.shiftKey ? 15 : 90);
@@ -2006,12 +2349,13 @@ export async function bootEditor(root) {
       const list = levelList();
       const next = list[list.findIndex((l) => l.id === level) + (ev.key === 'PageUp' ? 1 : -1)];
       if (next) setLevel(next.id);
-    } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && sel.index != null) {
+    } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && sel.index != null && sel.kind !== 'rooms') {
       ev.preventDefault();
       remove(sel.kind, sel.index);
-    } else if (ev.key.startsWith('Arrow') && sel.index != null) {
+    } else if (ev.key.startsWith('Arrow') && sel.index != null && sel.kind !== 'rooms') {
       const item = doc[KEYS[sel.kind]][sel.index];
       const targets = item.from ? [item.from, item.to] : [item.pos || item.rect].filter(Boolean);
+      if (sel.kind === 'room' && Array.isArray(item.rects)) targets.push(...item.rects);
       if (!targets.length) return;
       ev.preventDefault();
       const stepSize = ev.shiftKey ? 0.5 : 0.05;
@@ -2072,7 +2416,7 @@ export async function bootEditor(root) {
         h('button.btn.wide', { onclick: closeModals }, t('Keep editing'))));
 
     sheet.append(grip, inspector);
-    canvas.append(plan, levelBar, emptyCard, h('div.p-preview', previewHost, previewToggle), issue, fitBtn, hint);
+    canvas.append(plan, levelBar, mergeBar, emptyCard, h('div.p-preview', previewHost, previewToggle), issue, fitBtn, hint);
     const shell = h('div.editor.phone',
       h('header.p-bar', h('button.p-icon', { 'aria-label': t('Close'), onclick: requestClose }, icon('close', 20, 2.2)),
         nameInput, undoBtn, redoBtn, doneBtn),
@@ -2180,16 +2524,36 @@ export async function bootEditor(root) {
       const el = ev.target.closest('[data-kind]');
       const kind = el?.dataset.kind;
       const index = Number(el?.dataset.index);
+      const part = el?.dataset.part != null ? Number(el.dataset.part) : null;
+      if (mergeFrom !== null && (kind === 'room' || kind === 'room-part')) {
+        if (index !== mergeFrom && roomsAreContiguous(doc.rooms[mergeFrom], doc.rooms[index])) {
+          mergeRooms([mergeFrom, index], mergeFrom);
+        } else {
+          mergeFrom = null;
+          select({ kind: 'room', index });
+        }
+        gesture = null;
+        return;
+      }
       // A selected room is grabbed anywhere inside it, even over its furniture and lamps.
       const room = sel.kind === 'room' && doc.rooms[sel.index];
       const [px, pz] = planPoint(ev);
-      const inRoom = room && px >= room.rect[0] && px <= room.rect[0] + room.rect[2] && pz >= room.rect[1] && pz <= room.rect[1] + room.rect[3];
+      const inRoom = room && pointInRoom(room, [px, pz]);
       const handle = kind === 'resize' || kind === 'oend';
+      if (kind === 'room-part') {
+        sel = { kind: 'room', index, part };
+        renderPlan();
+        renderInspector();
+        if (!view) view = fitBox();
+        startDrag('room', index, ev, null, part);
+        gesture = { type: 'drag' };
+        return;
+      }
       if (handle || (kind && kind !== 'none' && isSel(kind, index)) || (inRoom && kind !== 'light' && kind !== 'ac')) {
         const what = handle || isSel(kind, index) ? [kind, index] : ['room', sel.index];
         // The view holds still while something is dragged past the plan's edge.
         if (!view) view = fitBox();
-        startDrag(what[0], what[1], ev, el?.dataset.handle);
+        startDrag(what[0], what[1], ev, el?.dataset.handle, part);
         gesture = { type: 'drag' };
         return;
       }

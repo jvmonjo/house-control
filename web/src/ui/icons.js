@@ -30,6 +30,11 @@ const Vacuum = [
   ['path', { d: 'M7 17.2a7 7 0 0 0 10 0' }],
 ];
 
+// Two overlapping squares joined as one room shape.
+const Merge = [
+  ['path', { d: 'M4 4h10v6h6v10H10v-6H4z' }],
+];
+
 const ICONS = {
   power: Power, sun: Sun, sofa: Sofa, film: Film, moon: Moon, door: DoorOpen,
   ceiling: LampCeiling, pendant: Lamp, spots: Lightbulb, floor: LampFloor, table: LampDesk, strip: Sparkles,
@@ -47,7 +52,7 @@ const ICONS = {
   timer: Timer, layers: Layers, stairs: ChevronsUp, rotateCw: RotateCw, zoomIn: ZoomIn, zoomOut: ZoomOut,
   eyeOff: EyeOff, wifiOff: WifiOff, expand: Maximize2, aperture: Aperture, up: ChevronUp,
   motion: PersonStanding, record: CircleDot, flip: FlipVertical2, cctv: Cctv,
-  homebridge: Waypoints, split: SquareSplitHorizontal, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
+  homebridge: Waypoints, split: SquareSplitHorizontal, merge: Merge, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
   tree: TreePine, garland: Garland, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
   vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
   volume: Volume2, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,

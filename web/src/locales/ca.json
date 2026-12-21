@@ -1,13 +1,131 @@
 {
+  "“dim the living room to 30% and cool the bedroom to 22°”": "«abaixa el llum de la sala d'estar al 30 % i refreda el dormitori a 22°»",
+  "“here is my living room, rebuild it in 3D”": "«aquesta és la meva sala d'estar, reconstrueix-la en 3D»",
+  "“turn off every light except the bedroom”": "«apaga tots els llums menys els del dormitori»",
   "(saved — leave empty to keep)": "(desat — deixa'l buit per conservar-lo)",
-  "**Any agent or script** — plain HTTP with JSON. Tools: {list}, run one: {run}, OpenAPI: {openapi}.": "**Qualsevol agent o script** — HTTP simple amb JSON. Eines: {list}, executar-ne una: {run}, OpenAPI: {openapi}.",
-  "**Copy for a chat** above and paste it into a new conversation.": "Prem **Copia per a un xat** a dalt i enganxa-ho en una conversa nova.",
-  "**Create** a connector named **House Control** with this MCP address and no authentication:": "**Crea** un connector anomenat **House Control** amb aquesta adreça MCP i sense autenticació:",
-  "**No** lights on": "**Cap** llum encès",
+  "{area} m²": "{area} m²",
+  "{area} m² · {time}": "{area} m² · {time}",
+  "{device} (offline)": "{device} (sense connexió)",
+  "{device} saved a newer plan. Saving here replaces it.": "{device} ha desat un plànol més recent. Si el deses aquí, el substituiràs.",
+  "{device} switched off": "S'ha apagat {device}",
+  "{device} switched on": "S'ha encès {device}",
+  "{floor} · click for its settings": "{floor} · fes clic per veure'n la configuració",
+  "{floor} is empty": "{floor}: sense habitacions",
+  "{floor} shows faintly under this floor, with its stairs, so walls and stairs line up.": "{floor} es mostra tènuement sota aquesta planta, amb la seva escala, perquè les parets i les escales coincideixin.",
+  "{h} h": "{h} h",
+  "{h} h {m} min": "{h} h {m} min",
+  "{id} (not found now)": "{id} (ara no es troba)",
+  "{length} m": "{length} m",
+  "{mode} {temp}°": "{mode} {temp}°",
+  "{n} ACs": {
+    "one": "{n} aire condicionat",
+    "other": "{n} aires condicionats"
+  },
+  "{n} cameras": {
+    "one": "{n} càmera",
+    "other": "{n} càmeres"
+  },
+  "{n} connected": {
+    "one": "{n} connectat",
+    "other": "{n} connectats"
+  },
+  "{n} devices": {
+    "one": "{n} dispositiu",
+    "other": "{n} dispositius"
+  },
+  "{n} devices from {device}": {
+    "one": "{n} dispositiu de {device}",
+    "other": "{n} dispositius de {device}"
+  },
+  "{n} devices from your iPhone": {
+    "one": "{n} dispositiu del teu iPhone",
+    "other": "{n} dispositius del teu iPhone"
+  },
+  "{n} devices in your account": {
+    "one": "{n} dispositiu al teu compte",
+    "other": "{n} dispositius al teu compte"
+  },
+  "{n} floors": {
+    "one": "{n} planta",
+    "other": "{n} plantes"
+  },
+  "{n} lights": {
+    "one": "{n} llum",
+    "other": "{n} llums"
+  },
+  "{n} linked": {
+    "one": "{n} vinculat",
+    "other": "{n} vinculats"
+  },
+  "{n} linked to real devices": {
+    "one": "{n} vinculat a un dispositiu real",
+    "other": "{n} vinculats a dispositius reals"
+  },
+  "{n} min": "{n} min",
+  "{n} of {total} on": {
+    "one": "{n} de {total} encès",
+    "other": "{n} de {total} encesos"
+  },
+  "{n} on": {
+    "one": "{n} encès",
+    "other": "{n} encesos"
+  },
+  "{n} rooms": {
+    "one": "{n} habitació",
+    "other": "{n} habitacions"
+  },
+  "{n} rooms copied from {floor}": {
+    "one": "{n} habitació copiada de {floor}",
+    "other": "{n} habitacions copiades de {floor}"
+  },
+  "{n} rooms selected": "{n} habitacions seleccionades",
+  "{n} rules": {
+    "one": "{n} regla",
+    "other": "{n} regles"
+  },
+  "{n} TVs": {
+    "one": "{n} televisor",
+    "other": "{n} televisors"
+  },
+  "{n} TVs paired": {
+    "one": "{n} televisor enllaçat",
+    "other": "{n} televisors enllaçats"
+  },
+  "{n} vacuums": {
+    "one": "{n} aspirador",
+    "other": "{n} aspiradors"
+  },
+  "{name} · room": "{name} · habitació",
+  "{name} added": "S'ha afegit {name}",
+  "{name} copy": "{name} (còpia)",
+  "{name} is beeping": "{name} emet un bip",
+  "{name} is paired": "Enllaçat amb {name}",
+  "{name} power": "Encén o apaga {name}",
+  "{name} removed · ⌘Z brings it back": "S'ha eliminat {name} · ⌘Z per recuperar-ho",
+  "{name} removed · Undo brings it back": "S'ha eliminat {name} · Desfés per recuperar-ho",
+  "{name} settings": "Configuració de {name}",
+  "{name} switched off: the timer ran out": "{name} s'ha apagat: s'ha acabat el temporitzador",
+  "{name}: {message}": "{name}: {message}",
+  "{percent}%": "{percent} %",
+  "{room} · drag across a light tile to dim it, or click the lamp in the 3D view to toggle.": "{room} · arrossega sobre la fitxa d'un llum per atenuar-lo, o fes clic al llum a la vista 3D per encendre'l o apagar-lo.",
+  "{room} · drag across a light tile to dim it, or tap the lamp in the 3D view to toggle.": "{room} · arrossega sobre la fitxa d'un llum per atenuar-lo, o toca el llum a la vista 3D per encendre'l o apagar-lo.",
+  "{room} AC": "A/C {room}",
+  "{room} camera": "Càmera {room}",
+  "{service} disconnected": "S'ha desconnectat {service}",
+  "{service}: {id} (not found now)": "{service}: {id} (ara no es troba)",
+  "{temp}° inside": "{temp}° a l'interior",
+  "{time} left": "queden {time}",
+  "{width} × {depth} m": "{width} × {depth} m",
   "**{n} of {total}** lights on": {
     "one": "**{n} de {total}** llums encès",
     "other": "**{n} de {total}** llums encesos"
   },
+  "**Any agent or script** — plain HTTP with JSON. Tools: {list}, run one: {run}, OpenAPI: {openapi}.": "**Qualsevol agent o script** — HTTP simple amb JSON. Eines: {list}, executar-ne una: {run}, OpenAPI: {openapi}.",
+  "**Copy for a chat** above and paste it into a new conversation.": "Prem **Copia per a un xat** a dalt i enganxa-ho en una conversa nova.",
+  "**Create** a connector named **House Control** with this MCP address and no authentication:": "**Crea** un connector anomenat **House Control** amb aquesta adreça MCP i sense autenticació:",
+  "**No** lights on": "**Cap** llum encès",
+  "⇧-click rooms": "Majús-clic a habitacions",
+  "⌥ while dragging": "⌥ en arrossegar",
   "1 hour": "1 hora",
   "3D": "3D",
   "3D view failed to start": "No s'ha pogut iniciar la vista 3D",
@@ -35,12 +153,12 @@
   "AC \"{id}\" needs \"pos\": [x, z]": "L'aire condicionat \"{id}\" necessita \"pos\": [x, z]",
   "AC \"{id}\" needs \"wall\": one of {walls}": "L'aire condicionat \"{id}\" necessita \"wall\": un de {walls}",
   "AC \"{id}\" refers to unknown room \"{room}\"": "L'aire condicionat \"{id}\" fa referència a una habitació desconeguda: \"{room}\"",
+  "AC {temp}°": "A/C {temp}°",
   "ac mode|Auto": "Auto",
   "ac mode|Cool": "Fred",
   "ac mode|Dry": "Sec",
   "ac mode|Fan": "Ventilador",
   "ac mode|Heat": "Calor",
-  "AC {temp}°": "A/C {temp}°",
   "Access ID": "Access ID",
   "Access ID / Client ID": "Access ID / Client ID",
   "Access Secret": "Access Secret",
@@ -48,8 +166,8 @@
   "Access token": "Testimoni d'accés",
   "Account": "Compte",
   "Account failed to start": "No s'ha pogut obrir el compte",
-  "Accounts made in Mi Home or Xiaomi Home cannot sign in here.": "Els comptes creats a Mi Home o Xiaomi Home no poden iniciar sessió aquí.",
   "Account…": "Compte…",
+  "Accounts made in Mi Home or Xiaomi Home cannot sign in here.": "Els comptes creats a Mi Home o Xiaomi Home no poden iniciar sessió aquí.",
   "Active sessions": "Sessions actives",
   "Active tokens": "Tokens actius",
   "Activity": "Activitat",
@@ -104,8 +222,8 @@
   "Angle of view, °": "Angle de visió, °",
   "Any chat": "Qualsevol xat",
   "API tokens": "Tokens d'API",
-  "Apple Home camera (iPhone or iPad)": "Càmera d'Apple Home (iPhone o iPad)",
   "Apple Home camera · watch live on iPhone or iPad": "Càmera d'Apple Home · mira-la en directe a l'iPhone o l'iPad",
+  "Apple Home camera (iPhone or iPad)": "Càmera d'Apple Home (iPhone o iPad)",
   "Apple Home live view": "Vista en directe d'Apple Home",
   "Apple lets only iPhone, iPad and App Store apps use HomeKit, so the iPhone app switches these devices. On the Mac they show what you set, but stay simulated.": "Apple només permet utilitzar HomeKit a l'iPhone, l'iPad i les apps de l'App Store, així que és l'app de l'iPhone qui controla aquests dispositius. Al Mac mostren el que ajustis, però continuen sent simulats.",
   "Apple TV (HD and 4K): the TV shows a four-digit code (two codes to also open apps and type). Allow Access under Settings › AirPlay and HomeKit must be Anyone on the Same Network.": "Apple TV (HD i 4K): el televisor mostra un codi de quatre dígits (dos codis per poder també obrir apps i escriure). A Configuració › AirPlay i HomeKit, Permet l'accés ha d'estar en Qualsevol persona a la mateixa xarxa.",
@@ -149,10 +267,10 @@
   "Camera offline": "Càmera sense connexió",
   "Camera on or off": "Encén o apaga la càmera",
   "Camera on or off (privacy mode)": "Encén o apaga la càmera (mode privacitat)",
+  "camera|Live": "En directe",
   "Cameras": "Càmeres",
   "Cameras: off": "Càmeres: no",
   "Cameras: on": "Càmeres: sí",
-  "camera|Live": "En directe",
   "Cancel": "Cancel·la",
   "Cancel timer": "Cancel·la el temporitzador",
   "Carry on": "Reprèn",
@@ -183,8 +301,8 @@
   "colour": "color",
   "Colour": "Color",
   "Colour (hex, optional)": "Color (hex, opcional)",
-  "Colour temperature": "Temperatura de color",
   "Colour {hex}": "Color {hex}",
+  "Colour temperature": "Temperatura de color",
   "Confirm": "Confirma",
   "Connect": "Connecta",
   "Connect an assistant": "Connecta un assistent",
@@ -200,11 +318,11 @@
   "Cooler": "Més fred",
   "Copied": "Copiat",
   "Copy": "Copia",
+  "Copy {floor}": "Copia {floor}",
   "Copy for a chat": "Copia per a un xat",
   "Copy the rooms of {floor}": "Copia les habitacions de {floor}",
   "Copy the rooms of {floor}, or start with one room as big as it and divide it up.": "Copia les habitacions de {floor}, o comença amb una sola habitació de la mateixa mida i divideix-la.",
   "Copy this API token now. For security, it is stored hashed and cannot be viewed again.": "Copia aquest token d'API ara. Per seguretat, es desa amb hash i no es tornarà a mostrar.",
-  "Copy {floor}": "Copia {floor}",
   "Could not connect": "No s'ha pogut connectar",
   "Could not create account": "No s'ha pogut crear el compte",
   "Could not open this home": "No s'ha pogut obrir aquesta casa",
@@ -224,10 +342,10 @@
   "Default camera": "Càmera predeterminada",
   "Delete": "Elimina",
   "Demo": "Demo",
-  "Demo mode": "Mode demo",
   "Demo · Apartment": "Demo · Pis",
   "Demo · House on two floors": "Demo · Casa de dues plantes",
   "Demo · Studio": "Demo · Estudi",
+  "Demo mode": "Mode demo",
   "demo|All off": "Tot apagat",
   "demo|Away": "Fora de casa",
   "demo|Bathroom": "Bany",
@@ -300,26 +418,26 @@
   "Downloading…": "S'està descarregant…",
   "Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it (hold ⌥ not to snap). Drag the dots at its ends to make it wider.": "Arrossega-la al llarg d'una paret. Per girar-la, arrossega-la sobre una paret perpendicular: s'ajusta a aquesta paret i hi gira (mantén premuda ⌥ perquè no s'hi ajusti). Arrossega els punts dels extrems per fer-la més ampla.",
   "Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it. Drag the dots at its ends to make it wider.": "Arrossega-la al llarg d'una paret. Per girar-la, arrossega-la sobre una paret perpendicular: s'ajusta a aquesta paret i hi gira. Arrossega els punts dels extrems per fer-la més ampla.",
-  "Drag the dots on its corners and sides to resize it. Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.": "Arrossega els punts de les cantonades i dels costats per canviar-ne la mida. Les habitacions que comparteixen una vora hi tenen una paret interior; afegeix-hi una porta o un «pas obert» per connectar-les.",
   "Drag the dots on its corners and sides to resize it; edges snap to other rooms (hold ⌥ not to). Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.": "Arrossega els punts de les cantonades i dels costats per canviar-ne la mida; les vores s'ajusten a altres habitacions (mantén premuda ⌥ perquè no s'hi ajustin). Les habitacions que comparteixen una vora hi tenen una paret interior; afegeix-hi una porta o un «pas obert» per connectar-les.",
+  "Drag the dots on its corners and sides to resize it. Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.": "Arrossega els punts de les cantonades i dels costats per canviar-ne la mida. Les habitacions que comparteixen una vora hi tenen una paret interior; afegeix-hi una porta o un «pas obert» per connectar-les.",
   "Drag the empty plan · Space-drag": "Arrossega el plànol buit · Espai + arrossega",
   "Dragging the camera on the plan snaps it to the nearest wall of its room. Turn it left (+) or right (−) to aim it where you want.": "En arrossegar la càmera pel plànol, s'ajusta a la paret més propera de la seva habitació. Gira-la cap a l'esquerra (+) o cap a la dreta (−) per apuntar-la on vulguis.",
   "Dragging the unit on the plan snaps it to the nearest wall of its room.": "En arrossegar l'aparell pel plànol, s'ajusta a la paret més propera de la seva habitació.",
   "Dresser": "Còmoda",
   "Drop, m (auto if empty)": "Caiguda, m (automàtica si és buit)",
   "Duplicate": "Duplica",
+  "Duplicate · turn 90° · turn 15°": "Duplica · gira 90° · gira 15°",
   "Duplicate floor id \"{id}\"": "ID de planta duplicat: \"{id}\"",
   "Duplicate id \"{id}\"": "ID duplicat: \"{id}\"",
-  "Duplicate · turn 90° · turn 15°": "Duplica · gira 90° · gira 15°",
   "Duplicated": "Duplicat",
-  "e.g. Home Assistant shortcut": "p. ex. Drecera de Home Assistant",
   "e.g. {example}": "p. ex., {example}",
+  "e.g. Home Assistant shortcut": "p. ex. Drecera de Home Assistant",
   "East wall": "Paret est",
   "Eastern America": "Est d'Amèrica",
   "Eco Mode": "Mode Eco",
+  "Edit {floor}": "Edita {floor}",
   "Edit home": "Edita la casa",
   "Edit home…": "Edita la casa…",
-  "Edit {floor}": "Edita {floor}",
   "Editor failed to start": "No s'ha pogut iniciar l'editor",
   "Effect": "Efecte",
   "Elevation, °": "Elevació, °",
@@ -352,13 +470,13 @@
   "Fixture": "Tipus de llum",
   "Flip image": "Capgira la imatge",
   "Floor": "Planta",
+  "Floor {n}": "Planta {n}",
+  "floor {n} of {total}": "planta {n} de {total}",
   "Floor above": "Planta superior",
   "Floor above · below": "Planta superior · inferior",
   "Floor lamp": "Làmpada de peu",
   "Floor plan & device links": "Plànol i dispositius vinculats",
   "Floor plan updated": "Plànol actualitzat",
-  "Floor {n}": "Planta {n}",
-  "floor {n} of {total}": "planta {n} de {total}",
   "Flooring": "Terra",
   "Floors": "Plantes",
   "For a camera on your network that serves its own picture: an HLS playlist, an MJPEG stream or a JPEG snapshot. The address may carry the camera’s user name and password.": "Per a una càmera de la teva xarxa que serveixi la seva pròpia imatge: una llista HLS, un flux MJPEG o una captura JPEG. L'adreça pot incloure el nom d'usuari i la contrasenya de la càmera.",
@@ -437,6 +555,7 @@
   "Its lamps, air conditioners and thermometers appear here. Link them like any other device.": "Els seus llums, aires condicionats i termòmetres apareixen aquí. Vincula'ls com qualsevol altre dispositiu.",
   "just now": "ara mateix",
   "Keep editing": "Continua editant",
+  "Keep name and flooring from": "Conserva el nom i el terra de",
   "Kind": "Tipus",
   "Kitchen island": "Illa de cuina",
   "Kitchen units": "Mobles de cuina",
@@ -497,6 +616,12 @@
   "Matched: an on/off switch": "Detectat: un interruptor d'encesa/apagada",
   "Member": "Membre",
   "Menu": "Menú",
+  "Merge {n} rooms": "Fusiona {n} habitacions",
+  "Merge rooms": "Fusiona habitacions",
+  "Merge with {name}": "Fusiona amb {name}",
+  "Merge with contiguous room": "Fusiona amb una habitació contigua",
+  "Merge…": "Fusiona…",
+  "Merged {n} rooms": "S’han fusionat {n} habitacions",
   "Min / max °C": "Mín. / màx. °C",
   "MJPEG stream": "Flux MJPEG",
   "Mode": "Mode",
@@ -530,6 +655,7 @@
   "No active sessions.": "No hi ha sessions actives.",
   "No API tokens yet.": "Encara no hi ha tokens d'API.",
   "No bridge found by itself. Type its address below (the Hue app shows it under Settings → My Hue system).": "No s'ha trobat cap Bridge automàticament. Escriu-ne l'adreça a sota (l'app Hue la mostra a Configuració → El meu sistema Hue).",
+  "No contiguous rooms touch this one.": "No hi ha cap habitació contigua que toqui aquesta.",
   "No developer mode? “Copy for a chat” works in any ChatGPT conversation that can browse.": "No tens el mode de desenvolupador? «Copia per a un xat» funciona en qualsevol conversa de ChatGPT que pugui navegar.",
   "No devices in this room yet": "Encara no hi ha dispositius en aquesta habitació",
   "No expiry": "Sense caducitat",
@@ -539,8 +665,8 @@
   "No Tap-to-Run scenes in Smart Life yet.": "Encara no hi ha escenes Tap-to-Run a Smart Life.",
   "No TVs found. Switch the TV on, check it is on this Wi-Fi, or type its address below.": "No s'ha trobat cap televisor. Encén el televisor, comprova que estigui en aquesta Wi-Fi o escriu-ne l'adreça a sota.",
   "Nobody pressed the button in time. Try again.": "Ningú no ha premut el botó a temps. Torna-ho a provar.",
-  "None found by itself. Type its address below.": "No se n'ha trobat cap automàticament. Escriu-ne l'adreça a sota.",
   "None — estimated": "Cap — s'estima",
+  "None found by itself. Type its address below.": "No se n'ha trobat cap automàticament. Escriu-ne l'adreça a sota.",
   "North wall": "Paret nord",
   "Not a valid plan: {error}": "No és un plànol vàlid: {error}",
   "Not connected": "No connectat",
@@ -598,10 +724,11 @@
   "Pair by address": "Enllaça per adreça",
   "Pair your iPhone with this Mac: right-click the menu bar icon → Pair Phone….": "Enllaça el teu iPhone amb aquest Mac: fes clic dret a la icona de la barra de menús → Enllaça un telèfon….",
   "Paired TVs": "Televisors enllaçats",
-  "Paired with the Hue Bridge": "Enllaçat amb el Hue Bridge",
   "Paired with {name}": "Enllaçat amb {name}",
+  "Paired with the Hue Bridge": "Enllaçat amb el Hue Bridge",
   "Pairing": "Enllaçament",
   "Pairing…": "Enllaçant…",
+  "Part {n}": "Part {n}",
   "Password": "Contrasenya",
   "Password (at least 8 characters)": "Contrasenya (mínim 8 caràcters)",
   "Password updated": "Contrasenya actualitzada",
@@ -620,8 +747,8 @@
   "Plan exported": "Plànol exportat",
   "Plan file": "Fitxer del plànol",
   "Plan file & devices": "Fitxer del plànol i dispositius",
-  "Plan imported and applied": "Plànol importat i aplicat",
   "Plan imported — review it and press “Save & apply”": "Plànol importat — revisa'l i prem «Desa i aplica»",
+  "Plan imported and applied": "Plànol importat i aplicat",
   "Plan must be a JSON object": "El plànol ha de ser un objecte JSON",
   "Plan needs at least one room in \"rooms\"": "El plànol necessita almenys una habitació a \"rooms\"",
   "Plant": "Planta",
@@ -652,8 +779,8 @@
   "Remember to save the plan after linking your devices.": "Recorda desar el plànol després de vincular els dispositius.",
   "Remote": "Comandament",
   "Remove": "Elimina",
-  "Remove this floor": "Elimina aquesta planta",
   "Remove {name}": "Elimina {name}",
+  "Remove this floor": "Elimina aquesta planta",
   "Requesting a login code…": "S'està sol·licitant un codi d'inici de sessió…",
   "Reset view": "Restableix la vista",
   "Resize details": "Canvia la mida dels detalls",
@@ -678,9 +805,9 @@
   "Room \"{id}\" has an empty rect": "L'habitació \"{id}\" té un \"rect\" buit",
   "Room \"{id}\" is on unknown floor \"{floor}\"": "L'habitació \"{id}\" és en una planta desconeguda: \"{floor}\"",
   "Room \"{id}\" needs \"rect\": [x, z, width, depth]": "L'habitació \"{id}\" necessita \"rect\": [x, z, width, depth]",
+  "Room {temp}°": "Hab. {temp}°",
   "Room **{temp}°C**": "Habitació **{temp}°C**",
   "Room temperature": "Temperatura de l'habitació",
-  "Room {temp}°": "Hab. {temp}°",
   "Rooms": "Habitacions",
   "Rotation, °": "Rotació, °",
   "Rug": "Catifa",
@@ -691,6 +818,7 @@
   "Save & fetch devices": "Desa i obtén els dispositius",
   "Save and close": "Desa i tanca",
   "Save them before closing? Saved plans reach your paired computer too.": "Vols desar-los abans de tancar? Els plànols desats també arriben al teu ordinador enllaçat.",
+  "Save your changes before closing?": "Vols desar els canvis abans de tancar?",
   "Saved": "Desat",
   "Saved — the menu bar panel now shows this home": "Desat — el panell de la barra de menús ara mostra aquesta casa",
   "Scan the code with the Smart Life app and confirm.": "Escaneja el codi amb l'app Smart Life i confirma-ho.",
@@ -700,14 +828,17 @@
   "Screen width, m": "Amplada de la pantalla, m",
   "Scroll · ⌘ scroll or pinch": "Desplaçar · ⌘ + desplaçar o pessigar",
   "Second floor": "Segona planta",
+  "Select a contiguous room to merge with {name}": "Tria una habitació contigua per fusionar amb {name}",
+  "Select multiple rooms to merge": "Selecciona diverses habitacions per fusionar",
   "Selected": "Seleccionat",
+  "Selected rooms must touch to be merged": "Les habitacions seleccionades han de tocar-se per poder fusionar-les",
   "Send": "Envia",
   "Send a new code": "Envia un codi nou",
   "Send code": "Envia el codi",
   "Sending…": "S'està enviant…",
   "Sends with this remote": "S'envien amb aquest comandament",
-  "Sent to {name}": "Enviat a {name}",
   "sent {time}": "enviat: {time}",
+  "Sent to {name}": "Enviat a {name}",
   "Server": "Servidor",
   "Session revoked": "Sessió revocada",
   "Sessions": "Sessions",
@@ -751,6 +882,8 @@
   "South wall": "Paret sud",
   "Split in two": "Divideix en dos",
   "Split in two, with a door between": "Divideix en dos, amb una porta al mig",
+  "Split into {n} rooms": "S’ha separat en {n} habitacions",
+  "Split into parts": "Separa en parts",
   "Spots": "Focus",
   "Stairs": "Escales",
   "Stairs climb in the direction of the arrow and reach the floor above; the floor above shows them faintly, to line its landing up.": "Les escales pugen en la direcció de la fletxa i arriben a la planta superior; la planta superior les mostra tènuement per alinear-ne el replà.",
@@ -839,6 +972,7 @@
   "topper|None": "Cap",
   "topper|Snowflake": "Floc de neu",
   "topper|Star": "Estrella",
+  "Total area: {area} m²": "Superfície total: {area} m²",
   "Touch and hold a light for brightness and colour": "Mantén premut un llum per veure'n la brillantor i el color",
   "Tree": "Arbre",
   "tree|Blue spruce": "Avet blau",
@@ -883,8 +1017,8 @@
   "Up": "Amunt",
   "Up to the floor above": "Pugen a la planta superior",
   "Update password": "Actualitza la contrasenya",
-  "Updated from your other device": "Actualitzat des del teu altre dispositiu",
   "Updated from {device}": "Actualitzat des de {device}",
+  "Updated from your other device": "Actualitzat des del teu altre dispositiu",
   "Use": "Utilitza",
   "Use the address and the sign-in of Homebridge’s web page (port 8581 unless you changed it).": "Utilitza l'adreça i les dades d'inici de sessió de la pàgina web de Homebridge (port 8581, llevat que l'hagis canviat).",
   "Use this Mac only": "Utilitza només aquest Mac",
@@ -914,8 +1048,8 @@
   "Vanity": "Moble de lavabo",
   "version {version}": "versió {version}",
   "Volume": "Volum",
-  "Waiting for your assistant. What it reads and does shows up here, live.": "Esperant el teu assistent. El que llegeixi i faci apareixerà aquí, en directe.",
   "waiting {seconds} s": "esperant {seconds} s",
+  "Waiting for your assistant. What it reads and does shows up here, live.": "Esperant el teu assistent. El que llegeixi i faci apareixerà aquí, en directe.",
   "Wall height, m": "Alçada de paret, m",
   "Walls facing the camera are cut away, so the azimuth decides which side of the home is open.": "Les parets orientades cap a la càmera es retallen, així que l'azimut decideix quin costat de la casa queda obert.",
   "Walnut": "Noguera",
@@ -953,120 +1087,5 @@
   "Your private link": "El teu enllaç privat",
   "Zoom in": "Apropa",
   "Zoom in (⌘+ or pinch)": "Apropa (⌘+ o pessiga)",
-  "Zoom out": "Allunya",
-  "{area} m² · {time}": "{area} m² · {time}",
-  "{device} (offline)": "{device} (sense connexió)",
-  "{device} saved a newer plan. Saving here replaces it.": "{device} ha desat un plànol més recent. Si el deses aquí, el substituiràs.",
-  "{device} switched off": "S'ha apagat {device}",
-  "{device} switched on": "S'ha encès {device}",
-  "{floor} is empty": "{floor}: sense habitacions",
-  "{floor} shows faintly under this floor, with its stairs, so walls and stairs line up.": "{floor} es mostra tènuement sota aquesta planta, amb la seva escala, perquè les parets i les escales coincideixin.",
-  "{floor} · click for its settings": "{floor} · fes clic per veure'n la configuració",
-  "{h} h": "{h} h",
-  "{h} h {m} min": "{h} h {m} min",
-  "{id} (not found now)": "{id} (ara no es troba)",
-  "{length} m": "{length} m",
-  "{mode} {temp}°": "{mode} {temp}°",
-  "{name} added": "S'ha afegit {name}",
-  "{name} copy": "{name} (còpia)",
-  "{name} is beeping": "{name} emet un bip",
-  "{name} is paired": "Enllaçat amb {name}",
-  "{name} power": "Encén o apaga {name}",
-  "{name} removed · Undo brings it back": "S'ha eliminat {name} · Desfés per recuperar-ho",
-  "{name} removed · ⌘Z brings it back": "S'ha eliminat {name} · ⌘Z per recuperar-ho",
-  "{name} settings": "Configuració de {name}",
-  "{name} switched off: the timer ran out": "{name} s'ha apagat: s'ha acabat el temporitzador",
-  "{name} · room": "{name} · habitació",
-  "{name}: {message}": "{name}: {message}",
-  "{n} ACs": {
-    "one": "{n} aire condicionat",
-    "other": "{n} aires condicionats"
-  },
-  "{n} cameras": {
-    "one": "{n} càmera",
-    "other": "{n} càmeres"
-  },
-  "{n} connected": {
-    "one": "{n} connectat",
-    "other": "{n} connectats"
-  },
-  "{n} devices": {
-    "one": "{n} dispositiu",
-    "other": "{n} dispositius"
-  },
-  "{n} devices from your iPhone": {
-    "one": "{n} dispositiu del teu iPhone",
-    "other": "{n} dispositius del teu iPhone"
-  },
-  "{n} devices from {device}": {
-    "one": "{n} dispositiu de {device}",
-    "other": "{n} dispositius de {device}"
-  },
-  "{n} devices in your account": {
-    "one": "{n} dispositiu al teu compte",
-    "other": "{n} dispositius al teu compte"
-  },
-  "{n} floors": {
-    "one": "{n} planta",
-    "other": "{n} plantes"
-  },
-  "{n} lights": {
-    "one": "{n} llum",
-    "other": "{n} llums"
-  },
-  "{n} linked": {
-    "one": "{n} vinculat",
-    "other": "{n} vinculats"
-  },
-  "{n} linked to real devices": {
-    "one": "{n} vinculat a un dispositiu real",
-    "other": "{n} vinculats a dispositius reals"
-  },
-  "{n} min": "{n} min",
-  "{n} of {total} on": {
-    "one": "{n} de {total} encès",
-    "other": "{n} de {total} encesos"
-  },
-  "{n} on": {
-    "one": "{n} encès",
-    "other": "{n} encesos"
-  },
-  "{n} rooms": {
-    "one": "{n} habitació",
-    "other": "{n} habitacions"
-  },
-  "{n} rooms copied from {floor}": {
-    "one": "{n} habitació copiada de {floor}",
-    "other": "{n} habitacions copiades de {floor}"
-  },
-  "{n} rules": {
-    "one": "{n} regla",
-    "other": "{n} regles"
-  },
-  "{n} TVs": {
-    "one": "{n} televisor",
-    "other": "{n} televisors"
-  },
-  "{n} TVs paired": {
-    "one": "{n} televisor enllaçat",
-    "other": "{n} televisors enllaçats"
-  },
-  "{n} vacuums": {
-    "one": "{n} aspirador",
-    "other": "{n} aspiradors"
-  },
-  "{percent}%": "{percent} %",
-  "{room} AC": "A/C {room}",
-  "{room} camera": "Càmera {room}",
-  "{room} · drag across a light tile to dim it, or click the lamp in the 3D view to toggle.": "{room} · arrossega sobre la fitxa d'un llum per atenuar-lo, o fes clic al llum a la vista 3D per encendre'l o apagar-lo.",
-  "{room} · drag across a light tile to dim it, or tap the lamp in the 3D view to toggle.": "{room} · arrossega sobre la fitxa d'un llum per atenuar-lo, o toca el llum a la vista 3D per encendre'l o apagar-lo.",
-  "{service} disconnected": "S'ha desconnectat {service}",
-  "{service}: {id} (not found now)": "{service}: {id} (ara no es troba)",
-  "{temp}° inside": "{temp}° a l'interior",
-  "{time} left": "queden {time}",
-  "{width} × {depth} m": "{width} × {depth} m",
-  "“dim the living room to 30% and cool the bedroom to 22°”": "«abaixa el llum de la sala d'estar al 30 % i refreda el dormitori a 22°»",
-  "“here is my living room, rebuild it in 3D”": "«aquesta és la meva sala d'estar, reconstrueix-la en 3D»",
-  "“turn off every light except the bedroom”": "«apaga tots els llums menys els del dormitori»",
-  "⌥ while dragging": "⌥ en arrossegar"
+  "Zoom out": "Allunya"
 }

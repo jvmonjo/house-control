@@ -635,3 +635,81 @@ html.ios.mode-editor body { background: var(--bg); }
 .p-tv .hit { fill: transparent; stroke: none; }
 .p-tv.linked .body { stroke: #6ee7a0; stroke-width: 0.05; }
 .p-tv.sel .body { stroke: #fff; stroke-width: 0.06; }
+
+/* Irregular composite rooms & merging */
+.p-room path { stroke: #dfe3ec; stroke-width: 0.11; stroke-linejoin: miter; cursor: move; transition: fill 160ms; }
+.p-room:hover path { filter: brightness(1.2); }
+.p-room.sel path { stroke: #6aa6ff; stroke-width: 0.14; }
+.p-room.merge-target rect,
+.p-room.merge-target path {
+  stroke: #3ec7a0;
+  stroke-width: 0.14;
+  stroke-dasharray: 0.24 0.14;
+  filter: brightness(1.25);
+  cursor: pointer;
+}
+.p-room-part {
+  fill: transparent;
+  stroke: rgba(106, 166, 255, 0.45);
+  stroke-width: 0.04;
+  stroke-dasharray: 0.12 0.1;
+  cursor: move;
+}
+.p-room-part.active {
+  stroke: rgba(106, 166, 255, 0.9);
+  fill: rgba(106, 166, 255, 0.08);
+}
+
+.merge-bar {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+  border-radius: 12px;
+  background: rgba(18, 25, 42, 0.92);
+  border: 1px solid rgba(106, 166, 255, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text);
+  max-width: calc(100% - 24px);
+}
+.merge-bar[hidden] { display: none; }
+.merge-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.part-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.part-tabs .btn { height: 28px; padding: 0 10px; font-size: 12px; }
+.part-tabs .btn.active { background: rgba(70, 130, 255, 0.28); border-color: rgba(106, 166, 255, 0.65); color: #fff; }
+.merge-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
+/* Desktop close/cancel confirmation dialog */
+.ed-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 16, 0.64);
+  backdrop-filter: blur(8px);
+}
+.ed-dialog-backdrop[hidden] { display: none; }
+.ed-dialog {
+  width: min(380px, 100%);
+  padding: 20px;
+  border-radius: 18px;
+  background: rgba(20, 26, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+}
+.ed-dialog h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--text); }
+.ed-dialog p { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.ed-dialog-actions { display: flex; flex-direction: column; gap: 8px; }
+.ed-dialog-actions .btn { width: 100%; height: 36px; }
+

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { box, mat, at, floorMesh } from './kit.js';
 import { SLAB } from '../config.js';
+import { roomEdges, roomRects } from '../room-geo.js';
 
 const EXT_T = 0.2;   // exterior wall thickness
 const INT_T = 0.1;   // interior wall thickness
@@ -24,10 +25,9 @@ function wallSegments(config) {
   };
 
   for (const r of config.rooms) {
-    line('x', r.z).edges.push({ a: r.x, b: r.x + r.w, inside: 1 });
-    line('x', r.z + r.d).edges.push({ a: r.x, b: r.x + r.w, inside: -1 });
-    line('z', r.x).edges.push({ a: r.z, b: r.z + r.d, inside: 1 });
-    line('z', r.x + r.w).edges.push({ a: r.z, b: r.z + r.d, inside: -1 });
+    for (const e of roomEdges(r)) {
+      line(e.axis, e.c).edges.push({ a: e.a, b: e.b, inside: e.inside });
+    }
   }
   for (const o of config.openings) {
     const alongX = o.from[1] === o.to[1];
@@ -90,10 +90,12 @@ export function buildHouse(config, level = config.levels[0]) {
   } else {
     const slab = mat('#1d2232', { rough: 0.9 });
     for (const r of rooms) {
-      const s = box(r.w + EXT_T, SLAB - 0.01, r.d + EXT_T, slab, { r: 0 });
-      at(s, r.x + r.w / 2, -SLAB, r.z + r.d / 2);
-      s.receiveShadow = true;
-      group.add(s);
+      for (const [rx, rz, rw, rd] of roomRects(r)) {
+        const s = box(rw + EXT_T, SLAB - 0.01, rd + EXT_T, slab, { r: 0 });
+        at(s, rx + rw / 2, -SLAB, rz + rd / 2);
+        s.receiveShadow = true;
+        group.add(s);
+      }
     }
   }
 
