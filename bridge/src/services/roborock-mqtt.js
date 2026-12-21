@@ -174,7 +174,7 @@ export class MqttClosedError extends Error {
 }
 
 export class RoborockMQTT {
-  constructor({ host, port, tls: useTls = true, clientId, username, password, keepAlive = 45 }) {
+  constructor({ host, port, tls: useTls = true, clientId, username, password, keepAlive = 45, connectSocket = null }) {
     this.host = host;
     this.port = port;
     this.tls = useTls;
@@ -182,6 +182,7 @@ export class RoborockMQTT {
     this.username = username;
     this.password = password;
     this.keepAlive = keepAlive;
+    this.connectSocket = connectSocket;
 
     this.onMessage = null;
     this.onClose = null;
@@ -199,7 +200,7 @@ export class RoborockMQTT {
   }
 
   async connect(timeoutMs = 10_000) {
-    const socket = await new Promise((resolve, reject) => {
+    const socket = this.connectSocket ? await this.connectSocket() : await new Promise((resolve, reject) => {
       let settled = false;
       const done = (fn, arg) => {
         if (settled) return;

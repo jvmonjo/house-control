@@ -17,6 +17,8 @@ import {
   randomBytes,
   requestPayload,
 } from './roborock-protocol.js';
+import { createEgressClient } from '../egress/client.js';
+import { allowedDestination } from '../egress/policy.js';
 import { MqttClosedError, MqttRefusedError, RoborockMQTT } from './roborock-mqtt.js';
 
 const BASES = [
@@ -240,7 +242,9 @@ function randomInt(min, max) {
 export function createRoborockService({
   storage,
   onChange = () => {},
-  fetchFn = globalThis.fetch,
+  cloudEgress = process.env.CLOUD_EGRESS_SOCKET
+    ? createEgressClient(process.env.CLOUD_EGRESS_SOCKET, 'roborock') : null,
+  fetchFn = cloudEgress?.fetch ?? globalThis.fetch,
   createMqtt = (opts) => new RoborockMQTT(opts),
   now = () => Date.now(),
 } = {}) {
@@ -751,12 +755,17 @@ export function createRoborockService({
     const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
     const useTls = ['ssl', 'tls', 'mqtts'].includes(scheme || 'ssl');
     const port = Number(parsed.port) || (useTls ? 8883 : 1883);
+    if (cloudEgress && (!useTls || parsed.username || parsed.password ||
+        !allowedDestination('roborock', parsed.hostname, port))) {
+      throw new Error('Roborock gave a broker address this app cannot use.');
+    }
     const creds = mqttCredentials(user.rriot);
 
     const client = createMqtt({
       host: parsed.hostname,
       port,
       tls: useTls,
+      ...(cloudEgress ? { connectSocket: () => cloudEgress.connectTls(parsed.hostname, port) } : {}),
       clientId: hex(randomBytes(8)),
       username: creds.username,
       password: creds.password,
@@ -983,6 +992,7 @@ export function createRoborockService({
     for (const t of timers) clearTimeout(t);
     timers.clear();
     dropBroker();
+    void cloudEgress?.close?.().catch(() => {});
   }
 
   return {

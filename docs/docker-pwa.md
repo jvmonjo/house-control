@@ -18,6 +18,15 @@ Use `compose.dockhand.yaml` for a Git-managed stack behind an HTTPS reverse prox
 
 Enable **Build images on deploy** and use a GitHub push webhook with a shared signing secret. Configure the branch you want to deploy. Store the secret in Dockhand and GitHub's webhook settings, never in the repo. If converting an existing stack, keep its Compose project name and existing `trial-data` volume to preserve `/data`.
 
+
+#### Outbound cloud integrations
+
+The web app stays on the isolated `trial` network, with its existing proxy and Home Assistant route. A separate `cloud-egress` service has its own outbound Docker bridge. It listens only on a private Unix socket shared with the app: no extra published ports, proxy hosts, household routes for the app, or access to its `/data` volume.
+
+Only cloud integrations registered in `bridge/src/egress/policy.js` can use this path. Roborock is the first: regional HTTPS on TCP 443 and MQTT over TLS on TCP 8883. The gateway checks the destination, refuses private and other special-use addresses, and dials the checked IPv4 address. The app validates the cloud server certificate against its original hostname and does not follow redirects. Configured local camera, TV, Home Assistant and Homebridge addresses do not use the gateway. For a new cloud integration, add a provider-specific destination policy and opt that integration's client into the socket rather than giving the main app another network.
+
+The existing Dockhand stack variables and `/data` volume stay unchanged. Update the Git-managed stack with Build images on deploy so it builds both images. To roll back, revert the Git change and sync the same project; do not remove the stack, network, or data volume. `cloud-egress` has a local socket healthcheck. A healthy gateway does not prove vendor login or device support.
+
 ## Encryption at rest (AES-256-GCM)
 
 The bridge encrypts every sensitive store using AES-256-GCM with random 12-byte IVs and per-store Additional Authenticated Data (AAD, e.g. `secret:homeassistant`, `auth:users`).
