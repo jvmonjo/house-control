@@ -2,6 +2,7 @@ import { createHomeAssistantService } from './services/homeassistant.js';
 import { createHueService } from './services/hue.js';
 import { createHomebridgeService } from './services/homebridge.js';
 import { createRoborockService } from './services/roborock.js';
+import { createTVService } from './services/tv.js';
 
 function streamKindFromUrl(url) {
   const clean = String(url || '').split('?')[0].toLowerCase();
@@ -38,9 +39,10 @@ export function createHub({
   const hue = providedServices?.hue || createHueService({ storage, onChange: scheduleRefresh });
   const homebridge = providedServices?.homebridge || createHomebridgeService({ storage, onChange: scheduleRefresh });
   const roborock = providedServices?.roborock || createRoborockService({ storage, onChange: scheduleRefresh });
+  const tv = providedServices?.tv || createTVService({ storage, onChange: scheduleRefresh });
 
-  const serviceMap = { homeassistant, hue, homebridge, roborock };
-  const serviceList = [homeassistant, hue, homebridge, roborock];
+  const serviceMap = { homeassistant, hue, homebridge, roborock, tv };
+  const serviceList = [homeassistant, hue, homebridge, roborock, tv];
 
   // Plan links: appId -> { kind, service, id, sensor }
   let links = new Map();
@@ -64,7 +66,13 @@ export function createHub({
   function setLinks(plan) {
     links = new Map();
     directCameras = new Map();
-    const watchByService = { homeassistant: new Set(), hue: new Set(), homebridge: new Set(), roborock: new Set() };
+    const watchByService = {
+      homeassistant: new Set(),
+      hue: new Set(),
+      homebridge: new Set(),
+      roborock: new Set(),
+      tv: new Set(),
+    };
 
     if (plan && typeof plan === 'object') {
       const groups = [
@@ -113,6 +121,7 @@ export function createHub({
       hue: hue.info(),
       homebridge: homebridge.info(),
       roborock: roborock.info(),
+      tv: tv.info(),
     };
   }
 
@@ -272,6 +281,7 @@ export function createHub({
 
   async function discover(service) {
     if (service === 'hue' && hue.discover) return hue.discover();
+    if (service === 'tv' && tv.discover) return tv.discover();
     return [];
   }
 
@@ -313,6 +323,40 @@ export function createHub({
 
   async function connectRoborock(payload) {
     await roborock.connect(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function pairTV(payload) {
+    await tv.pair(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function tvCode(payload) {
+    await tv.finishPairing(payload);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function tvSkip() {
+    await tv.skipPairing();
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+    return servicesInfo();
+  }
+
+  async function tvCancel() {
+    tv.cancelPairing();
+    onServicesChanged(servicesInfo());
+    return servicesInfo();
+  }
+
+  async function removeTV(id) {
+    await tv.remove(id);
     onServicesChanged(servicesInfo());
     scheduleRefresh();
     return servicesInfo();
@@ -372,6 +416,11 @@ export function createHub({
     connectHomebridge,
     requestRoborockCode,
     connectRoborock,
+    pairTV,
+    tvCode,
+    tvSkip,
+    tvCancel,
+    removeTV,
     disconnect,
     scheduleRefresh,
     dispose,

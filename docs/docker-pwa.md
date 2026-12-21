@@ -41,7 +41,7 @@ Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified w
 | Control lights, ACs, TVs, vacuums | Yes | Yes | No |
 | View cameras (snapshots / proxy / HLS) | Yes | Yes | Optional (`allowCameras`) |
 | Edit floor plan & switch server active plan | Yes | No | No |
-| Manage Home Assistant / Hue / Homebridge / Roborock | Yes | No | No |
+| Manage Home Assistant / Hue / Homebridge / Roborock / TVs | Yes | No | No |
 | Manage users & view vault encryption status | Yes | No | No |
 | Manage own sessions & personal API tokens | Yes | Yes | Yes |
 
@@ -74,7 +74,7 @@ Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified w
     - `GET /api/plan` (`?download=1` for attachment download, any authenticated user)
     - `PUT /api/plan` (admin only, validates `rooms` and updates live clients)
 - **Full encrypted backup (`.hcbackup.json`):**
-  - Admin **Users & security → Backup** can export/restore the floor plan, integration credentials (Home Assistant, Hue, Homebridge, Roborock), and users/API tokens in a portable file encrypted with **AES-256-GCM** using a key derived from your backup passphrase via `scrypt`.
+  - Admin **Users & security → Backup** can export/restore the floor plan, integration credentials (Home Assistant, Hue, Homebridge, Roborock, TVs), and users/API tokens in a portable file encrypted with **AES-256-GCM** using a key derived from your backup passphrase via `scrypt`.
   - When restoring onto another Docker host with a different master key, credentials are decrypted with the backup passphrase and automatically re-encrypted under the destination host's master key.
   - Restoring users clears all active sessions and disconnects live WebSockets (`4001`).
   - API endpoints (admin only): `POST /api/admin/backup/export` and `POST /api/admin/backup/restore`.
@@ -87,9 +87,18 @@ Open the gear menu → **Connections** (admin only) to configure:
 - **Philips Hue** — CLIP v2 over HTTPS on your local Hue Bridge (with self-signed cert support and live SSE updates). Press the round link button to pair.
 - **Homebridge** — `homebridge-config-ui-x` REST API and Socket.IO updates; lights, outlets/switches, heater-coolers, thermostats, temperature sensors, and TVs. Supports optional 2FA and automatic JWT renewal.
 - **Roborock** — Roborock app account login via emailed code (regional API v4/v1, Hawk IoT API, and encrypted MQTT 5 TLS V1 RPC); lists S, Q, and Qrevo robot vacuums with room cleaning, suction power, mop water level, locate, pause, stop, dock, and live pushed status updates.
+- **TVs** — direct LAN control with Wake-on-LAN and automatic Cast media enrichment for:
+  - **Apple TV** (AirPlay 2 + MRP tunnel on port `7000` with HAP SRP-6a PIN pairing, tvOS 27.2+ app-detection fixes, and optional Companion Link pairing for installed apps, launching apps, RTI text input, sleep/wake, and channel/guide keys)
+  - **Android TV / Google TV** (Remote v2 protobuf over mutual-TLS with auto-generated RSA-2048 client certificate and 6-character hex PIN pairing)
+  - **Samsung Tizen** (remote WebSocket on `8002`/`8001` with token pairing + UPnP RenderingControl volume)
+  - **LG webOS** (SSAP WebSocket on `3001`/`3000` + pointer input socket)
+  - **Roku** (ECP HTTP on `8060`, no pairing)
+  - **Google Cast** (Cast v2 protobuf over TLS on `8009`, also used automatically alongside Android TV for now-playing metadata and media controls)
 - **IP Cameras** — direct `stream.url` cameras (HLS, MJPEG, JPEG) and Home Assistant cameras are proxied through `/api/camera/proxy/:id` and `/api/camera/hls/:id` to avoid CORS and mixed-content issues in HTTPS PWAs.
 
-> **Note:** Native Apple Home (HomeKit) camera live viewing, Apple TV direct AirPlay 2 / Companion Link pairing, and Smart Life remain exclusive to the macOS/iOS native apps in this branch.
+> **Docker networking note for TVs:** **Pair by address** works on any routed Docker network (bridge, Dockhand, etc.) as long as the container can reach the TV's IP. Automatic **mDNS/SSDP discovery** — and rediscovering Apple TV's ephemeral **Companion Link** port after an Apple TV reboot — requires LAN multicast access (`network_mode: host`, macvlan, or an mDNS reflector such as Avahi).
+>
+> **Note:** Native Apple Home (HomeKit) camera live viewing and Smart Life remain exclusive to the macOS/iOS native apps in this branch.
 
 ## Installing the PWA
 

@@ -299,6 +299,30 @@ export async function createServer({
       case 'roborock.connect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.connectRoborock({ email: payload.email, code: payload.code });
+      case 'tv.pair':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.pairTV({
+          kind: payload.kind,
+          host: payload.host,
+          port: payload.port,
+          name: payload.name,
+          model: payload.model,
+          maker: payload.maker,
+          castHost: payload.castHost,
+          companionPort: payload.companionPort,
+        });
+      case 'tv.code':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.tvCode({ code: payload.code });
+      case 'tv.skip':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.tvSkip();
+      case 'tv.cancel':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.tvCancel();
+      case 'tv.remove':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.removeTV(payload.id);
       case 'service.disconnect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.disconnect(payload.service);

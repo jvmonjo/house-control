@@ -430,7 +430,7 @@
   "Inner walls shown, m": "Envans visibles, m",
   "Input": "Entrada",
   "Inputs": "Entrades",
-  "Integration credentials (HA, Hue, Homebridge, Roborock)": "Credencials d'integracions (HA, Hue, Homebridge, Roborock)",
+  "Integration credentials (HA, Hue, Homebridge, Roborock, TVs)": "Credencials d'integracions (HA, Hue, Homebridge, Roborock, TVs)",
   "Internet": "Internet",
   "IR goes one way: the TV never says whether it is on, so the panel shows its best guess.": "L'IR només va en un sentit: el televisor no diu mai si és encès, així que el panell en mostra la millor estimació.",
   "Items": "Elements",

@@ -211,7 +211,7 @@ export function createStorage({
     await writeEncrypted(authDir, name, 'auth', data);
   }
 
-  const SERVICE_SECRET_NAMES = ['homeassistant', 'hue', 'homebridge', 'roborock'];
+  const SERVICE_SECRET_NAMES = ['homeassistant', 'hue', 'homebridge', 'roborock', 'tv'];
 
   async function exportBackupData({ includePlan = true, includeSecrets = true, includeUsers = true } = {}) {
     await ensureDirs();

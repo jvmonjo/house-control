@@ -1,0 +1,456 @@
+import crypto from 'node:crypto';
+import { kindTitle, sendWakeOnLAN, withTimeout } from './tv/common.js';
+import {
+  castHostNear,
+  companionPortNear,
+  probeTV,
+  scanTVs,
+} from './tv/discovery.js';
+import { createRokuDriver, probeRoku } from './tv/roku.js';
+import { createSamsungDriver, pairSamsung } from './tv/samsung.js';
+import { createLGDriver, pairLG } from './tv/lg.js';
+import { createCastDriver, probeCast } from './tv/cast.js';
+import {
+  AndroidTVPairing,
+  createAndroidTVDriver,
+  generateAndroidTVIdentity,
+} from './tv/androidtv.js';
+import {
+  AppleTVPairing,
+  createAppleTVDriver,
+  fetchAppleTVInfo,
+} from './tv/appletv.js';
+
+export { kindTitle };
+
+// TV service managing Android TV, Apple TV (AirPlay 2 + MRP + Companion Link),
+// Samsung Tizen, LG webOS, Roku ECP, and Google Cast receivers.
+
+function recordDict(r) {
+  const out = {
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    host: r.host,
+    title: kindTitle(r.kind),
+  };
+  if (r.model) out.model = r.model;
+  if (r.maker) out.maker = r.maker;
+  if (r.mac) out.mac = r.mac;
+  if (r.castHost) out.cast = true;
+  return out;
+}
+
+function newId(kind) {
+  return `${kind}-${crypto.randomUUID().slice(0, 8).toLowerCase()}`;
+}
+
+export function createTVService({
+  storage,
+  onChange = () => {},
+  scanFn = scanTVs,
+  probeFn = probeTV,
+  castHostFn = castHostNear,
+  companionPortFn = companionPortNear,
+  fetchAppleTVInfoFn = fetchAppleTVInfo,
+  createDriverFn = null,
+} = {}) {
+  let records = [];
+  const drivers = new Map();
+  const castHelpers = new Map();
+  let watched = new Set();
+  const problems = new Map();
+  let pending = null; // { kind: 'androidtv', record, pairing } | { kind: 'appletv', pairing }
+
+  async function save() {
+    if (!storage?.writeSecret) return;
+    await storage.writeSecret('tv', records.length ? records : null);
+  }
+
+  async function init() {
+    for (const id of [...drivers.keys()]) drop(id);
+    if (storage?.readSecret) {
+      const saved = await storage.readSecret('tv');
+      if (Array.isArray(saved)) {
+        records = saved
+          .filter((r) => r && typeof r === 'object' && r.id && r.kind && r.host)
+          .map((r) => ({
+            id: String(r.id),
+            name: String(r.name || kindTitle(r.kind)),
+            kind: String(r.kind),
+            host: String(r.host),
+            port: typeof r.port === 'number' ? r.port : null,
+            mac: typeof r.mac === 'string' && r.mac ? r.mac : null,
+            model: typeof r.model === 'string' && r.model ? r.model : null,
+            maker: typeof r.maker === 'string' && r.maker ? r.maker : null,
+            castHost: typeof r.castHost === 'string' && r.castHost ? r.castHost : null,
+            secrets: r.secrets && typeof r.secrets === 'object' ? { ...r.secrets } : {},
+          }));
+      } else {
+        records = [];
+      }
+    }
+    problems.clear();
+  }
+
+  function isConnected() {
+    return records.length > 0;
+  }
+
+  function info() {
+    const out = {
+      connected: isConnected(),
+      tvs: records.map((r) => {
+        const d = recordDict(r);
+        const problem = problems.get(r.id);
+        if (problem) d.error = problem;
+        return d;
+      }),
+    };
+    if (pending) {
+      if (pending.kind === 'androidtv') {
+        out.pairing = {
+          ...recordDict(pending.record),
+          codeLength: 6,
+          codeNumeric: false,
+        };
+      } else if (pending.kind === 'appletv') {
+        out.pairing = pending.pairing.pairingInfo;
+      }
+    }
+    return out;
+  }
+
+  function updateRecord(updated) {
+    const idx = records.findIndex((r) => r.id === updated.id);
+    if (idx === -1) return;
+    records[idx] = { ...updated, secrets: { ...(updated.secrets || {}) } };
+    save().catch(() => {});
+  }
+
+  function makeDriver(record) {
+    if (createDriverFn) return createDriverFn(record, updateRecord);
+    switch (record.kind) {
+      case 'androidtv':
+        return createAndroidTVDriver(record);
+      case 'appletv':
+        return createAppleTVDriver(record, updateRecord, { findCompanionPort: companionPortFn });
+      case 'cast':
+        return createCastDriver(record);
+      case 'samsung':
+        return createSamsungDriver(record, updateRecord);
+      case 'lg':
+        return createLGDriver(record, updateRecord);
+      case 'roku':
+        return createRokuDriver(record);
+      default:
+        return null;
+    }
+  }
+
+  function getDriver(id) {
+    if (drivers.has(id)) return drivers.get(id);
+    const record = records.find((r) => r.id === id);
+    if (!record) return null;
+    const made = makeDriver(record);
+    if (!made) return null;
+    made.onChange = () => onChange();
+    made.watch?.(watched.has(id));
+    drivers.set(id, made);
+    return made;
+  }
+
+  function getCastHelper(record) {
+    if (record.kind === 'cast' || !record.castHost) return null;
+    if (castHelpers.has(record.id)) return castHelpers.get(record.id);
+    const helper = createCastDriver({
+      id: `${record.id}-cast`,
+      name: record.name,
+      kind: 'cast',
+      host: record.castHost,
+    });
+    castHelpers.set(record.id, helper);
+    return helper;
+  }
+
+  function drop(id) {
+    const d = drivers.get(id);
+    if (d) {
+      drivers.delete(id);
+      try { d.close?.(); } catch { /* ignore */ }
+    }
+    const c = castHelpers.get(id);
+    if (c) {
+      castHelpers.delete(id);
+      try { c.close?.(); } catch { /* ignore */ }
+    }
+  }
+
+  async function addRecord(record) {
+    drop(record.id);
+    records = records.filter((r) => r.id !== record.id);
+    records.push(record);
+    problems.delete(record.id);
+    await save();
+    onChange();
+  }
+
+  async function devices() {
+    return records.map((r) => {
+      const detail = [kindTitle(r.kind), r.model, r.host].filter(Boolean).join(' · ');
+      return {
+        id: r.id,
+        name: r.name,
+        kind: 'tv',
+        service: 'tv',
+        detail,
+        online: !problems.has(r.id),
+      };
+    });
+  }
+
+  async function read(ids) {
+    const out = {};
+    for (const id of ids) {
+      const record = records.find((r) => r.id === id);
+      const drv = record ? getDriver(id) : null;
+      if (!record || !drv) continue;
+      try {
+        const reading = await withTimeout(6000, () => drv.read());
+        const cast = getCastHelper(record);
+        if (cast && reading.tv?.on !== false) {
+          try {
+            const extraReading = await withTimeout(3000, () => cast.read());
+            const extra = extraReading?.tv;
+            if (extra) {
+              const tv = { ...(reading.tv || {}) };
+              for (const k of ['title', 'playing']) {
+                if (tv[k] === undefined || tv[k] === null) {
+                  if (extra[k] !== undefined) tv[k] = extra[k];
+                }
+              }
+              if (!tv.app && extra.app) tv.app = extra.app;
+              reading.tv = tv;
+            }
+          } catch { /* ignore cast enrichment failure */ }
+        }
+        problems.delete(id);
+        out[id] = { ...reading, online: reading.online !== false };
+      } catch (err) {
+        problems.set(id, err.message);
+        out[id] = { tv: { on: false }, online: false };
+      }
+    }
+    return out;
+  }
+
+  async function send(_kind, id, patch = {}) {
+    const record = records.find((r) => r.id === id);
+    const drv = record ? getDriver(id) : null;
+    if (!record || !drv) throw new Error('This TV is no longer paired');
+    if (patch.on === true && record.mac) {
+      await sendWakeOnLAN(record.mac, record.host);
+    }
+    const cast = getCastHelper(record);
+    if (cast && typeof patch.key === 'string' && ['playpause', 'play', 'pause', 'stop'].includes(patch.key)) {
+      try {
+        const handled = await cast.sendMedia(patch.key);
+        if (handled) return;
+      } catch { /* fallback to native driver */ }
+    }
+    try {
+      await withTimeout(8000, () => drv.send(patch));
+    } catch (err) {
+      drop(id);
+      throw err;
+    }
+  }
+
+  function watch(ids) {
+    watched = new Set(ids || []);
+    for (const [id, drv] of drivers.entries()) {
+      drv.watch?.(watched.has(id));
+    }
+    for (const id of watched) {
+      if (!drivers.has(id)) getDriver(id);
+    }
+  }
+
+  async function discover() {
+    const found = await scanFn();
+    return found.map((tv) => ({
+      ...tv,
+      title: kindTitle(tv.kind),
+      paired: records.some((r) => r.host === tv.host && r.kind === tv.kind),
+    }));
+  }
+
+  async function pair({
+    kind: rawKind = '',
+    host: rawHost = '',
+    port = null,
+    name = '',
+    model = null,
+    maker = null,
+    castHost = null,
+    companionPort = null,
+  } = {}) {
+    const host = String(rawHost || '').trim();
+    if (!host) throw new Error("Type the TV's address");
+    const parsedPort = typeof port === 'number' && Number.isFinite(port) && port > 0 ? Math.trunc(port) : null;
+    const parsedCompPort = typeof companionPort === 'number' && Number.isFinite(companionPort) && companionPort > 0
+      ? Math.trunc(companionPort)
+      : null;
+    const kind = String(rawKind || '').trim() || await probeFn(host);
+    let record = {
+      id: newId(kind),
+      name: String(name || '').trim() || kindTitle(kind),
+      kind,
+      host,
+      port: parsedPort,
+      mac: null,
+      model: model ? String(model) : null,
+      maker: maker ? String(maker) : null,
+      castHost: castHost ? String(castHost) : null,
+      secrets: {},
+    };
+    const old = records.find((r) => r.host === host && r.kind === kind);
+    if (old) record.id = old.id;
+
+    switch (kind) {
+      case 'androidtv': {
+        cancelPairing();
+        const identity = generateAndroidTVIdentity('atvremote');
+        record.secrets = { cert: identity.cert, key: identity.key };
+        const pairing = new AndroidTVPairing(host, 6467, record.secrets);
+        await pairing.start('House Control');
+        if (!record.castHost) record.castHost = await castHostFn(host);
+        pending = { kind: 'androidtv', record, pairing };
+        return info();
+      }
+      case 'appletv': {
+        cancelPairing();
+        record.maker = 'Apple';
+        record.port = parsedPort || 7000;
+        const fetched = await fetchAppleTVInfoFn(host, record.port, 3000);
+        if (fetched) {
+          if (!record.name || record.name === kindTitle('appletv')) {
+            if (fetched.name) record.name = fetched.name;
+          }
+          record.model = fetched.model || record.model;
+          record.mac = fetched.mac || record.mac;
+        }
+        const compPort = parsedCompPort || await companionPortFn(host, 1.5);
+        const pairing = new AppleTVPairing(record, compPort, { findCompanionPort: companionPortFn });
+        await pairing.start();
+        pending = { kind: 'appletv', pairing };
+        return info();
+      }
+      case 'samsung':
+        record = await pairSamsung(record);
+        break;
+      case 'lg':
+        record = await pairLG(record);
+        break;
+      case 'roku':
+        record = await probeRoku(record);
+        break;
+      case 'cast':
+        record = await probeCast(record);
+        break;
+      default:
+        throw new Error('House Control cannot pair this kind of TV');
+    }
+
+    await addRecord(record);
+    return info();
+  }
+
+  async function finishPairing({ code = '' } = {}) {
+    if (!pending) throw new Error('Start pairing again: the TV no longer shows a code');
+    const trimmed = String(code || '').trim().toUpperCase();
+    if (pending.kind === 'androidtv') {
+      const { record, pairing } = pending;
+      await pairing.finish(trimmed);
+      pending = null;
+      const paired = { ...record };
+      const probe = createAndroidTVDriver(paired);
+      try {
+        await withTimeout(6000, () => probe.read());
+        paired.model = probe.model || paired.model;
+        paired.maker = probe.vendor || paired.maker;
+      } catch { /* ignore */ }
+      probe.close();
+      await addRecord(paired);
+      return info();
+    }
+    const { pairing } = pending;
+    const done = await pairing.finish(trimmed);
+    if (done) {
+      pending = null;
+      await addRecord(pairing.record);
+    }
+    return info();
+  }
+
+  async function skipPairing() {
+    if (!pending || pending.kind !== 'appletv' || !pending.pairing.canSkip) {
+      throw new Error('Start pairing again: the TV no longer shows a code');
+    }
+    const paired = pending.pairing.skip();
+    pending = null;
+    await addRecord(paired);
+    return info();
+  }
+
+  function cancelPairing() {
+    if (pending) {
+      try { pending.pairing.cancel(); } catch { /* ignore */ }
+      pending = null;
+    }
+    return info();
+  }
+
+  async function remove(id) {
+    drop(id);
+    records = records.filter((r) => r.id !== id);
+    problems.delete(id);
+    await save();
+    onChange();
+    return info();
+  }
+
+  async function disconnect() {
+    for (const id of [...drivers.keys()]) drop(id);
+    cancelPairing();
+    records = [];
+    problems.clear();
+    await save();
+    onChange();
+  }
+
+  function dispose() {
+    for (const id of [...drivers.keys()]) drop(id);
+    cancelPairing();
+  }
+
+  return {
+    id: 'tv',
+    title: 'TVs',
+    init,
+    isConnected,
+    info,
+    devices,
+    read,
+    send,
+    watch,
+    discover,
+    pair,
+    finishPairing,
+    skipPairing,
+    cancelPairing,
+    remove,
+    disconnect,
+    dispose,
+  };
+}
