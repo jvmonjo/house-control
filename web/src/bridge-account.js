@@ -131,6 +131,14 @@ export async function bootAccount(root) {
           h('span', `${t('Credentials encrypted at rest')}: ${me.vault.algorithm} · ${sources[me.vault.keySource] || me.vault.keySource}`),
         ) : null,
       ),
+      (me.permissions?.servicesManage || me.permissions?.planWrite) ? h('section.acc-section',
+        h('h3', t('Home & devices')),
+        h('div.acc-actions',
+          me.permissions?.servicesManage ? h('button.btn', { type: 'button', onclick: () => { location.href = './?mode=editor&section=connections'; } }, icon('link', 14), t('Connections')) : null,
+          me.permissions?.planWrite ? h('button.btn', { type: 'button', onclick: () => { location.href = './?mode=editor&section=devices'; } }, icon('sliders', 14), t('Link devices')) : null,
+          me.permissions?.planWrite ? h('button.btn', { type: 'button', onclick: () => { location.href = './?mode=editor'; } }, icon('edit', 14), t('Edit home')) : null,
+        ),
+      ) : null,
       h('section.acc-section', form),
     ];
     return cards;

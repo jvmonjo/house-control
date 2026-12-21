@@ -225,6 +225,7 @@ test('homebridge: url normalization, HAP mapping, and reading', () => {
   const dev = mapHomebridgeDevice(rawList[0]);
   assert.equal(dev.id, 'hb-light-1');
   assert.equal(dev.kind, 'light');
+  assert.equal(dev.online, true);
   assert.deepEqual(dev.capabilities, ['brightness']);
 
   const entries = buildEntries(rawList);

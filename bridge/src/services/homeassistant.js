@@ -153,7 +153,10 @@ export function mapHomeAssistantDevice(state) {
         kind: 'ac',
         detail: `climate · ${(Array.isArray(attrs.hvac_modes) ? attrs.hvac_modes : []).join(', ')}`,
       };
-      if (lo != null && hi != null) device.range = [Math.max(lo, 10), Math.min(hi, 32)];
+      if (lo != null && hi != null) {
+        device.min = Math.max(lo, 10);
+        device.max = Math.min(hi, 32);
+      }
       break;
     }
     case 'camera':

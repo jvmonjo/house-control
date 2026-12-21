@@ -231,7 +231,7 @@ export function mapHomebridgeDevice(service) {
   const fallbackName = service.serviceName || info.Name || 'Homebridge device';
   const name = entry.kind === 'television' && entry.values.configuredName ? entry.values.configuredName : fallbackName;
   const kind = deviceKindOf(entry.kind);
-  const device = { id, name, kind, service: 'homebridge' };
+  const device = { id, name, kind, service: 'homebridge', online: true };
   if (entry.kind === 'light') {
     const caps = [];
     if ('brightness' in entry.types) caps.push('brightness');
@@ -241,7 +241,10 @@ export function mapHomebridgeDevice(service) {
   }
   if (kind === 'ac') {
     const key = entry.kind === 'thermostat' ? 'targetTemperature' : 'coolingThreshold';
-    if (entry.limits[key]) device.range = entry.limits[key];
+    if (entry.limits[key]) {
+      device.min = entry.limits[key][0];
+      device.max = entry.limits[key][1];
+    }
   }
   const maker = info.Manufacturer ? `${info.Manufacturer} · ` : '';
   const what = String(service.humanType || service.type || entry.kind).toLowerCase();

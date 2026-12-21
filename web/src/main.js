@@ -270,8 +270,9 @@ async function boot() {
         { label: t('Quit House Control'), action: () => post('quit') });
     } else if (isBridge) {
       const bridgeItems = [];
-      if (bridgePermissions?.planWrite) bridgeItems.push({ label: t('Edit home…'), action: () => post('openEditor') });
       if (bridgePermissions?.servicesManage) bridgeItems.push({ label: t('Connections'), action: () => post('openEditor', { section: 'connections' }) });
+      if (bridgePermissions?.planWrite) bridgeItems.push({ label: t('Link devices…'), action: () => post('openEditor', { section: 'devices' }) });
+      if (bridgePermissions?.planWrite) bridgeItems.push({ label: t('Edit home…'), action: () => post('openEditor') });
       bridgeItems.push({
         label: bridgePermissions?.usersManage ? t('Users & security…') : t('Account…'),
         action: () => post('openAccount'),

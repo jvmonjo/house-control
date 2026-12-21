@@ -101,6 +101,7 @@ export async function bootEditor(root) {
   // "light:<id>", "vacuum:<id>"…: that device, selected (the panel's "Change the look").
   const sectionSel = (at) => {
     if (at === 'connections') return { kind: 'connections' };
+    if (at === 'devices') return { kind: 'devices' };
     if (at.startsWith('service:')) return { kind: 'service', service: at.slice(8) };
     if (at === 'tuya') return { kind: 'service', service: 'smartlife' };
     const [kind, id] = at.split(':');
@@ -128,12 +129,12 @@ export async function bootEditor(root) {
   const links = createConnections({
     rerender: () => {
       renderSidebar();
-      if (['connections', 'service', 'light', 'ac', 'camera'].includes(sel.kind)) renderInspector();
+      if (['connections', 'service', 'devices', 'light', 'ac', 'camera', 'vacuum', 'tv'].includes(sel.kind)) renderInspector();
     },
     toast,
     usedBy: () => links.usedMap(doc),
-    // On the iPhone the connection screens are native ones, shown over the editor.
-    onOpen: (service) => (isPhone && service ? post('openConnection', { service })
+    // On the native iPhone app the connection screens are native ones, shown over the editor.
+    onOpen: (service) => (isPhone && isNativeShell && service ? post('openConnection', { service })
       : select(service ? { kind: 'service', service } : { kind: 'connections' })),
   });
   // Smart Life signed in or out on its own screen: the overview and the pickers follow.
@@ -597,10 +598,29 @@ export async function bootEditor(root) {
   const roomName = (id) => doc.rooms.find((r) => r.id === id)?.name || id || '';
   const roomAt = ([x, z]) => levelRooms().find((r) => x >= r.rect[0] && x <= r.rect[0] + r.rect[2] && z >= r.rect[1] && z <= r.rect[1] + r.rect[3]);
 
+  function linkedDeviceCount() {
+    const all = [
+      ...(doc.lights || []),
+      ...(doc.acs || []),
+      ...(doc.cameras || []),
+      ...(doc.vacuums || []),
+      ...(doc.tvs || []),
+    ];
+    return all.filter(isLinked).length;
+  }
+
+  function devicesSidebarRow(active, onSelect) {
+    const n = linkedDeviceCount();
+    return h(`button.row.tuya-row${active ? '.active' : ''}`, { onclick: onSelect },
+      icon('sliders', 15), h('span.row-name', t('Devices')),
+      h(`span.pill${n ? '.on' : ''}`, n ? tn(n, '{n} linked', '{n} linked') : t('Simulated')));
+  }
+
   function renderSidebar() {
     const nodes = [h(`button.row.home-row${sel.kind === 'home' ? '.active' : ''}`, { onclick: () => select({ kind: 'home' }) },
       icon('home', 15), h('span.row-name', t('Home settings'))),
-    links.sidebarRow(sel.kind === 'connections' || sel.kind === 'service', () => select({ kind: 'connections' }))];
+    links.sidebarRow(sel.kind === 'connections' || sel.kind === 'service', () => select({ kind: 'connections' })),
+    devicesSidebarRow(sel.kind === 'devices', () => select({ kind: 'devices' }))];
     const list = levelList();
     nodes.push(h('div.group', h('span', t('Floors')), h('span.n', list.length),
       h('button.add', { title: t('Add a floor'), 'aria-label': t('Add a floor'), onclick: () => addLevel() }, icon('plus', 14, 2.4))));
@@ -1384,7 +1404,11 @@ export async function bootEditor(root) {
     if (kind === 'home') {
       head(t('Home'), t('Global settings of this plan'));
       doc.camera ||= { azimuth: 34, elevation: 47 };
-      if (isPhone) nodes.push(section(t('Real devices'), links.sidebarRow(false, () => select({ kind: 'connections' }))));
+      if (isPhone) {
+        nodes.push(section(t('Real devices'),
+          links.sidebarRow(false, () => select({ kind: 'connections' })),
+          devicesSidebarRow(false, () => select({ kind: 'devices' }))));
+      }
       if (isPhone && !isNativeShell) {
         nodes.push(section(t('Plan file'),
           h('div.fields',
@@ -1458,6 +1482,53 @@ export async function bootEditor(root) {
       nodes.push(h('div.insp-head.svc-head', links.tile(sel.service, 40),
         h('div', h('h2', links.title(sel.service)), h('span', links.blurb(sel.service)))));
       nodes.push(...[links.detail(sel.service, tuyaPanel)].flat());
+    } else if (kind === 'devices') {
+      head(t('Devices'), t('Link the plan to your real devices'));
+      if (isPhone) nodes.push(h('button.back-link', { onclick: () => select({ kind: 'home' }) }, icon('back', 14, 2.2), t('Home')));
+      if (!links.anyConnected()) {
+        nodes.push(section(t('Connections'),
+          h('p.note', t('Simulated. Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home to control the real one.')),
+          h('button.btn.primary.wide', { onclick: () => select({ kind: 'connections' }) }, icon('link', 14), t('Open Connections'))));
+      } else {
+        nodes.push(h('button.btn.wide', { onclick: () => select({ kind: 'connections' }) }, icon('link', 14), t('Connections')));
+      }
+      const KIND_NAMES = { light: t('Light'), ac: t('AC'), camera: t('Camera'), vacuum: t('Vacuum'), tv: t('TV') };
+      const allByKind = ['light', 'ac', 'camera', 'vacuum', 'tv'];
+      let shownRooms = 0;
+      for (const room of doc.rooms || []) {
+        const rows = [];
+        for (const k of allByKind) {
+          const list = doc[KEYS[k]] || [];
+          list.forEach((entry, index) => {
+            if (entry.room !== room.id) return;
+            const editBtn = h('button.btn', {
+              type: 'button',
+              title: t('Edit'),
+              onclick: () => select({ kind: k, index }),
+            }, icon('edit', 13, 2.1));
+            const labelRow = h('div.fields',
+              h('span', `${entry.name || entry.id} · ${KIND_NAMES[k] || k}`),
+              editBtn);
+            if (links.anyConnected()) {
+              rows.push(h('div.block',
+                labelRow,
+                h('label.field', h('span', t('Real device')), links.inlinePicker(entry, k, linkHooks))));
+            } else {
+              rows.push(h('div.device',
+                h('div', h('b', entry.name || entry.id), h('span', KIND_NAMES[k] || k)),
+                editBtn));
+            }
+          });
+        }
+        if (rows.length) {
+          shownRooms++;
+          nodes.push(section(room.name || room.id, ...rows));
+        }
+      }
+      if (!shownRooms) {
+        nodes.push(h('p.note', t('Add lamps, ACs, cameras, vacuums or TVs to your rooms in the editor to link them here.')));
+      }
+      nodes.push(h('p.note', t('Remember to save the plan after linking your devices.')));
     } else if (!item) {
       head(t('Nothing selected'));
       if (isPhone) nodes.push(h('p.note', t('Tap a room, a lamp or anything else on the plan.')));
@@ -2181,7 +2252,7 @@ export async function bootEditor(root) {
       // Something was picked (on the plan, in the list, in 3D): its details come up.
       selected(next) {
         closeModals();
-        if (next.kind === 'connections' || next.kind === 'service' || next.kind === 'level') setSheet('full');
+        if (next.kind === 'connections' || next.kind === 'service' || next.kind === 'devices' || next.kind === 'level') setSheet('full');
         else if (next.kind !== 'home' && ui.sheet === 'closed') setSheet('peek');
       },
       headActions() {
@@ -2208,7 +2279,7 @@ export async function bootEditor(root) {
         issue.classList.toggle('show', !valid);
       },
     };
-    setSheet(sel.kind === 'connections' || sel.kind === 'service' ? 'full' : 'closed');
+    setSheet(sel.kind === 'connections' || sel.kind === 'service' || sel.kind === 'devices' ? 'full' : 'closed');
     phone = ui;
   }
 

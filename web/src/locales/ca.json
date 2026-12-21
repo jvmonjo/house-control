@@ -70,6 +70,7 @@
   "Add an air conditioner": "Afegeix un aire condicionat",
   "Add an outlet": "Afegeix un endoll",
   "Add furniture": "Afegeix mobles",
+  "Add lamps, ACs, cameras, vacuums or TVs to your rooms in the editor to link them here.": "Afegeix llums, aires condicionats, càmeres, aspiradors o TVs a les habitacions de l'editor per vincular-los aquí.",
   "Add stairs": "Afegeix una escala",
   "Add to the plan": "Afegeix al plànol",
   "Add user": "Afegeix un usuari",
@@ -280,6 +281,7 @@
   "device": "dispositiu",
   "Device": "Dispositiu",
   "Device IDs and sign-ins never leave the Mac. Cloudflare only relays the encrypted connection.": "Els ID de dispositiu i els inicis de sessió no surten mai del Mac. Cloudflare només retransmet la connexió xifrada.",
+  "Devices": "Dispositius",
   "Dimmer": "Menys brillantor",
   "Dimming": "Regulació",
   "Dining table": "Taula de menjador",
@@ -315,6 +317,7 @@
   "East wall": "Paret est",
   "Eastern America": "Est d'Amèrica",
   "Eco Mode": "Mode Eco",
+  "Edit home": "Edita la casa",
   "Edit home…": "Edita la casa…",
   "Edit {floor}": "Edita {floor}",
   "Editor failed to start": "No s'ha pogut iniciar l'editor",
@@ -391,6 +394,7 @@
   "Hide password": "Amaga la contrasenya",
   "HLS video (.m3u8)": "Vídeo HLS (.m3u8)",
   "Home": "Casa",
+  "Home & devices": "Casa i dispositius",
   "Home name": "Nom de la casa",
   "Home screen": "Pantalla d'inici",
   "Home settings": "Configuració de la casa",
@@ -469,6 +473,9 @@
   "lights|Steady": "Fix",
   "lights|Twinkle": "Centelleig",
   "lights|Warm white": "Blanc càlid",
+  "Link devices": "Vincula dispositius",
+  "Link devices…": "Vincula dispositius…",
+  "Link the plan to your real devices": "Vincula el plànol amb els teus dispositius reals",
   "Linked": "Vinculat",
   "Linked to a real device": "Vinculat a un dispositiu real",
   "Live": "Actiu",
@@ -642,6 +649,7 @@
   "Redo (⇧⌘Z)": "Refés (⇧⌘Z)",
   "Refresh devices": "Actualitza els dispositius",
   "region {region}": "regió {region}",
+  "Remember to save the plan after linking your devices.": "Recorda desar el plànol després de vincular els dispositius.",
   "Remote": "Comandament",
   "Remove": "Elimina",
   "Remove this floor": "Elimina aquesta planta",
@@ -726,6 +734,7 @@
   "Signed in": "Sessió iniciada",
   "signed in as {user}": "sessió iniciada com a {user}",
   "Sill, m": "Ampit, m",
+  "Simulated": "Simulat",
   "Simulated. Connect Roborock, Home Assistant or Smart Life to control the real robot.": "Simulat. Connecta Roborock, Home Assistant o Smart Life per controlar el robot real.",
   "Simulated. Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home to control the real one.": "Simulat. Connecta Smart Life, Home Assistant, Philips Hue, Homebridge o Apple Home per controlar el dispositiu real.",
   "Singapore": "Singapur",
@@ -1004,6 +1013,10 @@
   "{n} lights": {
     "one": "{n} llum",
     "other": "{n} llums"
+  },
+  "{n} linked": {
+    "one": "{n} vinculat",
+    "other": "{n} vinculats"
   },
   "{n} linked to real devices": {
     "one": "{n} vinculat a un dispositiu real",

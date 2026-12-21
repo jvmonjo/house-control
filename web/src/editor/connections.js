@@ -621,19 +621,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
 
   const find = (value) => (state.devices || []).find((d) => `${d.service}|${d.id}` === value);
 
-  /** The "Real device" section of a lamp, an AC, a camera or a robot vacuum. `changed(note)` reports the change. */
-  function deviceSection(item, kind, { snapshot, changed }) {
-    const link = linkOf(item);
-    const current = link ? `${link.service}|${link.id}` : '';
-    if (!anyConnected()) {
-      return section(t('Real device'),
-        h('p.note', kind === 'tv' ? t('A demo TV. Pair your TV under Connections → TVs, or connect Smart Life (for an IR remote), Home Assistant or Homebridge to control the real one.')
-          : kind === 'vacuum' ? t('Simulated. Connect Roborock, Home Assistant or Smart Life to control the real robot.')
-          : t('Simulated. Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home to control the real one.')),
-        h('button.btn.wide', { onclick: () => onOpen(null) }, icon('link', 14), t('Open Connections')));
-    }
-    if (!state.devices && !state.loading) setTimeout(() => load({ quiet: true }), 0);
-    const select = picker(kind, current);
+  function bindDeviceSelect(item, kind, select, { snapshot, changed }) {
     select.addEventListener('change', () => {
       snapshot();
       const value = select.value;
@@ -661,6 +649,31 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       if (device && kind === 'ac' && device.min != null) { item.min = Math.round(device.min); item.max = Math.round(device.max); }
       changed(note);
     });
+  }
+
+  function inlinePicker(item, kind, hooks) {
+    if (anyConnected() && !state.devices && !state.loading) setTimeout(() => load({ quiet: true }), 0);
+    const link = linkOf(item);
+    const current = link ? `${link.service}|${link.id}` : '';
+    const select = picker(kind, current);
+    bindDeviceSelect(item, kind, select, hooks);
+    return select;
+  }
+
+  /** The "Real device" section of a lamp, an AC, a camera or a robot vacuum. `changed(note)` reports the change. */
+  function deviceSection(item, kind, { snapshot, changed }) {
+    const link = linkOf(item);
+    const current = link ? `${link.service}|${link.id}` : '';
+    if (!anyConnected()) {
+      return section(t('Real device'),
+        h('p.note', kind === 'tv' ? t('A demo TV. Pair your TV under Connections → TVs, or connect Smart Life (for an IR remote), Home Assistant or Homebridge to control the real one.')
+          : kind === 'vacuum' ? t('Simulated. Connect Roborock, Home Assistant or Smart Life to control the real robot.')
+          : t('Simulated. Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home to control the real one.')),
+        h('button.btn.wide', { onclick: () => onOpen(null) }, icon('link', 14), t('Open Connections')));
+    }
+    if (!state.devices && !state.loading) setTimeout(() => load({ quiet: true }), 0);
+    const select = picker(kind, current);
+    bindDeviceSelect(item, kind, select, { snapshot, changed });
     const device = find(current);
     const info = device ? [SERVICES[device.service].name, device.detail, device.room].filter(Boolean).join(' · ')
       : current && state.devices
@@ -821,8 +834,8 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   }
 
   return {
-    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, irKeysSection, sensorSection, cameraSection, usedMap,
-    connected, stopPairing,
+    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, inlinePicker, irKeysSection, sensorSection, cameraSection, usedMap,
+    connected, anyConnected, stopPairing,
     title: (id) => SERVICES[id]?.name,
     blurb: (id) => LOOK[id]?.blurb,
   };
