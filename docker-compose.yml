@@ -1,0 +1,20 @@
+services:
+  house-control:
+    build: .
+    container_name: house-control-bridge
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    volumes:
+      - house-control-data:/data
+    environment:
+      PORT: "8099"
+      TZ: "Europe/Madrid"
+      # Optional authentication (leave unset to disable login screen):
+      # HOUSE_PASSWORD: "change-me"
+      # HOUSE_TOKEN: "optional-bearer-token"
+    # Uncomment for direct LAN access / mDNS reachability on Linux hosts:
+    # network_mode: host
+
+volumes:
+  house-control-data:

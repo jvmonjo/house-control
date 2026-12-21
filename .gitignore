@@ -19,6 +19,7 @@ plan.backup*.json
 smartlife.json
 tuya.json
 events.log
+bridge/data/
 .env
 .env.*
 

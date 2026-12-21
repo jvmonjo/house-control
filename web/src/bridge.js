@@ -1,42 +1,153 @@
-// Thin bridge to the native shell (the macOS menu bar app or the iPhone app). In a plain
-// browser every call is a no-op, so the same bundle runs under `vite dev` too.
+// Thin bridge to the native shell (macOS menu bar app or iPhone app) or the Docker WebSocket
+// bridge (PWA). In a plain browser preview every call is a no-op, so the same bundle runs under
+// `vite dev` too.
 
-const handler = window.webkit?.messageHandlers?.house;
+const nativeHandler = window.webkit?.messageHandlers?.house;
 
-export const isNative = Boolean(handler);
+export const isNativeShell = Boolean(nativeHandler);
+export const isBridge = !isNativeShell && window.__HOUSE_BOOT__?.bridge === true;
+export const isNative = isNativeShell || isBridge;
 
-// 'ios' inside the iPhone app (or with ?platform=ios in a browser, to work on that layout).
+function detectBridgePlatform() {
+  if (typeof matchMedia === 'function' && matchMedia('(max-width: 768px), (pointer: coarse)').matches) {
+    return 'ios';
+  }
+  return 'web';
+}
+
+// 'ios' inside the iPhone app (or with ?platform=ios in a browser, or on mobile/touch PWA).
 export const platform = window.__HOUSE_BOOT__?.platform
-  || new URLSearchParams(location.search).get('platform') || (handler ? 'macos' : 'web');
+  || new URLSearchParams(location.search).get('platform')
+  || (isNativeShell ? 'macos' : isBridge ? detectBridgePlatform() : 'web');
 export const isPhone = platform === 'ios';
-export const hasAppleHomeCameraLiveView = isNative && isPhone && window.__HOUSE_BOOT__?.appleHomeCameraLiveView === true;
-// 'pad' on an iPad (or ?idiom=pad in a browser): the same touch layout, given more room.
-export const isPad = isPhone && (window.__HOUSE_BOOT__?.device || new URLSearchParams(location.search).get('idiom')) === 'pad';
+export const hasAppleHomeCameraLiveView = isNativeShell && isPhone && window.__HOUSE_BOOT__?.appleHomeCameraLiveView === true;
+// 'pad' on an iPad (or ?idiom=pad in a browser, or a tablet-sized touch PWA).
+const explicitIdiom = window.__HOUSE_BOOT__?.device || new URLSearchParams(location.search).get('idiom');
+export const isPad = isPhone && (
+  explicitIdiom === 'pad'
+  || (!explicitIdiom && isBridge && Math.min(window.innerWidth, window.innerHeight) >= 600)
+);
 
-export function post(type, payload = {}) {
-  handler?.postMessage({ type, ...payload });
-}
-
-// A tap you can feel, on the iPhone only: 'tick' for a step of a slider, 'light' /
-// 'medium' for a switch or a scene, 'error' when a device refuses a change.
-export function haptic(kind = 'light') {
-  if (isPhone) post('haptic', { kind });
-}
-
-// Native -> JS entry points are attached here by main.js.
+// Native / bridge -> JS entry points are attached here by main.js.
 export const incoming = (window.house = window.house || {});
 
 // Request/response on top of the one-way message channel.
 let nextId = 1;
 const pending = new Map();
 
-export function call(type, payload = {}) {
-  if (!handler) return Promise.reject(new Error('Only available inside the app'));
-  return new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    handler.postMessage({ type, callId: id, ...payload });
+// WebSocket transport when running against the Docker bridge.
+let ws = null;
+let wsRetryDelay = 1000;
+let wsRetryTimer = 0;
+const wsQueue = [];
+
+function emitBridgeStatus(status) {
+  window.dispatchEvent(new CustomEvent('house:bridge-status', { detail: { status } }));
+}
+
+function sendWsMessage(msg) {
+  const text = JSON.stringify(msg);
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(text);
+  } else {
+    wsQueue.push(text);
+  }
+}
+
+function connectWs() {
+  if (!isBridge || window.__HOUSE_BOOT__?.authRequired) return;
+  clearTimeout(wsRetryTimer);
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = `${proto}//${location.host}/ws`;
+  const socket = new WebSocket(url);
+  ws = socket;
+
+  socket.addEventListener('open', () => {
+    if (ws !== socket) return;
+    wsRetryDelay = 1000;
+    while (wsQueue.length) socket.send(wsQueue.shift());
+    emitBridgeStatus('connected');
   });
+
+  socket.addEventListener('message', (event) => {
+    let msg;
+    try { msg = JSON.parse(String(event.data)); } catch { return; }
+    if (msg.reply != null) {
+      incoming.reply(msg.reply, msg.result);
+    } else if (msg.event && typeof incoming[msg.event] === 'function') {
+      incoming[msg.event](msg.data);
+    }
+  });
+
+  socket.addEventListener('close', () => {
+    if (ws !== socket) return;
+    ws = null;
+    emitBridgeStatus('reconnecting');
+    wsRetryTimer = setTimeout(connectWs, wsRetryDelay);
+    wsRetryDelay = Math.min(wsRetryDelay * 1.6, 15_000);
+  });
+
+  socket.addEventListener('error', () => {
+    // close handler performs reconnection
+  });
+}
+
+if (isBridge && !window.__HOUSE_BOOT__?.authRequired) {
+  connectWs();
+}
+
+export function post(type, payload = {}) {
+  if (isNativeShell) {
+    nativeHandler.postMessage({ type, ...payload });
+    return;
+  }
+  if (!isBridge) return;
+  if (type === 'openEditor') {
+    const qs = new URLSearchParams({ mode: 'editor' });
+    if (payload.section) qs.set('section', payload.section);
+    location.href = `./?${qs.toString()}`;
+    return;
+  }
+  if (type === 'selectPlan' && payload.plan) {
+    sendWsMessage({ type, ...payload });
+    const url = new URL(location.href);
+    url.searchParams.delete('mode');
+    url.searchParams.delete('section');
+    url.searchParams.set('plan', payload.plan);
+    setTimeout(() => { location.href = url.toString(); }, 80);
+    return;
+  }
+  if (type === 'close') {
+    if (new URLSearchParams(location.search).get('mode') === 'editor') {
+      location.href = './';
+    }
+    return;
+  }
+  sendWsMessage({ type, ...payload });
+}
+
+// A tap you can feel, on the iPhone only: 'tick' for a step of a slider, 'light' /
+// 'medium' for a switch or a scene, 'error' when a device refuses a change.
+export function haptic(kind = 'light') {
+  if (isPhone && isNativeShell) post('haptic', { kind });
+}
+
+export function call(type, payload = {}) {
+  if (isNativeShell) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      nativeHandler.postMessage({ type, callId: id, ...payload });
+    });
+  }
+  if (isBridge) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      sendWsMessage({ type, callId: id, ...payload });
+    });
+  }
+  return Promise.reject(new Error('Only available inside the app'));
 }
 
 incoming.reply = (id, result) => {

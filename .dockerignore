@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+macos
+ios
+core
+widgets
+tools
+scripts
+build
+docs
+**/node_modules
+bridge/data
+web/dist
+*.log
+.DS_Store

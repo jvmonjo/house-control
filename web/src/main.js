@@ -6,7 +6,7 @@ import { createAgent } from './agent/tools.js';
 import { h, openMenu } from './ui/dom.js';
 import { phoneLayout, sameLayout } from './ui/layout.js';
 import { icon } from './ui/icons.js';
-import { isNative, isPhone, isPad, post, incoming, haptic } from './bridge.js';
+import { isNativeShell, isBridge, isPhone, isPad, post, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
 import { t } from './i18n.js';
 
@@ -18,9 +18,12 @@ const DEMO_PLANS = [
 const STAGE_INSETS = [62, 50]; // header above, panel overlap below
 
 const app = document.getElementById('app');
-if (isNative) document.documentElement.classList.add('native');
+if (isNativeShell) document.documentElement.classList.add('native');
 if (isPhone) document.documentElement.classList.add('ios');
 if (isPad) document.documentElement.classList.add('ipad');
+if (isBridge && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
 // ?safeTop=62&safeBottom=34 stands in for a phone's safe areas when its layout is looked at in a browser.
 for (const edge of ['top', 'bottom']) {
@@ -71,7 +74,7 @@ async function boot() {
     onMenu: (anchor, reason) => {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
-      else if (isPhone) post('openSettings'); // plans, sync and sign-in are native screens there
+      else if (isPhone && isNativeShell) post('openSettings'); // plans, sync and sign-in are native screens there
       else planMenu(anchor);
     },
   });
@@ -216,6 +219,22 @@ async function boot() {
   document.addEventListener('visibilitychange', () => (document.hidden ? hide() : resume()));
   for (const type of ['focus', 'pageshow', 'pointermove', 'pointerdown']) window.addEventListener(type, resume, { passive: true });
 
+  let bridgeToastShown = false;
+  if (isBridge) {
+    window.addEventListener('house:bridge-status', (ev) => {
+      if (ev.detail?.status === 'reconnecting' && !bridgeToastShown) {
+        bridgeToastShown = true;
+        panel.toast(t('Reconnecting…'));
+      } else if (ev.detail?.status === 'connected' && bridgeToastShown) {
+        bridgeToastShown = false;
+      }
+    });
+    incoming.planChanged = () => {
+      panel.toast(t('Floor plan updated'));
+      setTimeout(() => location.reload(), 600);
+    };
+  }
+
   function planMenu(anchor) {
     const current = window.__HOUSE_BOOT__?.plan ?? (new URLSearchParams(location.search).get('plan') || 'home');
     const items = DEMO_PLANS.map((p) => ({
@@ -223,7 +242,7 @@ async function boot() {
       selected: p.id === current,
       icon: p.id === current ? icon('check', 16, 2.4) : null,
       action: () => {
-        if (isNative) post('selectPlan', { plan: p.id });
+        if (isNativeShell || isBridge) post('selectPlan', { plan: p.id });
         else location.search = `?plan=${p.id}`;
       },
     }));
@@ -235,7 +254,7 @@ async function boot() {
         action: () => post('selectPlan', { plan: 'custom' }),
       });
     }
-    if (isNative) {
+    if (isNativeShell) {
       items.push('-',
         { label: t('Edit home…'), action: () => post('openEditor') },
         { label: t('AI access…'), action: () => post('openAgent') },
@@ -249,12 +268,25 @@ async function boot() {
         },
         { label: t('Settings…'), action: () => post('openSettings') },
         { label: t('Quit House Control'), action: () => post('quit') });
+    } else if (isBridge) {
+      items.push('-',
+        { label: t('Edit home…'), action: () => post('openEditor') },
+        { label: t('Connections'), action: () => post('openEditor', { section: 'connections' }) });
+      if (window.__HOUSE_BOOT__?.authEnabled) {
+        items.push('-', {
+          label: t('Sign out'),
+          action: async () => {
+            await fetch('./api/auth/logout', { method: 'POST' }).catch(() => {});
+            location.reload();
+          },
+        });
+      }
     }
     openMenu(panel.anchorMenu, anchor, items);
   }
 
   // ⌘, opens the Mac's Settings window, as in every Mac app (the panel has no menu bar of its own).
-  if (isNative && !isPhone) {
+  if (isNativeShell && !isPhone) {
     window.addEventListener('keydown', (ev) => {
       if (ev.metaKey && ev.key === ',') { ev.preventDefault(); post('openSettings'); }
     });
@@ -268,11 +300,56 @@ async function boot() {
   else if (store.lightCfg.has(opened)) panel.openSheet({ kind: 'light', id: opened });
 
   store.watching = true;
-  if (!isNative) show();
+  if (!isNativeShell) show();
   post('ready', { summary: store.summary() });
   post('timers', { timers: store.timers() });
-  if (isNative) publishWidgets(config, store);
+  if (isNativeShell) publishWidgets(config, store);
   window.__house = { store, world, panel, config }; // handy in the dev console
+}
+
+function renderAuthGate() {
+  const input = h('input', {
+    type: 'password',
+    autocomplete: 'current-password',
+    placeholder: t('Password'),
+    required: true,
+  });
+  const errorEl = h('p.auth-error', { hidden: true });
+  const submitBtn = h('button.btn.primary.auth-submit', { type: 'submit' }, t('Sign in'));
+  const form = h('form.auth-card',
+    h('img.auth-icon', { src: './icons/icon-192.png', alt: 'House Control', width: 64, height: 64 }),
+    h('h1', 'House Control'),
+    input,
+    errorEl,
+    submitBtn,
+  );
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    submitBtn.disabled = true;
+    errorEl.hidden = true;
+    try {
+      const res = await fetch('./api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: input.value }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        errorEl.textContent = data.error || t('Sign in again');
+        errorEl.hidden = false;
+        submitBtn.disabled = false;
+        input.focus();
+        return;
+      }
+      location.reload();
+    } catch {
+      errorEl.textContent = t('Could not connect');
+      errorEl.hidden = false;
+      submitBtn.disabled = false;
+    }
+  });
+  app.replaceChildren(h('div.auth-gate', form));
+  setTimeout(() => input.focus(), 50);
 }
 
 // The floor a home on several floors was last looked at, kept per home.
@@ -301,7 +378,9 @@ async function renderShot(config, store, room) {
 }
 
 const mode = window.__HOUSE_BOOT__?.mode || new URLSearchParams(location.search).get('mode') || 'panel';
-if (mode === 'editor') {
+if (window.__HOUSE_BOOT__?.authRequired) {
+  renderAuthGate();
+} else if (mode === 'editor') {
   document.documentElement.classList.add('mode-editor');
   import('./editor/editor.js').then((m) => m.bootEditor(app)).catch((e) => fatal(t('Editor failed to start'), e));
 } else if (mode === 'agent') {

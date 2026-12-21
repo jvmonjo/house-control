@@ -12,7 +12,7 @@
 import { h, openMenu } from './dom.js';
 import { icon } from './icons.js';
 import { t, tc, locale } from '../i18n.js';
-import { call, post, isNative, haptic, isPhone, hasAppleHomeCameraLiveView } from '../bridge.js';
+import { call, post, isNative, isNativeShell, isBridge, haptic, isPhone, hasAppleHomeCameraLiveView } from '../bridge.js';
 import { streamOf, linkOf, SERVICES } from '../config.js';
 import { CAMERA_NIGHT } from '../store.js';
 import { appleHomePreview } from './apple-home-preview.js';
@@ -295,8 +295,13 @@ export function createCameraFeeds(store, getWorld) {
         const kind = streamKind(cfg);
         if (kind === 'hls' && !canPlayHLS) { setCover('error', t('This view cannot play the stream')); return; }
         if (!lastFrame) setCover('loading', t('Connecting…'));
+        const src = isBridge
+          ? (kind === 'hls'
+            ? `./api/camera/hls/${encodeURIComponent(id)}?url=${encodeURIComponent(own)}`
+            : `./api/camera/proxy/${encodeURIComponent(id)}`)
+          : own;
         source = kind;
-        media = kind === 'hls' ? videoFor(own) : imageFor(own, { refreshEvery: kind === 'jpeg' ? (live ? 1000 : 10000) : 0 });
+        media = kind === 'hls' ? videoFor(src) : imageFor(src, { refreshEvery: kind === 'jpeg' ? (live ? 1000 : 10000) : 0 });
         box.replaceChildren(media);
         return;
       }
@@ -391,7 +396,7 @@ export function saveStill(image, name) {
   const d = new Date();
   const two = (n) => String(n).padStart(2, '0');
   const file = `${name} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.jpg`;
-  if (isNative) { post('saveImage', { image, name: file }); return; }
+  if (isNativeShell) { post('saveImage', { image, name: file }); return; }
   const a = h('a', { href: image, download: file });
   document.body.append(a);
   a.click();
@@ -501,7 +506,7 @@ export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
     const image = await live.capture();
     if (!image) { toast(t('Could not take a snapshot')); return; }
     saveStill(image, cfg.name);
-    toast(isPhone ? t('Snapshot taken') : isNative ? t('Snapshot saved to Pictures') : t('Snapshot saved'));
+    toast(isPhone && isNativeShell ? t('Snapshot taken') : isNativeShell ? t('Snapshot saved to Pictures') : t('Snapshot saved'));
   }
 
   // The switches a camera has, two to a row; night vision picks one of three.

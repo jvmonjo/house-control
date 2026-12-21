@@ -11,7 +11,7 @@ import { createWorld } from '../three/world.js';
 import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 import { h, clamp } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { isNative, isPhone, platform, call, post, haptic, incoming } from '../bridge.js';
+import { isNative, isNativeShell, isBridge, isPhone, platform, call, post, haptic, incoming } from '../bridge.js';
 import { createConnections } from './connections.js';
 import { t, tc, tn, formatNumber } from '../i18n.js';
 
@@ -1844,7 +1844,7 @@ export async function bootEditor(root) {
       setDirty(JSON.stringify(doc) !== saved);
       validate();
       haptic('success');
-      toast(isPhone ? t('Saved') : t('Saved — the menu bar panel now shows this home'));
+      toast(isPhone || isBridge ? t('Saved') : t('Saved — the menu bar panel now shows this home'));
     } catch (e) {
       toast(e.message, true);
     }
@@ -1857,7 +1857,7 @@ export async function bootEditor(root) {
   }
 
   async function exportPlan() {
-    if (!isNative) { download(); return; }
+    if (!isNativeShell) { download(); return; }
     try {
       const r = await call('exportPlan', { config: withCabinets(doc) });
       if (r.ok) toast(t('Plan exported'));
@@ -1881,7 +1881,7 @@ export async function bootEditor(root) {
       touch();
       toast(t('Plan imported — review it and press “Save & apply”'));
     };
-    if (isNative) {
+    if (isNativeShell) {
       try {
         const r = await call('importPlan');
         if (r.config) load(r.config);
@@ -2061,7 +2061,10 @@ export async function bootEditor(root) {
     function requestClose() {
       if (dirty) openModal(confirmSheet); else close();
     }
-    function close() { post('close'); }
+    function close() {
+      if (isBridge) { location.href = './'; return; }
+      post('close');
+    }
 
     function setShow3D(on) {
       ui.show3D = on;

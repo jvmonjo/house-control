@@ -149,6 +149,16 @@ House Control window, or **Settings…** in the right-click menu and the panel's
 Open at Login and the island, your floor plans, Smart Life, Home Assistant, Hue and Apple Home, iPhone pairing,
 AI Access and About.
 
+### Docker Bridge & PWA
+
+Run House Control on any server as a single Docker container with a built-in bridge (Home Assistant, Philips Hue, Homebridge, and IP cameras) and an installable PWA front-end:
+
+```bash
+docker compose up -d --build
+```
+
+See [docs/docker-pwa.md](docs/docker-pwa.md) for environment variables, authentication, camera proxying, and PWA installation.
+
 ## Using it
 
 | Do this | To get this |
