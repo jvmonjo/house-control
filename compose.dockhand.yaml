@@ -1,0 +1,35 @@
+# Isolated House Control deployment for Dockhand. Supply the network addresses in
+# Dockhand's stack environment, not in Git. HTTPS is terminated by a separate proxy.
+services:
+  house-control:
+    image: house-control-trial:git
+    build:
+      context: .
+    restart: unless-stopped
+    volumes:
+      - trial-data:/data
+    environment:
+      TZ: ${HOUSE_CONTROL_TZ:-UTC}
+    networks:
+      trial:
+        ipv4_address: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 384m
+    cpus: 0.5
+
+networks:
+  trial:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${HOUSE_CONTROL_TRIAL_SUBNET:?Set the existing network CIDR in Dockhand}
+
+volumes:
+  trial-data:
