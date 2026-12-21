@@ -127,7 +127,7 @@ export async function bootAccount(root) {
           h(`span.acc-badge.role-${me.role}`, roles[me.role] || me.role),
         ),
         me.vault ? h('div.acc-vault',
-          icon('lock', 14),
+          icon('shield', 15),
           h('span', `${t('Credentials encrypted at rest')}: ${me.vault.algorithm} · ${sources[me.vault.keySource] || me.vault.keySource}`),
         ) : null,
       ),

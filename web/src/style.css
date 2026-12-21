@@ -16,6 +16,10 @@
   --warm: #ffb46b;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --safe-top: var(--safe-top-preview, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-bottom-preview, env(safe-area-inset-bottom, 0px));
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   color-scheme: dark;
 }
 
@@ -745,6 +749,9 @@ html.ios .sheet > * { flex-shrink: 0; }
   position: absolute;
   z-index: 20;
   min-width: 150px;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 6px;
   border-radius: 18px;
   background: rgba(15, 21, 38, 0.86);
@@ -837,8 +844,8 @@ html.ios .home-sub { font-size: 13px; }
 html.ios .round { width: 42px; height: 42px; }
 html.ios .power { width: 50px; height: 50px; }
 
-html.ios .panel { padding: 0 16px; }
-html.ios .sheet { padding: 0 20px calc(var(--safe-bottom) + 14px); }
+html.ios .panel { padding: 0 max(16px, calc(var(--safe-right) + 8px)) 0 max(16px, calc(var(--safe-left) + 8px)); }
+html.ios .sheet { padding: 0 max(20px, calc(var(--safe-right) + 10px)) calc(var(--safe-bottom) + 14px) max(20px, calc(var(--safe-left) + 10px)); }
 html.ios .scene { height: 68px; border-radius: 20px; font-size: 12.5px; }
 html.ios .room { height: 38px; padding: 0 15px; font-size: 14px; }
 html.ios .list-head { font-size: 13px; margin: 12px 4px 10px; }
@@ -897,7 +904,7 @@ html.ios .tooltip { display: none; }
 html.ios .floor { height: 34px; font-size: 13px; padding: 0 13px; }
 html.ios.split .floors, html.ios.split .view-reset { bottom: calc(var(--safe-bottom) + 16px); }
 html.ios.table .floors, html.ios.table .view-reset { bottom: 12px; }
-html.ios .fatal { margin: calc(env(safe-area-inset-top, 0px) + 20px) 16px 0; width: auto; }
+html.ios .fatal { margin: calc(var(--safe-top) + 20px) max(16px, var(--safe-right)) calc(var(--safe-bottom) + 20px) max(16px, var(--safe-left)); width: auto; }
 
 /* ---------- iPhone Duo and other wide screens ---------- */
 /* ui/layout.js picks the layout. 'split': the 3D stage on the leading side, the controls on
@@ -1134,9 +1141,9 @@ html.ios .cam-thumb { width: 148px; }
 html.ios .cam-switch { height: 50px; font-size: 14px; }
 html.ios .cam-tool { width: 38px; height: 38px; border-radius: 13px; }
 html.ios .cam-event { font-size: 14px; padding: 11px 14px; }
-html.ios .cam-full .cam-close { top: calc(env(safe-area-inset-top, 0px) + 8px); }
-html.ios .cam-full .cam-tools { top: calc(env(safe-area-inset-top, 0px) + 8px); }
-html.ios .cam-full .cam-badges { top: calc(env(safe-area-inset-top, 0px) + 16px); }
+html.ios .cam-full .cam-close { top: calc(var(--safe-top) + 8px); left: max(12px, calc(var(--safe-left) + 8px)); }
+html.ios .cam-full .cam-tools { top: calc(var(--safe-top) + 8px); right: max(12px, calc(var(--safe-right) + 8px)); }
+html.ios .cam-full .cam-badges { top: calc(var(--safe-top) + 16px); left: max(54px, calc(var(--safe-left) + 54px)); }
 
 /* ---------- Christmas ---------- */
 
@@ -1297,6 +1304,9 @@ html.ios .options.effects .option { height: 70px; }
 .tv-estimated svg { flex: none; margin-top: 2px; }
 
 /* Docker bridge PWA setup, sign-in, and account/users screens */
+html.mode-auth, html.mode-auth body,
+html.mode-account, html.mode-account body { background: var(--bg); }
+html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; }
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -1311,11 +1321,14 @@ html.ios .options.effects .option { height: 70px; }
 .auth-gate {
   display: grid;
   place-items: center;
-  min-height: 100dvh;
+  height: 100%;
   width: 100%;
-  padding: 24px;
-  background: #0b0d12;
+  padding: calc(var(--safe-top) + 20px) max(18px, calc(var(--safe-right) + 12px)) calc(var(--safe-bottom) + 24px) max(18px, calc(var(--safe-left) + 12px));
+  scroll-padding-bottom: calc(var(--safe-bottom) + 20px);
+  background: var(--bg);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .auth-card {
   display: flex;
@@ -1332,7 +1345,7 @@ html.ios .options.effects .option { height: 70px; }
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 .auth-icon { align-self: center; border-radius: 14px; }
-.auth-card h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--text, #f5f7ff); text-align: center; }
+.auth-card h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--text, #f5f7ff); text-align: center; text-wrap: balance; }
 .auth-sub { margin: -4px 0 4px; font-size: 13px; line-height: 1.4; color: var(--muted, rgba(245, 247, 255, 0.68)); text-align: center; }
 .auth-field { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .auth-field label { font-size: 12px; font-weight: 600; color: var(--muted, rgba(245, 247, 255, 0.72)); }
@@ -1340,8 +1353,8 @@ html.ios .options.effects .option { height: 70px; }
 .account-card input,
 .account-card select {
   width: 100%;
-  height: 40px;
-  padding: 0 12px;
+  min-block-size: 40px;
+  padding: 8px 12px;
   border-radius: 11px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
   background: rgba(0, 0, 0, 0.35);
@@ -1358,6 +1371,7 @@ html.ios .options.effects .option { height: 70px; }
 .pw-row input { flex: 1; min-width: 0; }
 .pw-toggle {
   flex: none;
+  min-block-size: 40px;
   padding: 0 12px;
   border-radius: 11px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
@@ -1366,12 +1380,13 @@ html.ios .options.effects .option { height: 70px; }
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 .pw-toggle:hover { background: rgba(255, 255, 255, 0.14); }
 .auth-submit {
   width: 100%;
-  height: 42px;
+  min-block-size: 42px;
   margin-top: 4px;
   border-radius: 12px;
   border: none;
@@ -1386,12 +1401,16 @@ html.ios .options.effects .option { height: 70px; }
 .auth-error { margin: 0; font-size: 13px; color: #ff6b7a; text-align: center; }
 
 .account-page {
-  min-height: 100dvh;
+  height: 100%;
   width: 100%;
-  padding: 20px 16px 40px;
-  background: #0b0d12;
+  padding: calc(var(--safe-top) + 12px) max(14px, calc(var(--safe-right) + 10px)) calc(var(--safe-bottom) + 28px) max(14px, calc(var(--safe-left) + 10px));
+  scroll-padding-top: calc(var(--safe-top) + 64px);
+  scroll-padding-bottom: calc(var(--safe-bottom) + 24px);
+  background: var(--bg);
   color: var(--text, #f5f7ff);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -1412,9 +1431,18 @@ html.ios .options.effects .option { height: 70px; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.account-header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.account-header h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  text-wrap: balance;
+  min-inline-size: 0;
+  text-align: center;
+  flex: 1 1 120px;
+}
 .account-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1427,6 +1455,7 @@ html.ios .options.effects .option { height: 70px; }
 .acc-tab {
   border: none;
   border-radius: 9px;
+  min-block-size: 36px;
   padding: 8px 12px;
   background: transparent;
   color: var(--muted, rgba(245, 247, 255, 0.68));
@@ -1447,8 +1476,8 @@ html.ios .options.effects .option { height: 70px; }
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
 }
 .acc-section h3 { margin: 0; font-size: 14px; font-weight: 700; }
-.acc-row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.acc-muted { font-size: 12px; color: var(--muted, rgba(245, 247, 255, 0.64)); }
+.acc-row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.acc-muted { font-size: 12px; color: var(--muted, rgba(245, 247, 255, 0.64)); overflow-wrap: break-word; }
 .acc-vault {
   display: inline-flex;
   align-items: center;
@@ -1459,11 +1488,12 @@ html.ios .options.effects .option { height: 70px; }
   border-radius: 10px;
   background: rgba(62, 199, 130, 0.12);
   border: 1px solid rgba(62, 199, 130, 0.25);
+  overflow-wrap: break-word;
 }
 .acc-form { display: flex; flex-direction: column; gap: 12px; }
 .acc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .acc-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.acc-check input { width: 16px; height: 16px; accent-color: #3d8bff; }
+.acc-check input { width: 18px; height: 18px; flex: none; accent-color: #3d8bff; }
 .acc-list { display: flex; flex-direction: column; gap: 8px; }
 .acc-item {
   display: flex;
@@ -1479,7 +1509,7 @@ html.ios .options.effects .option { height: 70px; }
 .acc-item.disabled { opacity: 0.6; }
 .acc-item-main { display: flex; flex-direction: column; gap: 3px; min-width: 160px; flex: 1; }
 .acc-actions, .acc-inline-confirm, .acc-copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.acc-mini-select { width: auto !important; min-width: 110px; height: 34px !important; font-size: 12px !important; }
+.acc-mini-select { width: auto !important; min-width: 110px; min-block-size: 36px !important; font-size: 12px !important; }
 .acc-reveal { border-color: rgba(120, 175, 255, 0.5); background: rgba(61, 139, 255, 0.12); }
 .acc-reveal code {
   flex: 1;
@@ -1511,8 +1541,9 @@ html.ios .options.effects .option { height: 70px; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 12px;
+  min-block-size: 36px;
+  height: auto;
+  padding: 6px 12px;
   border-radius: 10px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
   background: rgba(255, 255, 255, 0.08);
@@ -1520,8 +1551,30 @@ html.ios .options.effects .option { height: 70px; }
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
 .account-card .btn.primary { background: #3d8bff; border-color: #3d8bff; color: #fff; }
 .account-card .btn.danger { background: rgba(255, 82, 99, 0.18); border-color: rgba(255, 82, 99, 0.35); color: #ff99a3; }
 .account-card .btn:hover { filter: brightness(1.1); }
+@media (max-width: 520px) {
+  .account-card { padding: 14px; border-radius: 18px; }
+  .acc-section { padding: 14px; }
+}
+@media (pointer: coarse) {
+  .auth-card input,
+  .account-card input,
+  .account-card select {
+    min-block-size: 44px;
+    font-size: 16px;
+  }
+  .pw-toggle,
+  .acc-tab,
+  .account-card .btn,
+  .auth-submit,
+  .acc-check,
+  .acc-mini-select {
+    min-block-size: 44px;
+  }
+}

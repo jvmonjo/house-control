@@ -158,15 +158,27 @@ export function openMenu(host, anchor, items, { onClose, title } = {}) {
     }, h('span', item.label), item.icon));
   }
 
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;inset:0;padding:var(--safe-top,env(safe-area-inset-top,0px)) var(--safe-right,env(safe-area-inset-right,0px)) var(--safe-bottom,env(safe-area-inset-bottom,0px)) var(--safe-left,env(safe-area-inset-left,0px));pointer-events:none;visibility:hidden;';
+  document.body.append(probe);
+  const ps = getComputedStyle(probe);
+  const safeTop = parseFloat(ps.paddingTop) || 0;
+  const safeRight = parseFloat(ps.paddingRight) || 0;
+  const safeBottom = parseFloat(ps.paddingBottom) || 0;
+  const safeLeft = parseFloat(ps.paddingLeft) || 0;
+  probe.remove();
+
   host.append(menu);
   const hr = host.getBoundingClientRect();
   const ar = anchor.getBoundingClientRect();
   const mw = menu.offsetWidth;
   const mh = menu.offsetHeight;
-  const below = ar.top - hr.top < mh + 16;
-  const left = clamp(ar.right - hr.left - mw, 10, hr.width - mw - 10);
+  const below = ar.top - hr.top < mh + safeTop + 16;
+  const left = clamp(ar.right - hr.left - mw, safeLeft + 10, Math.max(safeLeft + 10, hr.width - mw - safeRight - 10));
+  const rawTop = below ? ar.bottom - hr.top + 8 : ar.top - hr.top - mh - 8;
+  const top = clamp(rawTop, safeTop + 10, Math.max(safeTop + 10, hr.height - mh - safeBottom - 10));
   menu.style.left = `${left}px`;
-  menu.style.top = below ? `${ar.bottom - hr.top + 8}px` : `${ar.top - hr.top - mh - 8}px`;
+  menu.style.top = `${top}px`;
   const ox = clamp(((ar.left + ar.width / 2 - hr.left - left) / mw) * 100, 10, 90);
   menu.style.setProperty('--origin', `${ox}% ${below ? '0%' : '100%'}`);
 

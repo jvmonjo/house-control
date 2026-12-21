@@ -353,6 +353,7 @@ function bindAccessibleValidation(form) {
 }
 
 function renderSetupGate() {
+  document.documentElement.classList.add('mode-auth');
   const userInput = h('input', {
     id: 'setup-username',
     name: 'username',
@@ -426,6 +427,7 @@ function renderSetupGate() {
 }
 
 function renderAuthGate() {
+  document.documentElement.classList.add('mode-auth');
   const userInput = h('input', {
     id: 'login-username',
     name: 'username',
@@ -514,6 +516,7 @@ if (window.__HOUSE_BOOT__?.setupRequired) {
 } else if (window.__HOUSE_BOOT__?.authRequired) {
   renderAuthGate();
 } else if (mode === 'account' && isBridge) {
+  document.documentElement.classList.add('mode-account');
   import('./bridge-account.js').then((m) => m.bootAccount(app)).catch((e) => fatal(t('Account failed to start'), e));
 } else if (mode === 'editor') {
   document.documentElement.classList.add('mode-editor');
