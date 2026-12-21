@@ -1,0 +1,6 @@
+FROM node:22-alpine
+RUN apk add --no-cache iproute2
+COPY bridge/deploy/dhcp-lease.sh /usr/local/bin/hc-dhcp-lease
+COPY bridge/deploy/dhcp-supervisor.sh /usr/local/bin/hc-dhcp-supervisor
+RUN chmod 755 /usr/local/bin/hc-dhcp-lease /usr/local/bin/hc-dhcp-supervisor
+ENTRYPOINT ["/usr/local/bin/hc-dhcp-supervisor"]
