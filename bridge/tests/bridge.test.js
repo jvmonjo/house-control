@@ -6,7 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import WebSocket from 'ws';
-import { decryptJson, encryptJson, hashPassword, resolveMasterKey, verifyPassword } from '../src/crypto.js';
+import {
+  decryptJson,
+  decryptWithPassphrase,
+  encryptJson,
+  encryptWithPassphrase,
+  hashPassword,
+  resolveMasterKey,
+  verifyPassword,
+} from '../src/crypto.js';
 import { createStorage } from '../src/storage.js';
 import { createAuth, permissionsFor } from '../src/auth.js';
 import {
@@ -450,6 +458,166 @@ test('server: setup wizard, RBAC, session revocation (WS 4001), API tokens, rate
     } finally {
       await srv.close();
       await new Promise((r) => camServer.close(r));
+    }
+  });
+});
+
+test('backup & plan API: passphrase round-trip, GET/PUT /api/plan RBAC, and cross-key restore', async () => {
+  const backupObj = await encryptWithPassphrase('portable-backup-pass', { hello: 'world' });
+  assert.equal(backupObj.kind, 'house-control-backup');
+  assert.ok(!JSON.stringify(backupObj).includes('world'));
+  assert.deepEqual(await decryptWithPassphrase('portable-backup-pass', backupObj), { hello: 'world' });
+  await assert.rejects(() => decryptWithPassphrase('wrong-pass', backupObj));
+
+  await withTempDir(async (dir) => {
+    const staticDir = path.join(dir, 'static');
+    await fs.mkdir(path.join(staticDir, 'plans'), { recursive: true });
+    await fs.writeFile(path.join(staticDir, 'index.html'), '<html><head></head></html>');
+    await fs.writeFile(
+      path.join(staticDir, 'plans', 'home.json'),
+      JSON.stringify({ name: 'Demo', rooms: [{ id: 'r1', name: 'Room', x: 0, z: 0, w: 4, d: 4 }] }),
+    );
+
+    const srvA = await createServer({
+      port: 0,
+      host: '127.0.0.1',
+      dataDir: path.join(dir, 'hostA'),
+      staticDir,
+      masterKey: '1'.repeat(64),
+      adminUser: 'admin',
+      adminPassword: 'admin-password-A',
+      pollIntervalMs: 0,
+    });
+    const srvB = await createServer({
+      port: 0,
+      host: '127.0.0.1',
+      dataDir: path.join(dir, 'hostB'),
+      staticDir,
+      masterKey: '2'.repeat(64),
+      adminUser: 'admin',
+      adminPassword: 'admin-password-B',
+      pollIntervalMs: 0,
+    });
+
+    try {
+      const baseA = `http://127.0.0.1:${srvA.port}`;
+      const baseB = `http://127.0.0.1:${srvB.port}`;
+      const login = async (base, username, password) => {
+        const res = await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        assert.equal(res.status, 200);
+        return res.headers.get('set-cookie').split(';')[0];
+      };
+
+      const cookieA = await login(baseA, 'admin', 'admin-password-A');
+      const cookieB = await login(baseB, 'admin', 'admin-password-B');
+
+      // Seed HA secret on hostA (encrypted with key 111...)
+      await srvA.storage.writeSecret('homeassistant', { url: 'http://ha.local:8123', token: 'ha-token-123', name: 'Home' });
+
+      // Create member on hostA and verify PUT /api/plan is forbidden (403)
+      await fetch(`${baseA}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+        body: JSON.stringify({ username: 'member1', password: 'member-password-1', role: 'member' }),
+      });
+      const memberCookieA = await login(baseA, 'member1', 'member-password-1');
+
+      const newPlan = {
+        name: 'Migrated Flat',
+        rooms: [{ id: 'living', name: 'Living', x: 0, z: 0, w: 6, d: 5 }],
+        lights: [{ id: 'l1', name: 'Lamp', room: 'living', type: 'ceiling', pos: [3, 2], link: { service: 'homeassistant', id: 'light.living' } }],
+      };
+
+      const memberPut = await fetch(`${baseA}/api/plan`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: memberCookieA },
+        body: JSON.stringify(newPlan),
+      });
+      assert.equal(memberPut.status, 403);
+
+      const adminPut = await fetch(`${baseA}/api/plan`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+        body: JSON.stringify(newPlan),
+      });
+      assert.equal(adminPut.status, 200);
+
+      const getPlan = await fetch(`${baseA}/api/plan?download=1`, { headers: { Cookie: memberCookieA } });
+      assert.equal(getPlan.status, 200);
+      assert.ok(getPlan.headers.get('content-disposition')?.includes('migrated-flat.json'));
+      assert.equal((await getPlan.json()).name, 'Migrated Flat');
+
+      // Non-admin cannot export encrypted backup
+      const memberExport = await fetch(`${baseA}/api/admin/backup/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: memberCookieA },
+        body: JSON.stringify({ passphrase: 'backup-passphrase-1' }),
+      });
+      assert.equal(memberExport.status, 403);
+
+      // Admin exports encrypted backup from hostA
+      const exportRes = await fetch(`${baseA}/api/admin/backup/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+        body: JSON.stringify({
+          passphrase: 'backup-passphrase-1',
+          includePlan: true,
+          includeSecrets: true,
+          includeUsers: true,
+        }),
+      });
+      assert.equal(exportRes.status, 200);
+      const { filename, backup } = await exportRes.json();
+      assert.ok(filename.endsWith('.hcbackup.json'));
+      assert.ok(!JSON.stringify(backup).includes('ha-token-123'));
+
+      // Wrong passphrase rejected on hostB
+      const badRestore = await fetch(`${baseB}/api/admin/backup/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieB },
+        body: JSON.stringify({ passphrase: 'wrong-passphrase', backup }),
+      });
+      assert.equal(badRestore.status, 400);
+
+      // Restore plan + secrets + users onto hostB (different masterKey!)
+      const okRestore = await fetch(`${baseB}/api/admin/backup/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieB },
+        body: JSON.stringify({
+          passphrase: 'backup-passphrase-1',
+          backup,
+          restorePlan: true,
+          restoreSecrets: true,
+          restoreUsers: true,
+        }),
+      });
+      assert.equal(okRestore.status, 200);
+      const restoreBody = await okRestore.json();
+      assert.equal(restoreBody.restored.plan, true);
+      assert.equal(restoreBody.restored.users, true);
+      assert.ok(restoreBody.restored.secrets.includes('homeassistant'));
+
+      // Secret on hostB is re-encrypted under hostB's key and decrypts cleanly
+      const restoredSecret = await srvB.storage.readSecret('homeassistant');
+      assert.equal(restoredSecret.token, 'ha-token-123');
+      const rawEncB = await fs.readFile(path.join(dir, 'hostB', 'secrets', 'homeassistant.enc'), 'utf8');
+      assert.ok(!rawEncB.includes('ha-token-123'));
+
+      // Restored users work on hostB with hostA's password; old hostB session is invalidated
+      const oldSessionCheck = await fetch(`${baseB}/api/account/me`, { headers: { Cookie: cookieB } });
+      assert.equal(oldSessionCheck.status, 401);
+
+      const newCookieB = await login(baseB, 'admin', 'admin-password-A');
+      const planB = await fetch(`${baseB}/api/plan`, { headers: { Cookie: newCookieB } }).then((r) => r.json());
+      assert.equal(planB.name, 'Migrated Flat');
+      assert.equal(planB.lights[0].link.id, 'light.living');
+    } finally {
+      await srvA.close();
+      await srvB.close();
     }
   });
 });

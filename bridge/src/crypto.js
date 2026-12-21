@@ -152,3 +152,59 @@ export function safeEqual(a, b) {
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 }
+
+const BACKUP_AAD = 'house-control-backup-v1';
+
+export async function encryptWithPassphrase(passphrase, data, aad = BACKUP_AAD) {
+  const pw = String(passphrase ?? '');
+  if (pw.length < 8) {
+    const err = new Error('Backup passphrase must be at least 8 characters');
+    err.status = 400;
+    throw err;
+  }
+  const salt = crypto.randomBytes(16);
+  const key = await scryptAsync(pw, salt, 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+  const payload = encryptJson(key, data, aad);
+  return {
+    v: 1,
+    kind: 'house-control-backup',
+    kdf: 'scrypt',
+    N: SCRYPT_N,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+    salt: salt.toString('base64'),
+    payload,
+  };
+}
+
+export async function decryptWithPassphrase(passphrase, backup, aad = BACKUP_AAD) {
+  const pw = String(passphrase ?? '');
+  if (!pw) {
+    const err = new Error('Backup passphrase is required');
+    err.status = 400;
+    throw err;
+  }
+  if (!backup || typeof backup !== 'object' || backup.v !== 1 || backup.kind !== 'house-control-backup' || backup.kdf !== 'scrypt') {
+    const err = new Error('Unsupported or corrupted backup file');
+    err.status = 400;
+    throw err;
+  }
+  const N = Number(backup.N);
+  const r = Number(backup.r);
+  const p = Number(backup.p);
+  if (!Number.isFinite(N) || !Number.isFinite(r) || !Number.isFinite(p) || N < 1024 || N > 1048576) {
+    const err = new Error('Invalid backup KDF parameters');
+    err.status = 400;
+    throw err;
+  }
+  try {
+    const salt = Buffer.from(String(backup.salt || ''), 'base64');
+    if (salt.length < 8) throw new Error('Invalid salt');
+    const key = await scryptAsync(pw, salt, 32, { N, r, p });
+    return decryptJson(key, backup.payload, aad);
+  } catch {
+    const err = new Error('Invalid backup passphrase or corrupted backup file');
+    err.status = 400;
+    throw err;
+  }
+}

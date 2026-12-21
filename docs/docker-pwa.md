@@ -59,6 +59,20 @@ Passwords are hashed with `scrypt` (unique 16-byte salt per user) and verified w
 | `HOUSE_TOKEN` | _(deprecated)_ | Legacy API token bootstrap: creates a seeded admin API token if no tokens exist yet. |
 | `TZ` | `UTC` | Timezone for container logs. |
 
+## Import, export & encrypted backups
+
+- **Floor plan & linked devices (`.json`):**
+  - Desktop editor: **Import…** / **Export…** in the top bar.
+  - Mobile / tablet PWA editor: **Home → Plan file → Import… / Export…**.
+  - Admin **Users & security → Backup → Plan file & devices**, or via REST API:
+    - `GET /api/plan` (`?download=1` for attachment download, any authenticated user)
+    - `PUT /api/plan` (admin only, validates `rooms` and updates live clients)
+- **Full encrypted backup (`.hcbackup.json`):**
+  - Admin **Users & security → Backup** can export/restore the floor plan, integration credentials (Home Assistant, Hue, Homebridge), and users/API tokens in a portable file encrypted with **AES-256-GCM** using a key derived from your backup passphrase via `scrypt`.
+  - When restoring onto another Docker host with a different master key, credentials are decrypted with the backup passphrase and automatically re-encrypted under the destination host's master key.
+  - Restoring users clears all active sessions and disconnects live WebSockets (`4001`).
+  - API endpoints (admin only): `POST /api/admin/backup/export` and `POST /api/admin/backup/restore`.
+
 ## Supported integrations
 
 Open the gear menu → **Connections** (admin only) to configure:

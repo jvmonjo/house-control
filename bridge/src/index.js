@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createAuth } from './auth.js';
+import { decryptWithPassphrase, encryptWithPassphrase } from './crypto.js';
 import { createStorage } from './storage.js';
 import { createHub } from './hub.js';
 
@@ -197,17 +198,19 @@ export async function createServer({
     }
   }
 
-  function revokeSockets({ userId, sessionId, tokenId }) {
+  function revokeSockets({ userId, sessionId, tokenId, all = false }) {
     for (const ws of clients) {
       const p = wsAuth.get(ws);
       if (!p) continue;
-      const match = sessionId
-        ? p.sessionId === sessionId
-        : tokenId
-          ? p.tokenId === tokenId
-          : userId
-            ? p.user.id === userId
-            : false;
+      const match = all
+        ? true
+        : sessionId
+          ? p.sessionId === sessionId
+          : tokenId
+            ? p.tokenId === tokenId
+            : userId
+              ? p.user.id === userId
+              : false;
       if (match) {
         try { ws.close(4001, 'Session revoked'); } catch { /* ignore */ }
       }
@@ -484,7 +487,48 @@ export async function createServer({
       return;
     }
 
-    // Admin user management endpoints
+    // Authenticated floor plan export / import endpoints
+    if (pathname === '/api/plan') {
+      const principal = auth.authenticate(req);
+      if (!principal) {
+        sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      try {
+        if (req.method === 'GET') {
+          const requestedPlan = reqUrl.searchParams.get('plan') || undefined;
+          const loaded = await storage.loadPlan(requestedPlan);
+          const extra = {};
+          if (reqUrl.searchParams.get('download') === '1') {
+            const slug = String(loaded.config?.name || 'home').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home';
+            extra['Content-Disposition'] = `attachment; filename="${slug}.json"`;
+          }
+          sendJson(res, 200, loaded.config, extra);
+          return;
+        }
+        if (req.method === 'PUT') {
+          if (!principal.permissions.planWrite) {
+            sendJson(res, 403, { error: 'Forbidden: admin role required' });
+            return;
+          }
+          const body = await readJsonBody(req, 5 * 1024 * 1024);
+          const config = body?.config && typeof body.config === 'object' ? body.config : body;
+          const saved = await storage.saveCustomPlan(config);
+          await syncPlanLinks('custom');
+          lastRemoteUpdate = null;
+          broadcast({ event: 'planChanged', data: { plan: 'custom', hasCustomPlan: true } });
+          hub.scheduleRefresh();
+          sendJson(res, 200, { ok: true, id: saved.id });
+          return;
+        }
+        sendJson(res, 405, { error: 'Method not allowed' });
+      } catch (err) {
+        sendError(res, err);
+      }
+      return;
+    }
+
+    // Admin user management & encrypted backup endpoints
     if (pathname.startsWith('/api/admin/')) {
       const principal = auth.authenticate(req);
       if (!principal) {
@@ -496,6 +540,44 @@ export async function createServer({
         return;
       }
       try {
+        if (pathname === '/api/admin/backup/export' && req.method === 'POST') {
+          const body = await readJsonBody(req, 16384);
+          const passphrase = String(body.passphrase ?? '');
+          const data = await storage.exportBackupData({
+            includePlan: body.includePlan !== false,
+            includeSecrets: body.includeSecrets !== false,
+            includeUsers: body.includeUsers !== false,
+          });
+          const backup = await encryptWithPassphrase(passphrase, data);
+          const day = new Date().toISOString().slice(0, 10);
+          sendJson(res, 200, {
+            filename: `house-control-backup-${day}.hcbackup.json`,
+            backup,
+          });
+          return;
+        }
+        if (pathname === '/api/admin/backup/restore' && req.method === 'POST') {
+          const body = await readJsonBody(req, 5 * 1024 * 1024);
+          const bundle = await decryptWithPassphrase(body.passphrase, body.backup);
+          const restored = await storage.restoreBackupData(bundle, {
+            restorePlan: body.restorePlan !== false,
+            restoreSecrets: body.restoreSecrets !== false,
+            restoreUsers: body.restoreUsers === true,
+          });
+          if (restored.plan || restored.secrets.length) {
+            const loaded = await syncPlanLinks();
+            lastRemoteUpdate = null;
+            await hub.reload(loaded.config);
+            if (restored.plan) {
+              broadcast({ event: 'planChanged', data: { plan: loaded.id, hasCustomPlan: loaded.hasCustomPlan } });
+            }
+          }
+          if (restored.users) {
+            await auth.reload();
+          }
+          sendJson(res, 200, { ok: true, restored });
+          return;
+        }
         if (pathname === '/api/admin/users' && req.method === 'GET') {
           sendJson(res, 200, { users: auth.listUsers() });
           return;

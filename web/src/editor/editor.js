@@ -1385,6 +1385,12 @@ export async function bootEditor(root) {
       head(t('Home'), t('Global settings of this plan'));
       doc.camera ||= { azimuth: 34, elevation: 47 };
       if (isPhone) nodes.push(section(t('Real devices'), links.sidebarRow(false, () => select({ kind: 'connections' }))));
+      if (isPhone && !isNativeShell) {
+        nodes.push(section(t('Plan file'),
+          h('div.fields',
+            h('button.btn.wide', { onclick: importPlan }, t('Import…')),
+            h('button.btn.wide', { onclick: exportPlan }, t('Export…')))));
+      }
       nodes.push(section(t('Building'),
         row(bind(t('Wall height, m'), number(0.1), { ...prop(doc, 'wallHeight', 2.6), parse: parseNum }),
           bind(t('Inner walls shown, m'), number(0.05), { ...prop(doc, 'interiorWallHeight', 1.25), parse: parseNum })),

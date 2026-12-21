@@ -479,6 +479,11 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
   const tvSources = new Map();
 
   async function init() {
+    stopSocket();
+    fanNames.clear();
+    modeNames.clear();
+    tvFeatureBits.clear();
+    tvSources.clear();
     config = await storage.readSecret('homeassistant');
     if (config && !stopped) listen();
   }

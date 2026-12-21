@@ -395,6 +395,10 @@ export function createHomebridgeService({ storage, requestImpl = defaultHttpRequ
   let stopped = false;
 
   async function init() {
+    stopSocket();
+    needsSignIn = false;
+    catalog.clear();
+    whiteMode.clear();
     config = await storage.readSecret('homebridge');
     if (config && !stopped) listen();
   }

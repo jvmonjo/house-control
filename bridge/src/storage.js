@@ -211,6 +211,78 @@ export function createStorage({
     await writeEncrypted(authDir, name, 'auth', data);
   }
 
+  const SERVICE_SECRET_NAMES = ['homeassistant', 'hue', 'homebridge'];
+
+  async function exportBackupData({ includePlan = true, includeSecrets = true, includeUsers = true } = {}) {
+    await ensureDirs();
+    const bundle = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      plan: null,
+      settings: null,
+      secrets: null,
+      users: null,
+      tokens: null,
+    };
+    if (includePlan) {
+      bundle.plan = await readJson(planPath);
+      bundle.settings = await getSettings();
+    }
+    if (includeSecrets) {
+      bundle.secrets = {};
+      for (const name of SERVICE_SECRET_NAMES) {
+        bundle.secrets[name] = await readSecret(name);
+      }
+    }
+    if (includeUsers) {
+      bundle.users = (await readAuthStore('users')) || [];
+      bundle.tokens = (await readAuthStore('tokens')) || [];
+    }
+    return bundle;
+  }
+
+  async function restoreBackupData(bundle, { restorePlan = true, restoreSecrets = true, restoreUsers = false } = {}) {
+    if (!bundle || typeof bundle !== 'object' || bundle.version !== 1) {
+      const err = new Error('Unsupported backup bundle format');
+      err.status = 400;
+      throw err;
+    }
+    await ensureDirs();
+    const restored = { plan: false, secrets: [], users: false };
+
+    if (restorePlan && bundle.plan && typeof bundle.plan === 'object' && Array.isArray(bundle.plan.rooms) && bundle.plan.rooms.length > 0) {
+      await saveCustomPlan(bundle.plan);
+      if (bundle.settings?.plan && (bundle.settings.plan === 'custom' || DEMO_PLANS.has(bundle.settings.plan))) {
+        await setActivePlanId(bundle.settings.plan).catch(() => {});
+      }
+      restored.plan = true;
+    }
+
+    if (restoreSecrets && bundle.secrets && typeof bundle.secrets === 'object') {
+      for (const name of SERVICE_SECRET_NAMES) {
+        if (Object.prototype.hasOwnProperty.call(bundle.secrets, name)) {
+          await writeSecret(name, bundle.secrets[name] || null);
+          restored.secrets.push(name);
+        }
+      }
+    }
+
+    if (restoreUsers && Array.isArray(bundle.users)) {
+      const hasAdmin = bundle.users.some((u) => u && u.role === 'admin' && !u.disabled && u.passwordHash && u.username);
+      if (!hasAdmin) {
+        const err = new Error('Backup must contain at least one enabled admin user');
+        err.status = 400;
+        throw err;
+      }
+      await writeAuthStore('users', bundle.users);
+      await writeAuthStore('tokens', Array.isArray(bundle.tokens) ? bundle.tokens : []);
+      await writeAuthStore('sessions', []);
+      restored.users = true;
+    }
+
+    return restored;
+  }
+
   return {
     dataDir,
     staticDir,
@@ -225,5 +297,7 @@ export function createStorage({
     writeSecret,
     readAuthStore,
     writeAuthStore,
+    exportBackupData,
+    restoreBackupData,
   };
 }

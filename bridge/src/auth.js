@@ -649,6 +649,17 @@ export function createAuth({
     return { ok: true };
   }
 
+  async function reload() {
+    const loadedUsers = await storage.readAuthStore('users');
+    const loadedSessions = await storage.readAuthStore('sessions');
+    const loadedTokens = await storage.readAuthStore('tokens');
+    users = Array.isArray(loadedUsers) ? loadedUsers : [];
+    sessions = Array.isArray(loadedSessions) ? loadedSessions : [];
+    tokens = Array.isArray(loadedTokens) ? loadedTokens : [];
+    pruneExpired();
+    if (sessions.length === 0) onRevoke({ all: true });
+  }
+
   function dispose() {
     clearTimeout(flushTimer);
     flushTimer = null;
@@ -656,6 +667,7 @@ export function createAuth({
 
   return {
     init,
+    reload,
     isSetupRequired,
     setupFirstAdmin,
     login,

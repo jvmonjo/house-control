@@ -372,6 +372,140 @@ export async function bootAccount(root) {
     ];
   }
 
+  function downloadJson(obj, filename) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderBackupTab() {
+    const exportPlanBtn = h('button.btn', {
+      type: 'button',
+      onclick: async () => {
+        try {
+          const plan = await api('./api/plan');
+          const slug = String(plan?.name || 'home').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home';
+          downloadJson(plan, `${slug}.json`);
+          setMsg(t('Plan exported'));
+        } catch (err) {
+          setMsg(err.message, true);
+        }
+      },
+    }, t('Export plan (.json)'));
+
+    const importPlanBtn = h('button.btn', {
+      type: 'button',
+      onclick: () => {
+        const input = h('input', { type: 'file', accept: 'application/json,.json' });
+        input.addEventListener('change', async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            const json = JSON.parse(await file.text());
+            await api('./api/plan', { method: 'PUT', body: JSON.stringify(json) });
+            setMsg(t('Plan imported and applied'));
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        });
+        input.click();
+      },
+    }, t('Import plan (.json)'));
+
+    const incPlan = h('input', { type: 'checkbox', id: 'bk-inc-plan', checked: true });
+    const incSecrets = h('input', { type: 'checkbox', id: 'bk-inc-secrets', checked: true });
+    const incUsers = h('input', { type: 'checkbox', id: 'bk-inc-users', checked: true });
+    const expPw = makePasswordInput({ id: 'bk-export-pw', name: 'backup-passphrase', autocomplete: 'new-password', minLength: 8 });
+
+    const exportForm = h('form.acc-form',
+      h('h3', t('Export encrypted backup')),
+      h('p.acc-muted', t('Encrypts your backup with AES-256-GCM using a passphrase derived via scrypt.')),
+      h('label.acc-check', incPlan, h('span', t('Floor plan & device links'))),
+      h('label.acc-check', incSecrets, h('span', t('Integration credentials (HA, Hue, Homebridge)'))),
+      h('label.acc-check', incUsers, h('span', t('Users & API tokens'))),
+      h('div.auth-field', h('label', { for: 'bk-export-pw' }, t('Backup passphrase (at least 8 characters)')), expPw.el),
+      h('button.btn.primary', { type: 'submit' }, t('Download encrypted backup')),
+    );
+    exportForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        const res = await api('./api/admin/backup/export', {
+          method: 'POST',
+          body: JSON.stringify({
+            passphrase: expPw.input.value,
+            includePlan: incPlan.checked,
+            includeSecrets: incSecrets.checked,
+            includeUsers: incUsers.checked,
+          }),
+        });
+        downloadJson(res.backup, res.filename || 'house-control-backup.hcbackup.json');
+        expPw.input.value = '';
+        setMsg(t('Encrypted backup downloaded'));
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    const restoreFile = h('input', { id: 'bk-restore-file', type: 'file', accept: '.hcbackup.json,application/json,.json', required: true });
+    const restorePw = makePasswordInput({ id: 'bk-restore-pw', name: 'restore-passphrase', autocomplete: 'off', minLength: 1 });
+    const resPlan = h('input', { type: 'checkbox', id: 'bk-res-plan', checked: true });
+    const resSecrets = h('input', { type: 'checkbox', id: 'bk-res-secrets', checked: true });
+    const resUsers = h('input', { type: 'checkbox', id: 'bk-res-users', checked: false });
+
+    const restoreForm = h('form.acc-form',
+      h('h3', t('Restore encrypted backup')),
+      h('div.auth-field', h('label', { for: 'bk-restore-file' }, t('Backup file (.hcbackup.json)')), restoreFile),
+      h('div.auth-field', h('label', { for: 'bk-restore-pw' }, t('Backup passphrase')), restorePw.el),
+      h('label.acc-check', resPlan, h('span', t('Restore floor plan & device links'))),
+      h('label.acc-check', resSecrets, h('span', t('Restore integration credentials'))),
+      h('label.acc-check', resUsers, h('span', t('Restore users & API tokens (signs out all active sessions)'))),
+      h('button.btn.primary', { type: 'submit' }, t('Restore backup')),
+    );
+    restoreForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const file = restoreFile.files?.[0];
+      if (!file) { setMsg(t('Choose a backup file'), true); return; }
+      try {
+        const backup = JSON.parse(await file.text());
+        const res = await api('./api/admin/backup/restore', {
+          method: 'POST',
+          body: JSON.stringify({
+            passphrase: restorePw.input.value,
+            backup,
+            restorePlan: resPlan.checked,
+            restoreSecrets: resSecrets.checked,
+            restoreUsers: resUsers.checked,
+          }),
+        });
+        restorePw.input.value = '';
+        if (res.restored?.users) {
+          location.href = './';
+          return;
+        }
+        const parts = [];
+        if (res.restored?.plan) parts.push(t('plan'));
+        if (res.restored?.secrets?.length) parts.push(res.restored.secrets.join(', '));
+        setMsg(parts.length ? `${t('Backup restored')}: ${parts.join(' · ')}` : t('Backup restored'));
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    return [
+      h('section.acc-section',
+        h('h3', t('Plan file & devices')),
+        h('p.acc-muted', t('Plain JSON plan including rooms, furniture, scenes, and linked devices (no credentials).')),
+        h('div.acc-actions', exportPlanBtn, importPlanBtn),
+      ),
+      h('section.acc-section', exportForm),
+      h('section.acc-section', restoreForm),
+    ];
+  }
+
   function render() {
     if (!me) return;
     const tabs = [
@@ -379,12 +513,16 @@ export async function bootAccount(root) {
       { id: 'tokens', label: t('API tokens') },
       { id: 'sessions', label: t('Sessions') },
     ];
-    if (me.permissions?.usersManage) tabs.push({ id: 'users', label: t('Users') });
+    if (me.permissions?.usersManage) {
+      tabs.push({ id: 'users', label: t('Users') });
+      tabs.push({ id: 'backup', label: t('Backup') });
+    }
 
     let content;
     if (tab === 'tokens') content = renderTokensTab();
     else if (tab === 'sessions') content = renderSessionsTab();
     else if (tab === 'users' && me.permissions?.usersManage) content = renderUsersTab();
+    else if (tab === 'backup' && me.permissions?.usersManage) content = renderBackupTab();
     else content = renderProfileTab();
 
     const page = h('div.account-page',

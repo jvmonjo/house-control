@@ -324,6 +324,13 @@ export function createHub({
     return serviceMap[id] || null;
   }
 
+  async function reload(plan) {
+    await Promise.all(serviceList.map((s) => s.init?.()));
+    if (plan !== undefined) setLinks(plan);
+    onServicesChanged(servicesInfo());
+    scheduleRefresh();
+  }
+
   function dispose() {
     stopped = true;
     clearTimeout(refreshTimer);
@@ -333,6 +340,7 @@ export function createHub({
 
   return {
     init,
+    reload,
     setLinks,
     servicesInfo,
     allDevices,

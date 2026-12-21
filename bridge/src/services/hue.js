@@ -114,6 +114,7 @@ export function createHueService({ storage, requestImpl = httpsRequest, fetchImp
   let stopped = false;
 
   async function init() {
+    stopStream();
     config = await storage.readSecret('hue');
     if (config && !stopped) listen();
   }
