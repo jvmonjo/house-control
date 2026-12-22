@@ -28,14 +28,15 @@ export function createHub({
   let refreshTimer = null;
   let pollTimer = null;
   let stopped = false;
+  let pollInFlight = null;
+  const pollListeners = new Set();
 
   const scheduleRefresh = () => {
     if (stopped) return;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(async () => {
       if (stopped || !hasClients()) return;
-      const update = await poll();
-      if (update) onRemoteUpdate(update);
+      await poll((update) => onRemoteUpdate(update));
     }, 300);
     refreshTimer.unref?.();
   };
@@ -64,8 +65,7 @@ export function createHub({
     if (pollIntervalMs > 0) {
       pollTimer = setInterval(async () => {
         if (stopped || !hasClients() || !hasLinkedActiveDevices()) return;
-        const update = await poll();
-        if (update) onRemoteUpdate(update);
+        await poll((update) => onRemoteUpdate(update));
       }, pollIntervalMs);
       pollTimer.unref?.();
     }
@@ -155,32 +155,7 @@ export function createHub({
     return { devices, errors };
   }
 
-  async function poll() {
-    const neededByService = new Map();
-    for (const link of links.values()) {
-      if (link.id && serviceMap[link.service]?.isConnected()) {
-        if (!neededByService.has(link.service)) neededByService.set(link.service, new Set());
-        neededByService.get(link.service).add(link.id);
-      }
-      if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) {
-        if (!neededByService.has(link.sensor.service)) neededByService.set(link.sensor.service, new Set());
-        neededByService.get(link.sensor.service).add(link.sensor.id);
-      }
-    }
-    if (!neededByService.size) return null;
-
-    const readings = {};
-    let answered = false;
-    await Promise.all(
-      [...neededByService.entries()].map(async ([serviceId, ids]) => {
-        try {
-          readings[serviceId] = await serviceMap[serviceId].read(ids);
-          answered = true;
-        } catch { /* keep previous state for this service */ }
-      }),
-    );
-    if (!answered) return null;
-
+  function buildUpdate(readings) {
     const out = {
       lights: {},
       acs: {},
@@ -218,6 +193,60 @@ export function createHub({
     }
 
     return out;
+  }
+
+  function hasUpdateEntries(update) {
+    return Object.values(update).some((entries) => Object.keys(entries).length > 0);
+  }
+
+  // Poll every needed service in parallel, but report each service as soon as
+  // it answers: one slow integration must not hold back the state of the rest.
+  // Concurrent callers (several clients opening at once, the interval timer,
+  // a change notification) share the in-flight poll instead of stampeding
+  // the integrations; every listener still receives every partial update.
+  function poll(onPartial) {
+    if (typeof onPartial === 'function') pollListeners.add(onPartial);
+    if (pollInFlight) return pollInFlight;
+
+    pollInFlight = (async () => {
+      try {
+        const neededByService = new Map();
+        for (const link of links.values()) {
+          if (link.id && serviceMap[link.service]?.isConnected()) {
+            if (!neededByService.has(link.service)) neededByService.set(link.service, new Set());
+            neededByService.get(link.service).add(link.id);
+          }
+          if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) {
+            if (!neededByService.has(link.sensor.service)) neededByService.set(link.sensor.service, new Set());
+            neededByService.get(link.sensor.service).add(link.sensor.id);
+          }
+        }
+        if (!neededByService.size) return null;
+
+        const readings = {};
+        let answered = false;
+        await Promise.all(
+          [...neededByService.entries()].map(async ([serviceId, ids]) => {
+            try {
+              readings[serviceId] = await serviceMap[serviceId].read(ids);
+              answered = true;
+              const partial = buildUpdate(readings);
+              if (hasUpdateEntries(partial)) {
+                for (const listener of [...pollListeners]) {
+                  try { listener(partial); } catch { /* a listener must not break the poll */ }
+                }
+              }
+            } catch { /* keep previous state for this service */ }
+          }),
+        );
+        if (!answered) return null;
+        return buildUpdate(readings);
+      } finally {
+        pollInFlight = null;
+        pollListeners.clear();
+      }
+    })();
+    return pollInFlight;
   }
 
   async function command(message) {
