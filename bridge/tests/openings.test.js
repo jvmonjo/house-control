@@ -273,6 +273,78 @@ test('hub: blind command errors when the cover service is not connected', async 
   }
 });
 
+test('hub: double window merges two covers and routes commands by index', async () => {
+  const sent = [];
+  const ha = fakeService('homeassistant', {
+    read: async () => ({
+      'binary_sensor.double_window': { online: true, contact: { open: false } },
+      'cover.blind_left': { online: true, blind: { blind: 0, moving: false } },
+      // Positionless second cover: known must stay false, moving still reports.
+      'cover.blind_right': { online: true, blind: { moving: true } },
+      'cover.ignored': { online: true, blind: { blind: 1, moving: false } },
+    }),
+    send: async (kind, id, patch) => { sent.push({ kind, id, patch }); },
+  });
+  const hub = createHub({ pollIntervalMs: 0, services: { homeassistant: ha } });
+  try {
+    hub.setLinks({
+      openings: [
+        {
+          id: 'window.double', type: 'window', blinds: 2,
+          link: { service: 'homeassistant', id: 'binary_sensor.double_window' },
+          blindLink: { service: 'homeassistant', id: 'cover.blind_left' },
+          blindLink2: { service: 'homeassistant', id: 'cover.blind_right' },
+        },
+        // blinds: 1 ignores blindLink2; blinds: 0 ignores both cover links.
+        {
+          id: 'window.single', type: 'window', blinds: 1,
+          blindLink: { service: 'homeassistant', id: 'cover.blind_left' },
+          blindLink2: { service: 'homeassistant', id: 'cover.ignored' },
+        },
+        {
+          id: 'window.none', type: 'window', blinds: 0,
+          blindLink: { service: 'homeassistant', id: 'cover.ignored' },
+          blindLink2: { service: 'homeassistant', id: 'cover.ignored' },
+        },
+      ],
+    });
+    assert.deepEqual(
+      ha.watched.at(-1).sort(),
+      ['binary_sensor.double_window', 'cover.blind_left', 'cover.blind_right'],
+    );
+
+    const update = await hub.poll();
+    assert.deepEqual(update.openings['window.double'], {
+      online: true, open: false, known: true,
+      blindOnline: true, blind: 0, blindKnown: true, moving: false,
+      blindOnline2: true, blindKnown2: false, moving2: true,
+    });
+    assert.equal(update.openings['window.none'], undefined);
+
+    assert.deepEqual(
+      await hub.command({ kind: 'blind', id: 'window.double', patch: { blind: 0.5 } }),
+      { ok: true },
+    );
+    assert.deepEqual(
+      await hub.command({ kind: 'blind', id: 'window.double', patch: { action: 'down', index: 1 } }),
+      { ok: true },
+    );
+    assert.deepEqual(sent, [
+      { kind: 'blind', id: 'cover.blind_left', patch: { blind: 0.5 } },
+      { kind: 'blind', id: 'cover.blind_right', patch: { action: 'down', index: 1 } },
+    ]);
+
+    // A second-blind command on a one-blind window is simulated, nothing sent.
+    assert.deepEqual(
+      await hub.command({ kind: 'blind', id: 'window.single', patch: { action: 'up', index: 1 } }),
+      { ok: true },
+    );
+    assert.equal(sent.length, 2);
+  } finally {
+    hub.dispose();
+  }
+});
+
 test('aqara contact sensors map to contact devices with open state', async () => {
   const { mapAqaraDevice, mapAqaraReading } = await import('../src/services/aqara.js');
   for (const model of ['lumi.sensor_magnet.aq2', 'lumi.magnet.acn001', 'lumi.magnet.agl02']) {
