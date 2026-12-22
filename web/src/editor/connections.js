@@ -1227,10 +1227,16 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       });
       return select;
     };
-    const nodes = [
-      h('label.field', h('span', t('Contact sensor')), bindLink('link', 'contact')),
-      h('p.note', t('Reports open or closed. The door or window itself is only shown, never opened from the panel.')),
-    ];
+    const nodes = item.type === 'window' && item.panes === 2
+      ? [
+        h('label.field', h('span', t('Left contact sensor')), bindLink('link', 'contact')),
+        h('label.field', h('span', t('Right contact sensor')), bindLink('link2', 'contact')),
+        h('p.note', t('Each sash reports open or closed. The window itself is only shown, never opened from the panel.')),
+      ]
+      : [
+        h('label.field', h('span', t('Contact sensor')), bindLink('link', 'contact')),
+        h('p.note', t('Reports open or closed. The door or window itself is only shown, never opened from the panel.')),
+      ];
     const blindCount = item.type !== 'window' ? 0
       : item.blinds === 2 ? 2 : item.blinds === 1 || item.blind === true ? 1 : 0;
     if (blindCount === 1) {
@@ -1257,6 +1263,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       if (l) out.set(`${l.service}|${l.id}`, d.name || d.id);
       if (d.sensor?.id) out.set(`${d.sensor.service}|${d.sensor.id}`, t('{name} · room', { name: d.name || d.id }));
       if (d.tuya?.sensorId) out.set(`smartlife|${d.tuya.sensorId}`, t('{name} · room', { name: d.name || d.id }));
+      if (d.link2?.id) out.set(`${d.link2.service}|${d.link2.id}`, d.name || d.id);
       if (d.blindLink?.id) out.set(`${d.blindLink.service}|${d.blindLink.id}`, t('{name} · blind', { name: d.name || d.id }));
       if (d.blindLink2?.id) out.set(`${d.blindLink2.service}|${d.blindLink2.id}`, t('{name} · blind', { name: d.name || d.id }));
     }

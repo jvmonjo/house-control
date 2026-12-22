@@ -859,7 +859,7 @@ export async function bootEditor(root) {
       copy.pos = [fix(item.pos[0] + 0.4), fix(item.pos[1] + 0.4)];
     } else if (kind === 'opening') {
       if (copy.id) copy.id = uniqueId(item.id);
-      for (const key of ['link', 'blindLink', 'blindLink2']) delete copy[key];
+      for (const key of ['link', 'link2', 'blindLink', 'blindLink2']) delete copy[key];
       const alongX = item.from[1] === item.to[1];
       const len = Math.abs(alongX ? item.to[0] - item.from[0] : item.to[1] - item.from[1]) + 0.3;
       const k = alongX ? 0 : 1;
@@ -2081,7 +2081,7 @@ export async function bootEditor(root) {
         item.type === 'window' ? row(
           bind(t('Window'), choice([['1', t('Single')], ['2', t('Double')]]), {
             get: () => String(item.panes === 2 ? 2 : 1),
-            set: (v) => { if (v === '2') item.panes = 2; else delete item.panes; },
+            set: (v) => { if (v === '2') item.panes = 2; else { delete item.panes; delete item.link2; } },
             event: 'change',
           }),
           bind(t('Blinds'), choice([['0', t('None')], ['1', t('One blind')], ['2', t('Two blinds')]]), {

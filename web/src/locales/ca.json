@@ -1202,5 +1202,13 @@
   "Blinds {left} / {right}": "Persianes {left} / {right}",
   "up": "pujada",
   "down": "baixada",
-  "unknown": "desconeguda"
+  "unknown": "desconeguda",
+  "Left contact sensor": "Sensor de contacte esquerre",
+  "Right contact sensor": "Sensor de contacte dret",
+  "Each sash reports open or closed. The window itself is only shown, never opened from the panel.": "Cada fulla informa si està oberta o tancada. La finestra només es mostra, mai s'obri des del panell.",
+  "Left {left} · Right {right}": "Esquerra {left} · Dreta {right}",
+  "open": "oberta",
+  "closed": "tancada",
+  "Left simulated open": "Esquerra oberta (simulat)",
+  "Right simulated open": "Dreta oberta (simulat)"
 }

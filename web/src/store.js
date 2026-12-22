@@ -136,10 +136,10 @@ export function createStore(config, { timers = true } = {}) {
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
   for (const o of openingCfg.values()) {
     state.openings[o.id] = {
-      open: o.open === true, blind: o.blindPos || 0, blind2: o.blindPos2 || 0,
-      moving: false, moving2: false, online: true,
+      open: o.open === true, open2: false, blind: o.blindPos || 0, blind2: o.blindPos2 || 0,
+      moving: false, moving2: false, online: true, online2: true,
       // A linked sensor/cover has said nothing yet: unknown, never a guessed closed.
-      known: !o.link, blindKnown: !o.blindLink, blindKnown2: !o.blindLink2,
+      known: !o.link, known2: !o.link2, blindKnown: !o.blindLink, blindKnown2: !o.blindLink2,
     };
   }
   // What each real TV can do: its keys, apps and inputs.
@@ -391,7 +391,7 @@ export function createStore(config, { timers = true } = {}) {
     const cur = state.openings[id];
     if (!cur) return false;
     const clean = {};
-    for (const key of ['open', 'known', 'blindKnown', 'blindKnown2', 'online', 'moving', 'moving2']) {
+    for (const key of ['open', 'open2', 'known', 'known2', 'blindKnown', 'blindKnown2', 'online', 'online2', 'moving', 'moving2']) {
       if (key in patch) clean[key] = Boolean(patch[key]);
     }
     if (Number.isFinite(patch.blind)) clean.blind = clamp(patch.blind, 0, 1);
@@ -515,7 +515,7 @@ export function createStore(config, { timers = true } = {}) {
       acTarget: acs.length ? acs[0][1].target : null,
       acMode: acs.length ? acs[0][1].mode : null,
       tvsOn: Object.values(state.tvs).filter((v) => v.on).length,
-      openingsOpen: Object.values(state.openings).filter((o) => o.known && o.open).length,
+      openingsOpen: Object.values(state.openings).filter((o) => (o.known && o.open) || (o.known2 && o.open2)).length,
     };
   }
 
@@ -755,10 +755,15 @@ export function createStore(config, { timers = true } = {}) {
 
     isDemoOpening(id) { return openingCfg.has(id) && !openingCfg.get(id).link; },
 
-    /** An unlinked opening's simulated state. A linked one's state is the sensor's alone. */
-    simulateOpening(id, open) {
-      if (!state.openings[id] || openingCfg.get(id)?.link) return;
-      if (writeOpening(id, { open: Boolean(open), known: true })) emit({ type: 'opening', id });
+    /** An unlinked sash's simulated state. A linked one's state is its sensor's
+     *  alone. Index 1 is the right sash of a double window. */
+    simulateOpening(id, open, index = 0) {
+      const cfg = openingCfg.get(id);
+      if (!state.openings[id] || (index === 1 ? cfg?.link2 : cfg?.link)) return;
+      const patch = index === 1
+        ? { open2: Boolean(open), known2: true }
+        : { open: Boolean(open), known: true };
+      if (writeOpening(id, patch)) emit({ type: 'opening', id });
     },
 
     /** Drive a blind to a position: 0 up, 1 fully down. Index 1 is the second

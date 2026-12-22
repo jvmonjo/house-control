@@ -298,7 +298,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     const dimmable = cfg.capabilities.includes('brightness');
     const hasSheet = cfg.capabilities.length > 0 || Boolean(cfg.festive);
     const sub = h('div.tile-sub');
-    // A phone has no room for the button: touching and holding the tile opens the sheet there.
+    // Touching and holding the tile opens the sheet everywhere; a phone has
+    // no room for the button, larger screens keep both ways in.
     const more = hasSheet && !isPhone
       ? h('button.tile-more', { 'aria-label': t('{name} settings', { name: cfg.name }), onclick: (e) => { e.stopPropagation(); openSheet({ kind: 'light', id: cfg.id }); } }, icon('sliders', 15))
       : null;
@@ -316,7 +317,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       const s = state.lights[cfg.id];
       gesture = { x: ev.clientX, y: ev.clientY, start: s.on ? s.brightness : 0, moved: false, step: null };
       el.classList.add('pressed');
-      if (isPhone && hasSheet) {
+      if (hasSheet) {
         gesture.hold = setTimeout(() => {
           if (!gesture || gesture.moved) return;
           gesture = null;
@@ -352,6 +353,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     };
     el.addEventListener('pointerup', finish);
     el.addEventListener('pointercancel', finish);
+    el.addEventListener('contextmenu', (ev) => { if (hasSheet) ev.preventDefault(); });
     el.addEventListener('keydown', (ev) => {
       if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); toggleLight(cfg.id); }
     });
@@ -834,7 +836,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     } else if (hit.kind === 'opening') {
       const cfg = store.openingCfg.get(hit.id);
       const s = state.openings[hit.id];
-      name = openingName(cfg); status = openingStatus(cfg, s); on = s.known && s.open; color = OPENING_COLOR;
+      name = openingName(cfg); status = openingStatus(cfg, s); on = (s.known && s.open) || (s.known2 && s.open2); color = OPENING_COLOR;
     } else if (hit.kind === 'light') {
       const cfg = store.lightCfg.get(hit.id);
       const s = state.lights[hit.id];
@@ -883,7 +885,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     const onCount = lights.filter((l) => l.on).length;
     const acsOn = Object.values(state.acs).filter((a) => a.on);
     const anyOn = onCount > 0 || acsOn.length > 0;
-    const openOpenings = Object.values(state.openings).filter((o) => o.known && o.open).length;
+    const openOpenings = Object.values(state.openings).filter((o) => (o.known && o.open) || (o.known2 && o.open2)).length;
 
     homeSub.replaceChildren(
       h('span.live', { style: anyOn ? {} : { background: 'rgba(255,255,255,.25)', boxShadow: 'none' } }),
@@ -899,7 +901,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     for (const [id, { b, count }] of roomButtons) {
       b.classList.toggle('active', ui.room === id);
       const n = config.lights.filter((l) => (id === 'all' || l.room === id) && state.lights[l.id].on).length
-        + (config.openings || []).filter((o) => (id === 'all' || o.room === id) && state.openings[o.id]?.known && state.openings[o.id]?.open).length;
+        + (config.openings || []).filter((o) => (id === 'all' || o.room === id) && ((state.openings[o.id]?.known && state.openings[o.id]?.open) || (state.openings[o.id]?.known2 && state.openings[o.id]?.open2))).length;
       count.textContent = n;
       count.classList.toggle('zero', n === 0 || id === 'all');
     }
