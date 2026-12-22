@@ -360,6 +360,34 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     };
     el.addEventListener('pointerup', finish);
     el.addEventListener('pointercancel', finish);
+    // Touch fallback: on iOS the pointer stream of a stationary hold inside
+    // the scrolling panel can be swallowed entirely (no pointerdown, or an
+    // immediate cancel), while touch events still arrive. A touch held
+    // still for 450 ms opens the sheet; movement cancels it.
+    let touchHold = null;
+    el.addEventListener('touchstart', (ev) => {
+      const t0 = ev.touches[0];
+      const x = t0.clientX, y = t0.clientY;
+      clearTimeout(touchHold);
+      touchHold = setTimeout(() => {
+        touchHold = null;
+        clearTimeout(gesture?.hold);
+        gesture = null;
+        el.classList.remove('pressed', 'dragging');
+        haptic('medium');
+        openSheet({ kind: 'light', id: cfg.id });
+      }, 450);
+      el.dataset.touchX = x; el.dataset.touchY = y;
+    }, { passive: true });
+    el.addEventListener('touchmove', (ev) => {
+      const t0 = ev.touches[0];
+      if (Math.hypot(t0.clientX - el.dataset.touchX, t0.clientY - el.dataset.touchY) > 14) {
+        clearTimeout(touchHold); touchHold = null;
+      }
+    }, { passive: true });
+    const endTouch = () => { clearTimeout(touchHold); touchHold = null; };
+    el.addEventListener('touchend', endTouch);
+    el.addEventListener('touchcancel', endTouch);
     // On iOS a long press surfaces as contextmenu (and cancels the pointer);
     // treat it as the hold it is.
     el.addEventListener('contextmenu', (ev) => {
