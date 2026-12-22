@@ -176,8 +176,9 @@ export function buildHouse(config, level = config.levels[0]) {
       id: o.id, type: o.type, pivot, base,
       swing: o.type === 'door' ? 1.85 : 1.15,
       open: o.open ? 1 : 0, targetOpen: o.open ? 1 : 0, anim: null,
-      blind: o.blindPos || 0, targetBlind: o.blindPos || 0,
-      slats: [], bottomBar: null, sill: o.sill, head: o.head, known: true, hit: null, bead: null,
+      blindPos: [o.blindPos || 0, o.blindPos2 || 0],
+      targetBlinds: [o.blindPos || 0, o.blindPos2 || 0],
+      curtains: [], sash2: null, sill: o.sill, head: o.head, known: true, hit: null, bead: null,
     };
 
     const addBox = (group, w, h, d, material, x, y, z) => {
@@ -210,19 +211,38 @@ export function buildHouse(config, level = config.levels[0]) {
 
     if (o.type === 'window' && exterior) {
       const { sill, head } = o;
-      const sashW = len / 2;
-      const sashGlass = addBox(pivot, sashW - 0.05, head - sill - 0.05, 0.025, glass, sashW / 2, sill + 0.025, 0);
-      sashGlass.castShadow = false;
-      unit.hit = sashGlass;
-      sashGlass.userData = { kind: 'opening', id: o.id };
-      addBox(pivot, 0.05, head - sill, 0.065, frame, 0.025, sill, 0);
-      addBox(pivot, 0.05, head - sill, 0.065, frame, sashW - 0.025, sill, 0);
-      addBox(pivot, sashW, 0.05, 0.065, frame, sashW / 2, sill, 0);
-      addBox(pivot, sashW, 0.05, 0.065, frame, sashW / 2, head - 0.05, 0);
-      addBox(pivot, 0.035, 0.22, 0.035, handleMat, sashW - 0.09, (sill + head) / 2 - 0.11, 0.055);
+      const panes = o.panes === 2 ? 2 : 1;
+      const sashW = len / panes;
+      // One sash per pane, hinged at its outer jamb, opening inwards. A double
+      // window's second sash hangs from the far jamb and swings the other way.
+      const buildSash = (group, dir) => {
+        const glassMesh = addBox(group, sashW - 0.05, head - sill - 0.05, 0.025, glass,
+          dir * sashW / 2, sill + 0.025, 0);
+        glassMesh.castShadow = false;
+        glassMesh.userData = { kind: 'opening', id: o.id };
+        addBox(group, 0.05, head - sill, 0.065, frame, dir * 0.025, sill, 0);
+        addBox(group, 0.05, head - sill, 0.065, frame, dir * (sashW - 0.025), sill, 0);
+        addBox(group, sashW, 0.05, 0.065, frame, dir * sashW / 2, sill, 0);
+        addBox(group, sashW, 0.05, 0.065, frame, dir * sashW / 2, head - 0.05, 0);
+        addBox(group, 0.035, 0.22, 0.035, handleMat, dir * (sashW - 0.09), (sill + head) / 2 - 0.11, 0.055);
+        return glassMesh;
+      };
+      unit.hit = buildSash(pivot, 1);
+      if (panes === 2) {
+        const frameGroup = new THREE.Group();
+        frameGroup.position.copy(pivot.position);
+        frameGroup.rotation.y = base;
+        parent.add(frameGroup);
+        unit.sash2 = new THREE.Group();
+        unit.sash2.position.set(len, 0, 0);
+        frameGroup.add(unit.sash2);
+        buildSash(unit.sash2, -1);
+      }
 
-      if (o.blind) {
-        // Slatted shutter on the outer face, driven from the UI by position.
+      const blindCount = o.blinds === 2 ? 2 : o.blinds === 1 ? 1 : 0;
+      if (blindCount) {
+        // Slatted shutter(s) on the outer face, driven from the UI by position:
+        // one curtain over the whole width, or two half-width curtains.
         const blindGroup = new THREE.Group();
         blindGroup.position.copy(pivot.position);
         blindGroup.rotation.y = base;
@@ -231,11 +251,17 @@ export function buildHouse(config, level = config.levels[0]) {
         addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, head - 0.01, zOut);
         const step = 0.085;
         const count = Math.ceil((head - sill) / step);
-        for (let i = 0; i < count; i++) {
-          const slat = addBox(blindGroup, len - 0.03, 0.072, 0.028, blindMat, len / 2, head - 0.075 - i * step, zOut);
-          unit.slats.push(slat);
+        for (let c = 0; c < blindCount; c++) {
+          const w = len / blindCount;
+          const cx = w * c + w / 2;
+          const curtain = { slats: [], bottomBar: null };
+          for (let i = 0; i < count; i++) {
+            const slat = addBox(blindGroup, w - 0.03, 0.072, 0.028, blindMat, cx, head - 0.075 - i * step, zOut);
+            curtain.slats.push(slat);
+          }
+          curtain.bottomBar = addBox(blindGroup, w - 0.01, 0.05, 0.04, frame, cx, head - 0.05, zOut);
+          unit.curtains.push(curtain);
         }
-        unit.bottomBar = addBox(blindGroup, len - 0.01, 0.05, 0.04, frame, len / 2, head - 0.05, zOut);
       }
     }
 
@@ -255,18 +281,20 @@ export function buildHouse(config, level = config.levels[0]) {
 
     unit.apply = () => {
       pivot.rotation.y = base - unit.swing * unit.open;
-      // The curtain unrolls from the housing: every slat travels downwards with
-      // the bottom bar and new slats emerge at the top, never the other way.
-      const bottomY = unit.head - unit.blind * (unit.head - unit.sill);
-      unit.slats.forEach((slat, i) => {
-        const y = bottomY + i * 0.085;
-        slat.visible = unit.blind > 0.005 && y < unit.head - 0.03;
-        slat.position.y = y;
+      if (unit.sash2) unit.sash2.rotation.y = unit.swing * unit.open;
+      // Each curtain unrolls from the housing: every slat travels downwards
+      // with the bottom bar and new slats emerge at the top, never the other way.
+      unit.curtains.forEach((curtain, c) => {
+        const pos = unit.blindPos[c] || 0;
+        const bottomY = unit.head - pos * (unit.head - unit.sill);
+        curtain.slats.forEach((slat, i) => {
+          const y = bottomY + i * 0.085;
+          slat.visible = pos > 0.005 && y < unit.head - 0.03;
+          slat.position.y = y;
+        });
+        curtain.bottomBar.visible = pos > 0.005;
+        curtain.bottomBar.position.y = bottomY - 0.05;
       });
-      if (unit.bottomBar) {
-        unit.bottomBar.visible = unit.blind > 0.005;
-        unit.bottomBar.position.y = bottomY - 0.05;
-      }
       if (unit.bead) {
         unit.bead.visible = !unit.known || unit.targetOpen === 1;
         unit.bead.material = unit.known
@@ -289,8 +317,12 @@ export function buildHouse(config, level = config.levels[0]) {
     }
     if (patch.known != null) unit.known = Boolean(patch.known);
     if (patch.blind != null) {
-      unit.targetBlind = Math.min(1, Math.max(0, patch.blind));
-      if (instant) unit.blind = unit.targetBlind;
+      unit.targetBlinds[0] = Math.min(1, Math.max(0, patch.blind));
+      if (instant) unit.blindPos[0] = unit.targetBlinds[0];
+    }
+    if (patch.blind2 != null) {
+      unit.targetBlinds[1] = Math.min(1, Math.max(0, patch.blind2));
+      if (instant) unit.blindPos[1] = unit.targetBlinds[1];
     }
     unit.apply();
     return openingState(id);
@@ -301,8 +333,10 @@ export function buildHouse(config, level = config.levels[0]) {
     if (!unit) return null;
     return {
       id, type: unit.type, open: unit.targetOpen === 1, openAmount: unit.open,
-      blind: unit.blind, targetBlind: unit.targetBlind,
-      moving: !!unit.anim || unit.blind !== unit.targetBlind, known: unit.known,
+      blind: unit.blindPos[0], targetBlind: unit.targetBlinds[0],
+      blind2: unit.blindPos[1], targetBlind2: unit.targetBlinds[1],
+      moving: !!unit.anim || unit.blindPos.some((v, i) => v !== unit.targetBlinds[i]),
+      known: unit.known,
     };
   }
 
@@ -347,14 +381,9 @@ export function buildHouse(config, level = config.levels[0]) {
       piece(s, a, b, 0, sill, t, wallMats, parent);
       piece(s, a, b, Math.min(head, H), H, t, wallMats, parent);
       buildOpening(s, parent, exterior);
-      const hingeAtA = s.axis === 'x' ? s.inside > 0 : s.inside < 0;
-      const mid = (a + b) / 2;
-      const pane = hingeAtA ? piece(s, mid, b, sill, head, 0.03, glass, parent)
-        : piece(s, a, mid, sill, head, 0.03, glass, parent);
-      pane.castShadow = false;
       const fw = 0.05;
       const bars = [[a, a + fw, sill, head], [b - fw, b, sill, head], [a, b, sill, sill + fw], [a, b, head - fw, head]];
-      if (b - a > 1.2) bars.push([(a + b) / 2 - fw / 2, (a + b) / 2 + fw / 2, sill, head]);
+      if (s.opening.panes === 2) bars.push([(a + b) / 2 - fw / 2, (a + b) / 2 + fw / 2, sill, head]);
       for (const [fa, fb, y0, y1] of bars) piece(s, fa, fb, y0, y1, 0.07, frame, parent);
       continue;
     }
@@ -411,12 +440,13 @@ export function buildHouse(config, level = config.levels[0]) {
           if (k >= 1) { unit.anim = null; stopped = true; } else moving = true;
           changed = true;
         }
-        if (unit.blind !== unit.targetBlind) {
+        for (let c = 0; c < unit.curtains.length; c++) {
+          if (unit.blindPos[c] === unit.targetBlinds[c]) continue;
           const step = dt * 0.3; // a blind travels its full drop in about three seconds
-          unit.blind = unit.targetBlind > unit.blind
-            ? Math.min(unit.targetBlind, unit.blind + step)
-            : Math.max(unit.targetBlind, unit.blind - step);
-          if (unit.blind === unit.targetBlind) stopped = true; else moving = true;
+          unit.blindPos[c] = unit.targetBlinds[c] > unit.blindPos[c]
+            ? Math.min(unit.targetBlinds[c], unit.blindPos[c] + step)
+            : Math.max(unit.targetBlinds[c], unit.blindPos[c] - step);
+          if (unit.blindPos[c] === unit.targetBlinds[c]) stopped = true; else moving = true;
           changed = true;
         }
         if (changed) unit.apply();

@@ -1185,5 +1185,22 @@
   "demo|Bedroom door": "Porta del dormitori",
   "demo|Bathroom door": "Porta del bany",
   "demo|Bedroom window": "Finestra del dormitori",
-  "demo|Living window": "Finestra de la sala d'estar"
+  "demo|Living window": "Finestra de la sala d'estar",
+  "Single": "Simple",
+  "Double": "Doble",
+  "Blinds": "Persianes",
+  "None": "Cap",
+  "One blind": "Una persiana",
+  "Two blinds": "Dos persianes",
+  "Left blind": "Persiana esquerra",
+  "Right blind": "Persiana dreta",
+  "Both blinds": "Totes dos persianes",
+  "Left blind cover": "Motor persiana esquerra",
+  "Right blind cover": "Motor persiana dreta",
+  "The motorised blinds on this window, driven by position from the panel.": "Les persianes motoritzades d'esta finestra, controlades per posició des del panell.",
+  "Blind {state}": "Persiana {state}",
+  "Blinds {left} / {right}": "Persianes {left} / {right}",
+  "up": "pujada",
+  "down": "baixada",
+  "unknown": "desconeguda"
 }

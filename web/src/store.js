@@ -136,9 +136,10 @@ export function createStore(config, { timers = true } = {}) {
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
   for (const o of openingCfg.values()) {
     state.openings[o.id] = {
-      open: o.open === true, blind: o.blindPos || 0, moving: false, online: true,
+      open: o.open === true, blind: o.blindPos || 0, blind2: o.blindPos2 || 0,
+      moving: false, moving2: false, online: true,
       // A linked sensor/cover has said nothing yet: unknown, never a guessed closed.
-      known: !o.link, blindKnown: !o.blindLink,
+      known: !o.link, blindKnown: !o.blindLink, blindKnown2: !o.blindLink2,
     };
   }
   // What each real TV can do: its keys, apps and inputs.
@@ -390,13 +391,19 @@ export function createStore(config, { timers = true } = {}) {
     const cur = state.openings[id];
     if (!cur) return false;
     const clean = {};
-    for (const key of ['open', 'known', 'blindKnown', 'online', 'moving']) if (key in patch) clean[key] = Boolean(patch[key]);
+    for (const key of ['open', 'known', 'blindKnown', 'blindKnown2', 'online', 'moving', 'moving2']) {
+      if (key in patch) clean[key] = Boolean(patch[key]);
+    }
     if (Number.isFinite(patch.blind)) clean.blind = clamp(patch.blind, 0, 1);
+    if (Number.isFinite(patch.blind2)) clean.blind2 = clamp(patch.blind2, 0, 1);
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
     if (!Object.keys(diff).length) return false;
     const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
     Object.assign(cur, diff);
     if (!remote && 'blind' in diff && openingCfg.get(id)?.blindLink) dispatch('blind', id, { blind: diff.blind }, before);
+    if (!remote && 'blind2' in diff && openingCfg.get(id)?.blindLink2) {
+      dispatch('blind', id, { blind: diff.blind2, index: 1 }, before);
+    }
     return true;
   }
 
@@ -754,18 +761,24 @@ export function createStore(config, { timers = true } = {}) {
       if (writeOpening(id, { open: Boolean(open), known: true })) emit({ type: 'opening', id });
     },
 
-    /** Drive a blind to a position: 0 up, 1 fully down. */
-    setBlind(id, pos) {
+    /** Drive a blind to a position: 0 up, 1 fully down. Index 1 is the second
+     *  blind of a two-blind window; index -1 drives both together. */
+    setBlind(id, pos, index = 0) {
       const cur = state.openings[id];
       if (!cur) return;
+      if (index === -1) { store.setBlind(id, pos, 0); store.setBlind(id, pos, 1); return; }
+      const key = index === 1 ? 'blind2' : 'blind';
+      const moveKey = index === 1 ? 'moving2' : 'moving';
       const target = clamp(Number(pos) || 0, 0, 1);
-      const travel = Math.abs(target - cur.blind) / 0.3; // seconds, the model's blind speed
-      if (writeOpening(id, { blind: target, moving: travel > 0 })) emit({ type: 'opening', id });
+      const travel = Math.abs(target - cur[key]) / 0.3; // seconds, the model's blind speed
+      if (writeOpening(id, { [key]: target, [moveKey]: travel > 0 })) emit({ type: 'opening', id });
       // A real cover reports when it stops; a simulated one stops on this clock.
-      clearTimeout(blindTimers[id]);
+      const timerKey = `${id}:${index}`;
+      clearTimeout(blindTimers[timerKey]);
       if (travel > 0) {
-        blindTimers[id] = setTimeout(() => {
-          if (state.openings[id]?.blind === target && writeOpening(id, { moving: false }, { remote: true })) {
+        blindTimers[timerKey] = setTimeout(() => {
+          if (state.openings[id]?.[key] === target
+            && writeOpening(id, { [moveKey]: false }, { remote: true })) {
             emit({ type: 'opening', id });
           }
         }, travel * 1000 + 60);
@@ -773,18 +786,22 @@ export function createStore(config, { timers = true } = {}) {
     },
 
     /** Up, down or stop, as a cover's own buttons would. */
-    blindAction(id, action) {
+    blindAction(id, action, index = 0) {
       const cur = state.openings[id];
       if (!cur || !['up', 'down', 'stop'].includes(action)) return;
+      if (index === -1) { store.blindAction(id, action, 0); store.blindAction(id, action, 1); return; }
       if (action === 'stop') {
-        if (openingCfg.get(id)?.blindLink && isNative) {
-          call('command', { kind: 'blind', id, patch: { action }, state: { ...cur } })
+        const link = index === 1 ? openingCfg.get(id)?.blindLink2 : openingCfg.get(id)?.blindLink;
+        if (link && isNative) {
+          call('command', { kind: 'blind', id, patch: { action, ...(index ? { index } : {}) }, state: { ...cur } })
             .catch((error) => store.onDeviceError?.(id, error.message));
         }
-        if (writeOpening(id, { moving: false }, { remote: true })) emit({ type: 'opening', id });
+        if (writeOpening(id, { [index === 1 ? 'moving2' : 'moving']: false }, { remote: true })) {
+          emit({ type: 'opening', id });
+        }
         return;
       }
-      store.setBlind(id, action === 'up' ? 0 : 1);
+      store.setBlind(id, action === 'up' ? 0 : 1, index);
     },
 
     setLight(id, patch) {

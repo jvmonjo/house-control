@@ -254,14 +254,21 @@ export function normalize(raw) {
       id: o.id || `opening-${i + 1}`,
       name: o.name || null,
       type, from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level, room,
-      // A door/window may carry a contact sensor (`link`, read-only state) and a
-      // window a blind (`blind: true`) driven by a cover (`blindLink`). Older
-      // plans have neither: the state is simulated, like every other device.
-      blind: o.blind === true && type === 'window',
+      // A door/window may carry a contact sensor (`link`, read-only state). A
+      // window is single or double (`panes: 1|2`) and carries no blind, one
+      // blind over its whole width, or two half-width blinds (`blinds: 0|1|2`,
+      // older plans said `blind: true`), each driven by a cover (`blindLink`,
+      // `blindLink2`). Older plans have none of it: simulated, like the rest.
+      panes: type === 'window' && o.panes === 2 ? 2 : 1,
+      blinds: type !== 'window' ? 0
+        : o.blinds === 2 ? 2
+        : o.blinds === 1 || o.blind === true ? 1 : 0,
       link: linkOf(o.link),
       blindLink: linkOf(o.blindLink),
+      blindLink2: linkOf(o.blindLink2),
       open: o.open === true,
       blindPos: Number.isFinite(o.blindPos) ? Math.min(1, Math.max(0, o.blindPos)) : 0,
+      blindPos2: Number.isFinite(o.blindPos2) ? Math.min(1, Math.max(0, o.blindPos2)) : 0,
     };
   });
 

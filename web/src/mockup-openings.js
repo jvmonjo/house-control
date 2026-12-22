@@ -14,8 +14,8 @@ const $ = (id) => document.getElementById(id);
 const raw = await (await fetch('./plans/home.json')).json();
 // Give the featured openings the identity a real plan would carry in the editor.
 Object.assign(raw.openings[0], { id: 'door.bedroom', name: 'Porta del dormitori' });
-Object.assign(raw.openings[4], { id: 'window.bedroom', name: 'Finestra del dormitori', blind: true });
-Object.assign(raw.openings[5], { id: 'window.living', name: 'Finestra del menjador', blind: true });
+Object.assign(raw.openings[4], { id: 'window.bedroom', name: 'Finestra del dormitori', panes: 2, blinds: 1 });
+Object.assign(raw.openings[5], { id: 'window.living', name: 'Finestra del menjador', panes: 2, blinds: 1 });
 raw.camera = { azimuth: 30, elevation: 44 };
 
 const config = normalize(structuredClone(raw));

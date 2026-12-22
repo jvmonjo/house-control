@@ -859,7 +859,7 @@ export async function bootEditor(root) {
       copy.pos = [fix(item.pos[0] + 0.4), fix(item.pos[1] + 0.4)];
     } else if (kind === 'opening') {
       if (copy.id) copy.id = uniqueId(item.id);
-      for (const key of ['link', 'blindLink']) delete copy[key];
+      for (const key of ['link', 'blindLink', 'blindLink2']) delete copy[key];
       const alongX = item.from[1] === item.to[1];
       const len = Math.abs(alongX ? item.to[0] - item.from[0] : item.to[1] - item.from[1]) + 0.3;
       const k = alongX ? 0 : 1;
@@ -2078,10 +2078,20 @@ export async function bootEditor(root) {
         row(bind(t('To X'), number(), { ...at(item, 'to', 0), parse: parseNum }), bind(t('To Z'), number(), { ...at(item, 'to', 1), parse: parseNum })),
         item.type === 'window' ? row(bind(t('Sill, m'), number(), { ...prop(item, 'sill', 0.85), parse: parseNum }),
           bind(t('Head, m'), number(), { ...prop(item, 'head', 2.1), parse: parseNum })) : null,
-        item.type === 'window' ? h('div.checks',
-          bind(t('Has a blind'), h('input', { type: 'checkbox' }), {
-            get: () => item.blind === true,
-            set: (v) => { if (v) item.blind = true; else { delete item.blind; delete item.blindLink; } },
+        item.type === 'window' ? row(
+          bind(t('Window'), choice([['1', t('Single')], ['2', t('Double')]]), {
+            get: () => String(item.panes === 2 ? 2 : 1),
+            set: (v) => { if (v === '2') item.panes = 2; else delete item.panes; },
+            event: 'change',
+          }),
+          bind(t('Blinds'), choice([['0', t('None')], ['1', t('One blind')], ['2', t('Two blinds')]]), {
+            get: () => String(item.blinds === 2 ? 2 : item.blinds === 1 || item.blind === true ? 1 : 0),
+            set: (v) => {
+              delete item.blind;
+              if (v === '0') { delete item.blinds; delete item.blindLink; delete item.blindLink2; }
+              else if (v === '1') { item.blinds = 1; delete item.blindLink2; }
+              else item.blinds = 2;
+            },
             event: 'change',
           })) : null,
         h('p.note', `${isPhone
