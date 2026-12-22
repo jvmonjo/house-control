@@ -153,6 +153,10 @@ export function buildHouse(config, level = config.levels[0]) {
   const handleMat = mat('#d9b878', { rough: 0.35, metal: 0.7 });
   const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
+  // The opening itself (leaf/sash, blinds, bead) stands in the house group, not
+  // in the wall's side group: when a camera-facing wall sinks to a curb, the
+  // window or door in it stays visible and tappable instead of vanishing with
+  // the wall. Only its jambs sink with the wall.
   function buildOpening(s, parent, exterior) {
     const o = s.opening;
     if (!o || openingUnits.has(o.id)) return openingUnits.get(o?.id);
@@ -170,7 +174,7 @@ export function buildHouse(config, level = config.levels[0]) {
     const pivot = new THREE.Group();
     pivot.position.set(axis === 'x' ? hingeU : c, 0, axis === 'x' ? c : hingeU);
     pivot.rotation.y = base;
-    parent.add(pivot);
+    group.add(pivot);
 
     const unit = {
       id: o.id, type: o.type, pivot, base,
@@ -232,7 +236,7 @@ export function buildHouse(config, level = config.levels[0]) {
         const frameGroup = new THREE.Group();
         frameGroup.position.copy(pivot.position);
         frameGroup.rotation.y = base;
-        parent.add(frameGroup);
+        group.add(frameGroup);
         unit.sash2 = new THREE.Group();
         unit.sash2.position.set(len, 0, 0);
         frameGroup.add(unit.sash2);
@@ -246,7 +250,7 @@ export function buildHouse(config, level = config.levels[0]) {
         const blindGroup = new THREE.Group();
         blindGroup.position.copy(pivot.position);
         blindGroup.rotation.y = base;
-        parent.add(blindGroup);
+        group.add(blindGroup);
         const zOut = -(EXT_T / 2 + 0.045);
         addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, head - 0.01, zOut);
         const step = 0.085;
@@ -271,7 +275,7 @@ export function buildHouse(config, level = config.levels[0]) {
       const beadGroup = new THREE.Group();
       beadGroup.position.copy(pivot.position);
       beadGroup.rotation.y = base;
-      parent.add(beadGroup);
+      group.add(beadGroup);
       const top = o.type === 'door' ? (exterior ? Math.min(2.08, H - 0.04) : Hi) : o.head;
       unit.bead = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12),
         mat('#ffb46b', { rough: 0.4, emissive: '#ff9a3c', emissiveIntensity: 0.9 }));
