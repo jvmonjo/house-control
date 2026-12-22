@@ -743,6 +743,20 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     get debug() { return import.meta.env.DEV ? { renderer, composer, scene, camera, christmas } : null; },
 
     setInsets(top, bottom) { topInset = top; bottomInset = bottom; resize(); },
+    // Opening states (mockup): show a door/window state, drive a blind.
+    setOpening(id, patch, opts) {
+      let state = null;
+      for (const { house } of floors.values()) state = house.setOpening(id, patch, opts) || state;
+      wake(4);
+      return state;
+    },
+    openingState(id) {
+      for (const { house } of floors.values()) {
+        const state = house.openingState(id);
+        if (state) return state;
+      }
+      return null;
+    },
     resize,
 
     get level() { return level.id; },

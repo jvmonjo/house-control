@@ -140,6 +140,142 @@ export function buildHouse(config, level = config.levels[0]) {
     return sides.get(k);
   };
 
+  /* ---------- opening states (mockup: feat/openings-state-mockup) ----------
+     A door gets a leaf, a window an opening sash, and a window with `blind: true`
+     a slatted shutter on its outer face. The state is only ever *shown*: a sensor
+     (real or simulated) says open/closed and the leaf/sash animates to match;
+     nothing here opens a door or a window. A blind is the opposite: it is driven
+     from the UI, so its position is a target the slats travel towards. */
+  const openingUnits = new Map();
+  const doorLeafMat = mat('#a9744f', { rough: 0.7 });
+  const doorPanelMat = mat('#96653f', { rough: 0.75 });
+  const blindMat = mat('#d7dde8', { rough: 0.55, metal: 0.25, emissive: '#39445c', emissiveIntensity: 0.45 });
+  const handleMat = mat('#d9b878', { rough: 0.35, metal: 0.7 });
+  const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+  function buildOpening(s, parent, exterior) {
+    const o = s.opening;
+    if (!o || openingUnits.has(o.id)) return openingUnits.get(o?.id);
+    const alongX = o.from[1] === o.to[1];
+    const axis = alongX ? 'x' : 'z';
+    const c = alongX ? o.from[1] : o.from[0];
+    const a = Math.min(alongX ? o.from[0] : o.from[1], alongX ? o.to[0] : o.to[1]);
+    const b = Math.max(alongX ? o.from[0] : o.from[1], alongX ? o.to[0] : o.to[1]);
+    const len = b - a;
+    const inside = s.inside;
+    // Local frame: +x runs from the hinge along the leaf/sash, +z points into the room.
+    const base = axis === 'x' ? (inside > 0 ? 0 : Math.PI) : inside * Math.PI / 2;
+    const hingeAtA = axis === 'x' ? inside > 0 : inside < 0;
+    const hingeU = hingeAtA ? a : b;
+    const pivot = new THREE.Group();
+    pivot.position.set(axis === 'x' ? hingeU : c, 0, axis === 'x' ? c : hingeU);
+    pivot.rotation.y = base;
+    parent.add(pivot);
+
+    const unit = {
+      id: o.id, type: o.type, pivot, base,
+      swing: o.type === 'door' ? 1.85 : 1.15,
+      open: o.open ? 1 : 0, targetOpen: o.open ? 1 : 0, anim: null,
+      blind: o.blindPos || 0, targetBlind: o.blindPos || 0,
+      slats: [], bottomBar: null, sill: o.sill, head: o.head,
+    };
+
+    const addBox = (group, w, h, d, material, x, y, z) => {
+      const m = box(w, h, d, material, { r: 0.008 });
+      at(m, x, y, z);
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
+      return m;
+    };
+
+    if (o.type === 'door') {
+      // Interior walls are cut low for the camera, so an interior leaf is cut with them.
+      const height = exterior ? Math.min(2.08, H - 0.04) : Hi;
+      addBox(pivot, len - 0.06, height - 0.03, 0.045, doorLeafMat, len / 2, 0.015, 0);
+      const panelH = Math.max(0.18, height * 0.32);
+      for (const z of [0.033, -0.033]) {
+        addBox(pivot, len - 0.26, panelH, 0.018, doorPanelMat, len / 2, height * 0.58, z);
+        addBox(pivot, len - 0.26, panelH, 0.018, doorPanelMat, len / 2, height * 0.1, z);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), handleMat);
+        knob.position.set(len - 0.12, Math.min(1.02, height * 0.55), z * 1.9);
+        knob.castShadow = true;
+        pivot.add(knob);
+      }
+      // Jambs and lintel stay with the wall, not with the leaf.
+      piece(s, a, a + 0.055, 0, height, (exterior ? EXT_T : INT_T) + 0.03, frame, parent);
+      piece(s, b - 0.055, b, 0, height, (exterior ? EXT_T : INT_T) + 0.03, frame, parent);
+      if (exterior) piece(s, a, b, height, H, EXT_T, wallMats, parent);
+    }
+
+    if (o.type === 'window' && exterior) {
+      const { sill, head } = o;
+      const sashW = len / 2;
+      const sashGlass = addBox(pivot, sashW - 0.05, head - sill - 0.05, 0.025, glass, sashW / 2, sill + 0.025, 0);
+      sashGlass.castShadow = false;
+      addBox(pivot, 0.05, head - sill, 0.065, frame, 0.025, sill, 0);
+      addBox(pivot, 0.05, head - sill, 0.065, frame, sashW - 0.025, sill, 0);
+      addBox(pivot, sashW, 0.05, 0.065, frame, sashW / 2, sill, 0);
+      addBox(pivot, sashW, 0.05, 0.065, frame, sashW / 2, head - 0.05, 0);
+      addBox(pivot, 0.035, 0.22, 0.035, handleMat, sashW - 0.09, (sill + head) / 2 - 0.11, 0.055);
+
+      if (o.blind) {
+        // Slatted shutter on the outer face, driven from the UI by position.
+        const blindGroup = new THREE.Group();
+        blindGroup.position.copy(pivot.position);
+        blindGroup.rotation.y = base;
+        parent.add(blindGroup);
+        const zOut = -(EXT_T / 2 + 0.045);
+        addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, head - 0.01, zOut);
+        const step = 0.085;
+        const count = Math.ceil((head - sill) / step);
+        for (let i = 0; i < count; i++) {
+          const slat = addBox(blindGroup, len - 0.03, 0.072, 0.028, blindMat, len / 2, head - 0.075 - i * step, zOut);
+          unit.slats.push(slat);
+        }
+        unit.bottomBar = addBox(blindGroup, len - 0.01, 0.05, 0.04, frame, len / 2, head - 0.05, zOut);
+      }
+    }
+
+    unit.apply = () => {
+      pivot.rotation.y = base - unit.swing * unit.open;
+      const shown = unit.blind * unit.slats.length;
+      unit.slats.forEach((slat, i) => { slat.visible = i < shown; });
+      if (unit.bottomBar) {
+        unit.bottomBar.visible = unit.blind > 0.005;
+        unit.bottomBar.position.y = unit.head - 0.05 - unit.blind * (unit.head - unit.sill - 0.02);
+      }
+    };
+    unit.apply();
+    openingUnits.set(o.id, unit);
+    return unit;
+  }
+
+  function setOpening(id, patch = {}, { instant = false } = {}) {
+    const unit = openingUnits.get(id);
+    if (!unit) return null;
+    if (patch.open != null) {
+      unit.targetOpen = patch.open ? 1 : 0;
+      if (instant || unit.open === unit.targetOpen) { unit.open = unit.targetOpen; unit.anim = null; }
+      else unit.anim = { from: unit.open, to: unit.targetOpen, t: 0, dur: 0.75 };
+    }
+    if (patch.blind != null) {
+      unit.targetBlind = Math.min(1, Math.max(0, patch.blind));
+      if (instant) unit.blind = unit.targetBlind;
+    }
+    unit.apply();
+    return openingState(id);
+  }
+
+  function openingState(id) {
+    const unit = openingUnits.get(id);
+    if (!unit) return null;
+    return {
+      id, type: unit.type, open: unit.targetOpen === 1, openAmount: unit.open,
+      blind: unit.blind, targetBlind: unit.targetBlind,
+      moving: !!unit.anim || unit.blind !== unit.targetBlind,
+    };
+  }
+
   for (const s of wallSegments({ rooms, openings })) {
     const exterior = s.kind === 'exterior';
     const t = exterior ? EXT_T : INT_T;
@@ -155,7 +291,8 @@ export function buildHouse(config, level = config.levels[0]) {
       if (type !== 'door') piece(s, a, b, 0, CURB, t, wallMats, side.curb);
       parent = side.tall;
     }
-    if (type === 'door' || type === 'open') continue;
+    if (type === 'door') { buildOpening(s, parent, exterior); continue; }
+    if (type === 'open') continue;
 
     // Christmas mode hangs lights along the top of every outer wall and round its windows, on
     // the inside, where the camera sees them (festive.js). Points along `u` at height `y`, `off`
@@ -179,7 +316,11 @@ export function buildHouse(config, level = config.levels[0]) {
       const { sill, head } = s.opening;
       piece(s, a, b, 0, sill, t, wallMats, parent);
       piece(s, a, b, Math.min(head, H), H, t, wallMats, parent);
-      const pane = piece(s, a, b, sill, head, 0.03, glass, parent);
+      buildOpening(s, parent, exterior);
+      const hingeAtA = s.axis === 'x' ? s.inside > 0 : s.inside < 0;
+      const mid = (a + b) / 2;
+      const pane = hingeAtA ? piece(s, mid, b, sill, head, 0.03, glass, parent)
+        : piece(s, a, mid, sill, head, 0.03, glass, parent);
       pane.castShadow = false;
       const fw = 0.05;
       const bars = [[a, a + fw, sill, head], [b - fw, b, sill, head], [a, b, sill, sill + fw], [a, b, head - fw, head]];
@@ -209,6 +350,8 @@ export function buildHouse(config, level = config.levels[0]) {
     // Where Christmas mode's lights go on each outer side: [x, y, z, …] in that side's wall group.
     decor: [...sides.values()].map((side) => ({ parent: side.tall, points: side.decor, snow: side.snow })),
     /** Whether the outer walls facing (nx, nz) are standing (not cut away for the camera). */
+    setOpening,
+    openingState,
     standing(nx, nz) { const side = sides.get(`${nx},${nz}`); return !side || side.up > 0.5; },
     // The camera looks from (dx, dz), a horizontal unit vector. The first call sets the walls at once.
     view(dx, dz) {
@@ -228,6 +371,25 @@ export function buildHouse(config, level = config.levels[0]) {
     update(dt) {
       let moving = false;
       let stopped = false;
+      for (const unit of openingUnits.values()) {
+        let changed = false;
+        if (unit.anim) {
+          unit.anim.t += dt;
+          const k = Math.min(1, unit.anim.t / unit.anim.dur);
+          unit.open = unit.anim.from + (unit.anim.to - unit.anim.from) * easeInOut(k);
+          if (k >= 1) { unit.anim = null; stopped = true; } else moving = true;
+          changed = true;
+        }
+        if (unit.blind !== unit.targetBlind) {
+          const step = dt * 0.3; // a blind travels its full drop in about three seconds
+          unit.blind = unit.targetBlind > unit.blind
+            ? Math.min(unit.targetBlind, unit.blind + step)
+            : Math.max(unit.targetBlind, unit.blind - step);
+          if (unit.blind === unit.targetBlind) stopped = true; else moving = true;
+          changed = true;
+        }
+        if (changed) unit.apply();
+      }
       for (const side of sides.values()) {
         const goal = side.near ? 0 : 1;
         if (side.up === goal) continue;

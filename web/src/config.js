@@ -240,7 +240,14 @@ export function normalize(raw) {
     need(isPoint(o.from) && isPoint(o.to), t('Opening #{n} needs "from" and "to" points', { n: i + 1 }));
     need(o.from[0] === o.to[0] || o.from[1] === o.to[1], t('Opening #{n} must be axis-aligned', { n: i + 1 }));
     const level = levelOf(o, (floor) => t('Opening #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
-    return { type: o.type || 'door', from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level };
+    return {
+      id: o.id || `opening-${i + 1}`, name: o.name || null,
+      type: o.type || 'door', from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level,
+      // Mockup (feat/openings-state-mockup): an opening may carry a blind and an
+      // initial state; older plans simply have neither.
+      blind: o.blind === true, open: o.open === true,
+      blindPos: Number.isFinite(o.blindPos) ? Math.min(1, Math.max(0, o.blindPos)) : 0,
+    };
   });
 
   // An outlet ("outlet": true) is a lamp that looks like a wall socket: on/off only, drawn on
