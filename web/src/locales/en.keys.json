@@ -2069,6 +2069,10 @@
     "at": "web/src/editor/connections.js:765"
   },
   {
+    "key": "Hide controls",
+    "at": "web/src/ui/panel.js:229"
+  },
+  {
     "key": "Home",
     "at": "web/src/config.js:335",
     "note": "The person's home (also the default name of a new plan)."
@@ -2828,6 +2832,13 @@
     ]
   },
   {
+    "key": "Only the lights in {room}.",
+    "at": "web/src/ui/panel.js:265",
+    "placeholders": [
+      "room"
+    ]
+  },
+  {
     "key": "Only if you already have a project on platform.tuya.com with your app account linked. The QR sign-in above takes priority when both are set.",
     "at": "web/src/editor/editor.js:1822"
   },
@@ -3389,6 +3400,10 @@
     "at": "web/src/editor/editor.js:1396"
   },
   {
+    "key": "Show controls",
+    "at": "web/src/ui/panel.js:229"
+  },
+  {
     "key": "Show QR code",
     "at": "web/src/editor/editor.js:1800"
   },
@@ -3710,6 +3725,10 @@
     "at": "web/src/ui/camera.js:468"
   },
   {
+    "key": "The air conditioning will also turn off.",
+    "at": "web/src/ui/panel.js:255"
+  },
+  {
     "key": "The assistant reads the guide behind the link and opens the matching action links. Watch them land below.",
     "at": "web/src/agent/console.js:155"
   },
@@ -3941,6 +3960,14 @@
   {
     "key": "Turn 90°",
     "at": "web/src/editor/editor.js:1616"
+  },
+  {
+    "key": "Turn all lights off?",
+    "at": "web/src/ui/panel.js:250"
+  },
+  {
+    "key": "Turn all lights on?",
+    "at": "web/src/ui/panel.js:249"
   },
   {
     "key": "Turn left",
