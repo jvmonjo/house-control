@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>House Control — Mockup: portes, finestres i persianes</title>
+<style>
+  :root{
+    --bg:#0a0e1a; --text:#f3f5fa; --muted:rgba(222,230,247,.58); --faint:rgba(222,230,247,.34);
+    --glass:rgba(255,255,255,.055); --glass-hi:rgba(255,255,255,.1); --line:rgba(255,255,255,.085);
+    --accent:#3d8bff; --warm:#ffb46b; --ease:cubic-bezier(.22,1,.36,1);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:-apple-system,'SF Pro Text','Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  .top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:16px;right:16px;
+    display:flex;align-items:center;gap:10px;pointer-events:none}
+  .top h1{font-size:17px;margin:0;font-weight:650}
+  .top .sub{font-size:12.5px;color:var(--muted)}
+  .top .spacer{flex:1}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  .pill{pointer-events:auto;height:34px;padding:0 14px;border-radius:999px;background:rgba(16,21,36,.82);
+    border:1px solid var(--line);font-size:13px;backdrop-filter:blur(14px)}
+  .pill:active{transform:scale(.97)}
+  .panel{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
+    max-width:760px;margin:0 auto;padding:14px;border-radius:26px;
+    background:linear-gradient(180deg,rgba(16,22,38,.72),rgba(10,14,26,.9));
+    border:1px solid var(--line);backdrop-filter:blur(20px);box-shadow:0 24px 60px -18px rgba(0,0,0,.7)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .tile{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:12px;min-width:0;
+    transition:background 220ms var(--ease),border-color 220ms var(--ease)}
+  .tile.open{background:rgba(255,180,107,.13);border-color:rgba(255,180,107,.35)}
+  .tile .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .st{font-size:12.5px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:6px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none;transition:background 200ms,box-shadow 200ms}
+  .tile.open .dot{background:var(--warm);box-shadow:0 0 10px var(--warm)}
+  .badge{display:inline-block;margin-top:8px;font-size:10.5px;padding:2px 8px;border-radius:999px;
+    background:var(--glass-hi);color:var(--muted)}
+  .badge.sensor{background:rgba(74,222,128,.15);color:#86efac}
+  .tile .act{margin-top:10px;width:100%;padding:8px 6px;border-radius:12px;background:var(--glass-hi);
+    font-size:12.5px;transition:background 200ms}
+  .tile .act:active{background:rgba(255,255,255,.18)}
+  .blind-ctl{display:flex;gap:8px;margin-top:10px}
+  .blind-ctl button{flex:1;padding:8px 2px;border-radius:12px;background:var(--glass-hi);font-size:12.5px}
+  .blind-ctl button:active{background:rgba(255,255,255,.18)}
+  input[type=range]{width:100%;margin:12px 0 0;accent-color:var(--accent)}
+  .note{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 2px 0}
+  @media (max-width:560px){.tiles{grid-template-columns:1fr 1fr 1fr;gap:7px}.tile{padding:10px}.tile .nm{font-size:12px}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="top">
+  <div><h1>Portes, finestres i persianes</h1><div class="sub">Mockup sobre el model Three.js real · pla de demostració</div></div>
+  <div class="spacer"></div>
+  <button class="pill" id="demo">Reprodueix la demo</button>
+</div>
+<div class="panel">
+  <div class="tiles">
+    <div class="tile" id="tile-door">
+      <div class="nm">Porta del dormitori</div>
+      <div class="st"><span class="dot"></span><span id="st-door">Tancada</span></div>
+      <span class="badge sensor">Sensor · només lectura</span>
+      <button class="act" id="sim-door">Simula un canvi del sensor</button>
+    </div>
+    <div class="tile" id="tile-window">
+      <div class="nm">Finestra del dormitori</div>
+      <div class="st"><span class="dot"></span><span id="st-window">Tancada</span></div>
+      <span class="badge sensor">Sensor · només lectura</span>
+      <button class="act" id="sim-window">Simula un canvi del sensor</button>
+    </div>
+    <div class="tile" id="tile-blind">
+      <div class="nm">Persiana del dormitori</div>
+      <div class="st"><span class="dot"></span><span id="st-blind">Pujada</span></div>
+      <span class="badge">Operable des de la UI</span>
+      <div class="blind-ctl">
+        <button id="blind-up">Puja</button><button id="blind-stop">Para</button><button id="blind-down">Baixa</button>
+      </div>
+      <input type="range" id="blind-range" min="0" max="100" step="5" value="0" aria-label="Posició de la persiana">
+    </div>
+  </div>
+  <p class="note">La porta i la finestra no s'obrin des d'ací: només se'n veu l'estat, i quan el sensor diu que ha canviat, la fulla o el batent s'anima fins a la nova posició. La persiana sí que s'opera: puja, para, baixa o tria una posició, i les làmines hi viatgen.</p>
+</div>
+<script type="module" src="./src/mockup-openings.js"></script>
+</body>
+</html>

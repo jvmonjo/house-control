@@ -148,7 +148,7 @@ function translateDemo(raw) {
   const plan = structuredClone(raw);
   const name = (item) => { if (item && typeof item.name === 'string') item.name = tc('demo', item.name); }; // l10n-dynamic
   name(plan);
-  for (const key of ['levels', 'rooms', 'lights', 'acs', 'cameras', 'vacuums', 'tvs', 'scenes']) if (Array.isArray(plan[key])) plan[key].forEach(name);
+  for (const key of ['levels', 'rooms', 'lights', 'acs', 'cameras', 'vacuums', 'tvs', 'scenes', 'openings']) if (Array.isArray(plan[key])) plan[key].forEach(name);
   return plan;
 }
 
@@ -240,7 +240,29 @@ export function normalize(raw) {
     need(isPoint(o.from) && isPoint(o.to), t('Opening #{n} needs "from" and "to" points', { n: i + 1 }));
     need(o.from[0] === o.to[0] || o.from[1] === o.to[1], t('Opening #{n} must be axis-aligned', { n: i + 1 }));
     const level = levelOf(o, (floor) => t('Opening #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
-    return { type: o.type || 'door', from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level };
+    const type = o.type || 'door';
+    // The room an opening belongs to (its tile lives there): the plan may say, else
+    // the first room on its floor whose walls it touches.
+    const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
+    const touching = rooms.filter((r) => r.level === level
+      && mid[0] >= r.x - 0.21 && mid[0] <= r.x + r.w + 0.21
+      && mid[1] >= r.z - 0.21 && mid[1] <= r.z + r.d + 0.21);
+    const room = roomIds.has(o.room) ? o.room : touching[0]?.id || rooms.find((r) => r.level === level)?.id;
+    const linkOf = (v) => (v && typeof v.service === 'string' && typeof v.id === 'string' && v.id
+      ? { service: v.service, id: v.id } : null);
+    return {
+      id: o.id || `opening-${i + 1}`,
+      name: o.name || null,
+      type, from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level, room,
+      // A door/window may carry a contact sensor (`link`, read-only state) and a
+      // window a blind (`blind: true`) driven by a cover (`blindLink`). Older
+      // plans have neither: the state is simulated, like every other device.
+      blind: o.blind === true && type === 'window',
+      link: linkOf(o.link),
+      blindLink: linkOf(o.blindLink),
+      open: o.open === true,
+      blindPos: Number.isFinite(o.blindPos) ? Math.min(1, Math.max(0, o.blindPos)) : 0,
+    };
   });
 
   // An outlet ("outlet": true) is a lamp that looks like a wall socket: on/off only, drawn on

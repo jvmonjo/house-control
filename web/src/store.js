@@ -122,14 +122,25 @@ export function createStore(config, { timers = true } = {}) {
   const cameraCfg = new Map((config.cameras || []).map((c) => [c.id, c]));
   const vacuumCfg = new Map((config.vacuums || []).map((v) => [v.id, v]));
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
+  // Doors and windows (not open passages): state only, from a contact sensor or
+  // simulated. A window's blind is the one part driven from here.
+  const blindTimers = {};
+  const openingCfg = new Map((config.openings || []).filter((o) => o.type === 'door' || o.type === 'window').map((o) => [o.id, o]));
 
   // `festive`: Christmas mode — snow round the home, its walls lit, the trees and garlands on.
-  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false };
+  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, openings: {}, scene: null, festive: false };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
+  for (const o of openingCfg.values()) {
+    state.openings[o.id] = {
+      open: o.open === true, blind: o.blindPos || 0, moving: false, online: true,
+      // A linked sensor/cover has said nothing yet: unknown, never a guessed closed.
+      known: !o.link, blindKnown: !o.blindLink,
+    };
+  }
   // What each real TV can do: its keys, apps and inputs.
   const tvFeatures = {};
   // What each real vacuum can do and which rooms it knows (its own ids and names).
@@ -154,6 +165,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(saved.vacuums || {})) if (state.vacuums[id]) Object.assign(state.vacuums[id], s);
       for (const [id, f] of Object.entries(saved.vacuumFeatures || {})) if (state.vacuums[id]) vacuumFeatures[id] = f;
       for (const [id, s] of Object.entries(saved.tvs || {})) if (state.tvs[id]) Object.assign(state.tvs[id], s);
+      for (const [id, s] of Object.entries(saved.openings || {})) if (state.openings[id]) Object.assign(state.openings[id], s);
       for (const [id, f] of Object.entries(saved.tvFeatures || {})) if (state.tvs[id]) tvFeatures[id] = f;
       state.festive = saved.festive === true;
       for (const [id, list] of Object.entries(saved.events || {})) if (events[id] && Array.isArray(list)) events[id] = list.slice(0, MAX_EVENTS);
@@ -193,12 +205,12 @@ export function createStore(config, { timers = true } = {}) {
   // One command per device is in flight at a time. Whatever changes meanwhile is merged
   // into a single follow-up, so dragging a slider costs a couple of requests (or infrared
   // key presses) instead of dozens. A change the device refuses is rolled back.
-  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400 };
+  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400, blind: 400 };
   // What the other views of this home are told (and adopt).
-  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive });
+  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, scene: state.scene, festive: state.festive });
   const outbox = new Map();
 
-  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs }[kind] || state.acs)[id];
+  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings }[kind] || state.acs)[id];
 
   function transmit(kind, id, patch) {
     if (!isNative) return Promise.resolve();
@@ -371,6 +383,23 @@ export function createStore(config, { timers = true } = {}) {
     return true;
   }
 
+  // A door/window is never told to open or close: `open` only ever arrives from
+  // a sensor (remote) or from the simulation of an unlinked opening. The blind
+  // is driven: a position or an up/down/stop action goes to its cover.
+  function writeOpening(id, patch, { remote = false } = {}) {
+    const cur = state.openings[id];
+    if (!cur) return false;
+    const clean = {};
+    for (const key of ['open', 'known', 'blindKnown', 'online', 'moving']) if (key in patch) clean[key] = Boolean(patch[key]);
+    if (Number.isFinite(patch.blind)) clean.blind = clamp(patch.blind, 0, 1);
+    const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
+    if (!Object.keys(diff).length) return false;
+    const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
+    Object.assign(cur, diff);
+    if (!remote && 'blind' in diff && openingCfg.get(id)?.blindLink) dispatch('blind', id, { blind: diff.blind }, before);
+    return true;
+  }
+
   // A demo TV: what it shows after a key, an app or an input, worked out here.
   function demoTV(id, { key = null, app = null, source = null }) {
     const v = state.tvs[id];
@@ -479,6 +508,7 @@ export function createStore(config, { timers = true } = {}) {
       acTarget: acs.length ? acs[0][1].target : null,
       acMode: acs.length ? acs[0][1].mode : null,
       tvsOn: Object.values(state.tvs).filter((v) => v.on).length,
+      openingsOpen: Object.values(state.openings).filter((o) => o.known && o.open).length,
     };
   }
 
@@ -490,6 +520,7 @@ export function createStore(config, { timers = true } = {}) {
     acCfg,
     cameraCfg,
     vacuumCfg,
+    openingCfg,
     summary,
     /** Set by the UI: called with (device id, message) when a real device refuses a change. */
     onDeviceError: null,
@@ -713,6 +744,49 @@ export function createStore(config, { timers = true } = {}) {
       }
     },
 
+    /* ---------- doors, windows and blinds ---------- */
+
+    isDemoOpening(id) { return openingCfg.has(id) && !openingCfg.get(id).link; },
+
+    /** An unlinked opening's simulated state. A linked one's state is the sensor's alone. */
+    simulateOpening(id, open) {
+      if (!state.openings[id] || openingCfg.get(id)?.link) return;
+      if (writeOpening(id, { open: Boolean(open), known: true })) emit({ type: 'opening', id });
+    },
+
+    /** Drive a blind to a position: 0 up, 1 fully down. */
+    setBlind(id, pos) {
+      const cur = state.openings[id];
+      if (!cur) return;
+      const target = clamp(Number(pos) || 0, 0, 1);
+      const travel = Math.abs(target - cur.blind) / 0.3; // seconds, the model's blind speed
+      if (writeOpening(id, { blind: target, moving: travel > 0 })) emit({ type: 'opening', id });
+      // A real cover reports when it stops; a simulated one stops on this clock.
+      clearTimeout(blindTimers[id]);
+      if (travel > 0) {
+        blindTimers[id] = setTimeout(() => {
+          if (state.openings[id]?.blind === target && writeOpening(id, { moving: false }, { remote: true })) {
+            emit({ type: 'opening', id });
+          }
+        }, travel * 1000 + 60);
+      }
+    },
+
+    /** Up, down or stop, as a cover's own buttons would. */
+    blindAction(id, action) {
+      const cur = state.openings[id];
+      if (!cur || !['up', 'down', 'stop'].includes(action)) return;
+      if (action === 'stop') {
+        if (openingCfg.get(id)?.blindLink && isNative) {
+          call('command', { kind: 'blind', id, patch: { action }, state: { ...cur } })
+            .catch((error) => store.onDeviceError?.(id, error.message));
+        }
+        if (writeOpening(id, { moving: false }, { remote: true })) emit({ type: 'opening', id });
+        return;
+      }
+      store.setBlind(id, action === 'up' ? 0 : 1);
+    },
+
     setLight(id, patch) {
       if (writeLight(id, patch)) { state.scene = null; emit({ type: 'light', id }); noticeMotion('light', id); }
     },
@@ -800,6 +874,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(other.acs || {})) any = writeAC(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.cameras || {})) any = writeCamera(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.tvs || {})) any = writeTV(id, s, { remote: true }) || any;
+      for (const [id, s] of Object.entries(other.openings || {})) any = writeOpening(id, s, { remote: true }) || any;
       // Another view's vacuums are copied as they are, job and all (writeVacuum would restart a job).
       for (const [id, s] of Object.entries(other.vacuums || {})) {
         if (state.vacuums[id] && JSON.stringify(state.vacuums[id]) !== JSON.stringify(s)) { Object.assign(state.vacuums[id], s); any = true; }
@@ -822,6 +897,7 @@ export function createStore(config, { timers = true } = {}) {
         const p = patch.on === false || patch.online === false ? { app: null, appId: null, title: null, playing: null, ...patch } : patch;
         any = writeTV(id, p, { remote: true }) || any;
       }
+      for (const [id, patch] of Object.entries(update.openings || {})) any = writeOpening(id, patch, { remote: true }) || any;
       for (const [id, f] of Object.entries(update.tvFeatures || {})) {
         if (!state.tvs[id] || JSON.stringify(tvFeatures[id]) === JSON.stringify(f)) continue;
         tvFeatures[id] = f;

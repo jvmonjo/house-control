@@ -53,7 +53,7 @@ export function createHub({
   const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc };
   const serviceList = [homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc];
 
-  // Plan links: appId -> { kind, service, id, sensor }
+  // Plan links: appId -> { kind, service, id, sensor, blind? }
   let links = new Map();
   // Direct IP cameras (HTTP/HTTPS or RTSP/RTSPS): appId -> url
   let directCameras = new Map();
@@ -110,6 +110,29 @@ export function createHub({
           if (sensor && watchByService[sensor.service]) watchByService[sensor.service].add(sensor.id);
         }
       }
+
+      // Openings carry up to two links: a contact sensor that only reports the
+      // door/window state, and a cover that drives the blind. Either may be
+      // present on its own; an opening with neither is simulated and unlinked.
+      for (const item of Array.isArray(plan.openings) ? plan.openings : []) {
+        if (!item?.id || item.type === 'open') continue; // open passages have no state
+        const sensorLink = item.link?.service && item.link?.id
+          ? { service: item.link.service, id: item.link.id }
+          : null;
+        const blind = item.blindLink?.service && item.blindLink?.id
+          ? { service: item.blindLink.service, id: item.blindLink.id }
+          : null;
+        if (!sensorLink && !blind) continue;
+        links.set(item.id, {
+          kind: 'opening',
+          service: sensorLink?.service || '',
+          id: sensorLink?.id || '',
+          sensor: null,
+          blind,
+        });
+        if (sensorLink && watchByService[sensorLink.service]) watchByService[sensorLink.service].add(sensorLink.id);
+        if (blind && watchByService[blind.service]) watchByService[blind.service].add(blind.id);
+      }
     }
 
     for (const s of serviceList) {
@@ -121,6 +144,7 @@ export function createHub({
     for (const link of links.values()) {
       if (link.id && serviceMap[link.service]?.isConnected()) return true;
       if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) return true;
+      if (link.blind && serviceMap[link.blind.service]?.isConnected()) return true;
     }
     return false;
   }
@@ -166,6 +190,7 @@ export function createHub({
       vacuumFeatures: {},
       tvs: {},
       tvFeatures: {},
+      openings: {},
     };
 
     for (const [appId, link] of links.entries()) {
@@ -189,6 +214,33 @@ export function createHub({
         }
         if (Object.keys(ac).length) out.acs[appId] = ac;
         if (reading?.features) out.features[appId] = reading.features;
+      } else if (link.kind === 'opening') {
+        // Merge the contact sensor and the blind cover into one entry. Either
+        // side may be missing (unlinked, or its service has not answered yet in
+        // a partial poll), so only report what a reading actually said.
+        const entry = {};
+        if (reading) {
+          entry.online = reading.online !== false;
+          if (entry.online && typeof reading.contact?.open === 'boolean') {
+            entry.open = reading.contact.open;
+            entry.known = true;
+          } else {
+            entry.known = false;
+          }
+        }
+        const blindReading = link.blind ? readings[link.blind.service]?.[link.blind.id] : null;
+        if (blindReading) {
+          entry.blindOnline = blindReading.online !== false;
+          if (!link.id) entry.online = entry.blindOnline;
+          if (entry.blindOnline && typeof blindReading.blind?.blind === 'number') {
+            entry.blind = blindReading.blind.blind;
+            entry.blindKnown = true;
+          } else {
+            entry.blindKnown = false;
+          }
+          if (typeof blindReading.blind?.moving === 'boolean') entry.moving = blindReading.blind.moving;
+        }
+        if (Object.keys(entry).length) out.openings[appId] = entry;
       }
     }
 
@@ -219,6 +271,10 @@ export function createHub({
           if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) {
             if (!neededByService.has(link.sensor.service)) neededByService.set(link.sensor.service, new Set());
             neededByService.get(link.sensor.service).add(link.sensor.id);
+          }
+          if (link.blind && serviceMap[link.blind.service]?.isConnected()) {
+            if (!neededByService.has(link.blind.service)) neededByService.set(link.blind.service, new Set());
+            neededByService.get(link.blind.service).add(link.blind.id);
           }
         }
         if (!neededByService.size) return null;
@@ -252,6 +308,29 @@ export function createHub({
   async function command(message) {
     const appId = message?.id;
     const link = appId ? links.get(appId) : null;
+
+    // Blinds are the one part of an opening the UI drives; doors and windows
+    // are state-only, so a blind command goes to the cover link, if any.
+    if (message?.kind === 'blind') {
+      if (!link?.blind) return { ok: true }; // simulated blind
+      const svc = serviceMap[link.blind.service];
+      if (!svc || !svc.isConnected()) {
+        return { error: `${svc?.title || link.blind.service} is not connected` };
+      }
+      const queueKey = `${link.blind.service}:${link.blind.id}`;
+      const prev = commandQueues.get(queueKey) || Promise.resolve();
+      const run = prev.catch(() => {}).then(async () => {
+        try {
+          await svc.send('blind', link.blind.id, message.patch || {}, message.state || {});
+          return { ok: true };
+        } catch (err) {
+          scheduleRefresh();
+          return { error: err.message };
+        }
+      });
+      commandQueues.set(queueKey, run);
+      return run;
+    }
     if (!link || !link.id) return { ok: true }; // simulated device
     const svc = serviceMap[link.service];
     if (!svc || !svc.isConnected()) {

@@ -21,7 +21,7 @@ const LOOK = {
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'),
 };
 // What a lamp can do, as the note after linking one names it.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
@@ -131,7 +131,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         : t('Connected, but no lamps, air conditioners or temperature sensors were found.'));
     }
     const used = usedBy();
-    const groups = ['light', 'ac', 'camera', 'vacuum', 'tv', 'sensor'].map((kind) => [kind, list.filter((d) => d.kind === kind)]).filter(([, l]) => l.length);
+    const groups = ['light', 'ac', 'camera', 'vacuum', 'tv', 'sensor', 'contact', 'blind'].map((kind) => [kind, list.filter((d) => d.kind === kind)]).filter(([, l]) => l.length);
     return h('div.devices-list', groups.map(([kind, items]) => [
       h('h3', `${KIND_TITLES[kind]} · ${items.length}`),
       items.map((d) => h('div.device',
@@ -980,7 +980,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
 
   function picker(kind, current, include = () => true) {
     const select = h('select');
-    select.append(h('option', { value: '' }, kind === 'sensor' ? t('None — estimated') : kind === 'camera' ? t('Not linked — demo camera') : kind === 'tv' ? t('Not linked — demo TV') : t('Not linked — simulated')));
+    select.append(h('option', { value: '' }, kind === 'sensor' ? t('None — estimated') : kind === 'camera' ? t('Not linked — demo camera') : kind === 'tv' ? t('Not linked — demo TV') : kind === 'contact' ? t('Not linked — simulated state') : kind === 'blind' ? t('Not linked — simulated blind') : t('Not linked — simulated')));
     let found = false;
     for (const id of offered()) {
       const list = devicesOf(id).filter((d) => (d.kind === kind || d.also?.includes(kind)) && include(d));
@@ -1206,20 +1206,57 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       h('p.note', t('A temperature sensor in the same room. Without one, the AC’s own reading is used, or the temperature is estimated.')));
   }
 
+  /** A door/window's real devices: a contact sensor for its state (read-only)
+   *  and, for a window with a blind, the cover that drives it. */
+  function openingSection(item, { snapshot, changed }) {
+    if (!anyConnected()) {
+      return section(t('Real devices'),
+        h('p.note', t('Simulated. Connect Home Assistant to show the real state from a contact sensor and drive a real blind.')),
+        h('button.btn.wide', { onclick: () => onOpen(null) }, icon('link', 14), t('Open Connections')));
+    }
+    if (!state.devices && !state.loading) setTimeout(() => load({ quiet: true }), 0);
+    const bindLink = (field, kind) => {
+      const current = item[field]?.id ? `${item[field].service}|${item[field].id}` : '';
+      const select = picker(kind, current);
+      select.addEventListener('change', () => {
+        snapshot();
+        const [service, id] = select.value ? select.value.split('|') : [];
+        if (service) item[field] = { service, id };
+        else delete item[field];
+        changed();
+      });
+      return select;
+    };
+    const nodes = [
+      h('label.field', h('span', t('Contact sensor')), bindLink('link', 'contact')),
+      h('p.note', t('Reports open or closed. The door or window itself is only shown, never opened from the panel.')),
+    ];
+    if (item.type === 'window' && item.blind) {
+      nodes.push(
+        h('label.field', h('span', t('Blind cover')), bindLink('blindLink', 'blind')),
+        h('p.note', t('The motorised blind or shutter on this window, driven by position from the panel.')));
+    }
+    if (Object.keys(state.errors).length) {
+      nodes.push(h('p.note.bad', Object.entries(state.errors).map(([sv, e]) => `${SERVICES[sv]?.name || sv}: ${e}`).join(' · ')));
+    }
+    return section(t('Real devices'), ...nodes);
+  }
+
   /** "id → plan item name" for every device the plan links, to mark them in the lists. */
   function usedMap(doc) {
     const out = new Map();
-    for (const d of [...doc.lights, ...doc.acs, ...(doc.cameras || []), ...(doc.vacuums || []), ...(doc.tvs || [])]) {
+    for (const d of [...doc.lights, ...doc.acs, ...(doc.cameras || []), ...(doc.vacuums || []), ...(doc.tvs || []), ...(doc.openings || [])]) {
       const l = linkOf(d);
       if (l) out.set(`${l.service}|${l.id}`, d.name || d.id);
       if (d.sensor?.id) out.set(`${d.sensor.service}|${d.sensor.id}`, t('{name} · room', { name: d.name || d.id }));
       if (d.tuya?.sensorId) out.set(`smartlife|${d.tuya.sensorId}`, t('{name} · room', { name: d.name || d.id }));
+      if (d.blindLink?.id) out.set(`${d.blindLink.service}|${d.blindLink.id}`, t('{name} · blind', { name: d.name || d.id }));
     }
     return out;
   }
 
   return {
-    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, inlinePicker, irKeysSection, sensorSection, cameraSection, usedMap,
+    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, inlinePicker, irKeysSection, sensorSection, cameraSection, openingSection, usedMap,
     connected, anyConnected, stopPairing,
     title: (id) => SERVICES[id]?.name,
     blurb: (id) => LOOK[id]?.blurb,
