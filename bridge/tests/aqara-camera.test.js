@@ -163,7 +163,7 @@ test('aqara device, reading, and write resource mapping', () => {
   const cam = mapAqaraDevice({ did: 'lumi.6', model: 'lumi.camera.gwpgl01', deviceName: 'G3 Cam', state: 1 });
   assert.equal(cam.kind, 'camera');
 
-  assert.equal(mapAqaraDevice({ did: 'lumi.7', model: 'lumi.sensor_magnet.v2', deviceName: 'Door', state: 1 }), null);
+  assert.equal(mapAqaraDevice({ did: 'lumi.7', model: 'lumi.sensor_magnet.v2', deviceName: 'Door', state: 1 }).kind, 'contact');
 
   const lightReading = mapAqaraReading({ ...rgbLight, state: 1 }, {
     '4.1.85': '1',
