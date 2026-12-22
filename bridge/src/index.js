@@ -158,6 +158,20 @@ function proxyHttpStream(targetUrl, headers, clientRes, { rewriteM3u8 = false, a
   });
 }
 
+// Partial updates arrive per service; merge them into the cached snapshot so
+// a fast service never wipes the last known state of a slower one.
+function mergeRemoteUpdate(previous, update) {
+  if (!previous) return update;
+  const merged = { ...previous };
+  for (const [category, entries] of Object.entries(update || {})) {
+    merged[category] = { ...(previous[category] || {}) };
+    for (const [id, patch] of Object.entries(entries || {})) {
+      merged[category][id] = { ...(merged[category][id] || {}), ...patch };
+    }
+  }
+  return merged;
+}
+
 export async function createServer({
   port = Number(process.env.PORT) || 8099,
   host = process.env.HOST || '0.0.0.0',
@@ -244,7 +258,7 @@ export async function createServer({
     pollIntervalMs,
     hasClients: () => clients.size > 0,
     onRemoteUpdate(update) {
-      lastRemoteUpdate = update;
+      lastRemoteUpdate = mergeRemoteUpdate(lastRemoteUpdate, update);
       broadcast({ event: 'applyRemote', data: update });
     },
     onServicesChanged(info) {
@@ -440,11 +454,16 @@ export async function createServer({
   async function handlePost(ws, principal, type, payload = {}) {
     switch (type) {
       case 'ready': {
-        const update = lastRemoteUpdate || (await hub.poll());
-        if (update && ws.readyState === 1) {
-          lastRemoteUpdate = update;
-          ws.send(JSON.stringify({ event: 'applyRemote', data: update }));
+        // Show the cached snapshot at once, then refresh immediately in the
+        // background instead of waiting for the next interval poll. Partial
+        // updates are broadcast as each service answers.
+        if (lastRemoteUpdate && ws.readyState === 1) {
+          ws.send(JSON.stringify({ event: 'applyRemote', data: lastRemoteUpdate }));
         }
+        hub.poll((update) => {
+          lastRemoteUpdate = mergeRemoteUpdate(lastRemoteUpdate, update);
+          broadcast({ event: 'applyRemote', data: update });
+        }).catch(() => {});
         break;
       }
       case 'state': {
