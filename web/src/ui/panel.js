@@ -317,7 +317,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       if (ev.target.closest('.tile-more') || ev.button !== 0) return;
       el.setPointerCapture(ev.pointerId);
       const s = state.lights[cfg.id];
-      gesture = { x: ev.clientX, y: ev.clientY, start: s.on ? s.brightness : 0, moved: false, step: null };
+      gesture = { x: ev.clientX, y: ev.clientY, start: s.on ? s.brightness : 0, moved: false, step: null, at: performance.now() };
       el.classList.add('pressed');
       if (hasSheet) {
         gesture.hold = setTimeout(() => {
@@ -332,7 +332,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     el.addEventListener('pointermove', (ev) => {
       if (!gesture) return;
       const dx = ev.clientX - gesture.x;
-      if (Math.hypot(dx, ev.clientY - gesture.y) > 8) clearTimeout(gesture.hold);
+      if (Math.hypot(dx, ev.clientY - gesture.y) > 14) clearTimeout(gesture.hold);
       // A mostly vertical move is the list being scrolled, not a dim.
       if (!gesture.moved && dimmable && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(ev.clientY - gesture.y)) {
         gesture.moved = true;
@@ -348,14 +348,29 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     const finish = (ev) => {
       if (!gesture) return;
       const tapped = !gesture.moved && ev.type === 'pointerup';
+      // iOS takes the touch over (scroll recognition, callout) and cancels
+      // the pointer mid-hold; a cancel after a real hold still counts.
+      const held = ev.type === 'pointercancel' && !gesture.moved
+        && performance.now() - gesture.at > 300;
       clearTimeout(gesture.hold);
       gesture = null;
       el.classList.remove('pressed', 'dragging');
       if (tapped) toggleLight(cfg.id);
+      else if (held) { haptic('medium'); openSheet({ kind: 'light', id: cfg.id }); }
     };
     el.addEventListener('pointerup', finish);
     el.addEventListener('pointercancel', finish);
-    el.addEventListener('contextmenu', (ev) => { if (hasSheet) ev.preventDefault(); });
+    // On iOS a long press surfaces as contextmenu (and cancels the pointer);
+    // treat it as the hold it is.
+    el.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (gesture?.moved) return;
+      clearTimeout(gesture?.hold);
+      gesture = null;
+      el.classList.remove('pressed', 'dragging');
+      haptic('medium');
+      openSheet({ kind: 'light', id: cfg.id });
+    });
     el.addEventListener('keydown', (ev) => {
       if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); toggleLight(cfg.id); }
     });
