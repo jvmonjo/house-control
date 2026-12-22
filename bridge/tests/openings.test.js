@@ -272,3 +272,17 @@ test('hub: blind command errors when the cover service is not connected', async 
     hub.dispose();
   }
 });
+
+test('aqara contact sensors map to contact devices with open state', async () => {
+  const { mapAqaraDevice, mapAqaraReading } = await import('../src/services/aqara.js');
+  for (const model of ['lumi.sensor_magnet.aq2', 'lumi.magnet.acn001', 'lumi.magnet.agl02']) {
+    const dev = mapAqaraDevice({ did: 'lumi.1', deviceName: 'Porta', model, state: 1 });
+    assert.equal(dev.kind, 'contact', model);
+    assert.equal(dev.service, 'aqara');
+  }
+  const dev = { did: 'lumi.1', model: 'lumi.sensor_magnet.aq2', state: 1, kind: 'contact' };
+  assert.deepEqual(mapAqaraReading(dev, { '3.1.85': '1' }).contact, { open: true });
+  assert.deepEqual(mapAqaraReading(dev, { '3.1.85': '0' }).contact, { open: false });
+  assert.equal(mapAqaraReading(dev, {}).contact, undefined);
+  assert.deepEqual(mapAqaraReading({ ...dev, state: 0 }, {}).contact, { online: false });
+});
