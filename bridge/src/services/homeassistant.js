@@ -26,6 +26,11 @@ const MP_PLAY = 16384;
 const CAMERA_ON_OFF = 1;
 const CAMERA_STREAM = 2;
 
+// Contact sensors that can stand for a door or window opening. Other binary
+// sensors (motion, occupancy, ...) are left out so the device list stays usable.
+const CONTACT_CLASSES = new Set(['door', 'window', 'opening', 'garage_door']);
+const COVER_CLASSES = new Set(['blind', 'shutter', 'window', 'door', 'garage', 'curtain', 'awning']);
+
 function toNum(v) {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   if (typeof v === 'string' && v.trim() !== '') {
@@ -191,6 +196,18 @@ export function mapHomeAssistantDevice(state) {
       if (!isTemperature(attrs)) return null;
       device = { id, name, kind: 'sensor', detail: 'temperature sensor' };
       break;
+    case 'binary_sensor':
+      if (!CONTACT_CLASSES.has(attrs.device_class)) return null;
+      device = { id, name, kind: 'contact', detail: `contact sensor · ${attrs.device_class}` };
+      break;
+    case 'cover':
+      device = {
+        id,
+        name,
+        kind: 'blind',
+        detail: COVER_CLASSES.has(attrs.device_class) ? `cover · ${attrs.device_class}` : 'cover',
+      };
+      break;
     default:
       return null;
   }
@@ -210,6 +227,8 @@ export function mapHomeAssistantReading(state) {
   if (!online) {
     if (id.startsWith('camera.')) reading.camera = { online: false };
     if (id.startsWith('media_player.')) reading.tv = { on: false, online: false };
+    if (id.startsWith('binary_sensor.')) reading.contact = { online: false };
+    if (id.startsWith('cover.')) reading.blind = { online: false };
     return reading;
   }
 
@@ -352,6 +371,24 @@ export function mapHomeAssistantReading(state) {
     return reading;
   }
 
+  if (id.startsWith('binary_sensor.')) {
+    // 'on' is the open state for door/window/opening/garage_door contacts.
+    reading.contact = { open: value === 'on' };
+    return reading;
+  }
+
+  if (id.startsWith('cover.')) {
+    // House Control counts a blind down from the top: 0 up/open, 1 down/closed.
+    // Home Assistant's current_position counts the other way: 100 fully open.
+    const blind = { moving: value === 'opening' || value === 'closing' };
+    const position = toNum(attrs.current_position);
+    if (position != null) blind.blind = 1 - clamp(position, 0, 100) / 100;
+    else if (value === 'closed') blind.blind = 1;
+    else if (value === 'open') blind.blind = 0;
+    reading.blind = blind;
+    return reading;
+  }
+
   if (id.startsWith('sensor.')) {
     const t = toNum(value);
     if (t != null) reading.temperature = attrs.unit_of_measurement === '°F' ? ((t - 32) * 5) / 9 : t;
@@ -461,6 +498,20 @@ export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {},
       if (patch.key === 'power') out.push(call(state.on === false ? 'turn_on' : 'turn_off'));
       else if (patch.key === 'mute') out.push(call('volume_mute', { is_volume_muted: !state.muted }));
       else if (keyMap[patch.key]) out.push(call(keyMap[patch.key]));
+    }
+    return out;
+  }
+
+  if (domain === 'cover') {
+    const out = [];
+    if (typeof patch.blind === 'number' && Number.isFinite(patch.blind)) {
+      out.push(call('set_cover_position', { position: Math.round((1 - clamp(patch.blind, 0, 1)) * 100) }));
+    }
+    switch (patch.action) {
+      case 'up': out.push(call('open_cover')); break;
+      case 'down': out.push(call('close_cover')); break;
+      case 'stop': out.push(call('stop_cover')); break;
+      default: break;
     }
     return out;
   }

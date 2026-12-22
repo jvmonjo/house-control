@@ -812,7 +812,11 @@ export async function bootEditor(root) {
       // A door on the near (south) wall; a window on the far (north) one, where the 3D model shows it.
       const half = type === 'window' ? 0.6 : 0.45;
       const z = type === 'window' ? room.rect[1] : room.rect[1] + room.rect[3];
-      list.push(stamp({ type: type || 'door', from: [fix(center[0] - half), fix(z)], to: [fix(center[0] + half), fix(z)] }));
+      list.push(stamp({
+        id: uniqueId(`${room.id}.${type === 'window' ? 'window' : 'door'}`),
+        name: type === 'window' ? t('Window') : t('Door'), room: room.id,
+        type: type || 'door', from: [fix(center[0] - half), fix(z)], to: [fix(center[0] + half), fix(z)],
+      }));
     } else if (kind === 'scene') {
       list.push({ id: uniqueId('scene'), name: t('New scene'), icon: 'sparkles', lights: { '*': { on: false } } });
     }
@@ -854,6 +858,8 @@ export async function bootEditor(root) {
     } else if (kind === 'furniture') {
       copy.pos = [fix(item.pos[0] + 0.4), fix(item.pos[1] + 0.4)];
     } else if (kind === 'opening') {
+      if (copy.id) copy.id = uniqueId(item.id);
+      for (const key of ['link', 'blindLink']) delete copy[key];
       const alongX = item.from[1] === item.to[1];
       const len = Math.abs(alongX ? item.to[0] - item.from[0] : item.to[1] - item.from[1]) + 0.3;
       const k = alongX ? 0 : 1;
@@ -2059,17 +2065,30 @@ export async function bootEditor(root) {
         h('p.note', stairs ? t('Stairs climb in the direction of the arrow and reach the floor above; the floor above shows them faintly, to line its landing up.')
           : t('The short line on the plan marks the front. Rotation 0° faces south (towards the bottom of the plan).'))));
     } else if (kind === 'opening') {
-      head(label(OPENING_LABEL, item.type || 'door'), t('A gap or a window in a wall'));
+      if (!item.id && item.type !== 'open') item.id = uniqueId(item.type === 'window' ? 'window' : 'door');
+      head(item.name || label(OPENING_LABEL, item.type || 'door'), t('A gap or a window in a wall'));
       nodes.push(section(t('Opening'),
-        bind(t('Type'), choice(labelled(['door', 'open', 'window'], OPENING_LABEL)), { ...prop(item, 'type', 'door'), event: 'change' }),
+        item.type !== 'open' ? bind(t('Name'), text(), prop(item, 'name', '')) : null,
+        row(bind(t('Type'), choice(labelled(['door', 'open', 'window'], OPENING_LABEL)), { ...prop(item, 'type', 'door'), event: 'change' }),
+          item.type !== 'open'
+            ? bind(t('Room'), choice([['', t('Automatic')], ...doc.rooms.map((r) => [r.id, r.name || r.id])]),
+              { get: () => item.room || '', set: (v) => { if (v) item.room = v; else delete item.room; }, event: 'change' })
+            : null),
         row(bind(t('From X'), number(), { ...at(item, 'from', 0), parse: parseNum }), bind(t('From Z'), number(), { ...at(item, 'from', 1), parse: parseNum })),
         row(bind(t('To X'), number(), { ...at(item, 'to', 0), parse: parseNum }), bind(t('To Z'), number(), { ...at(item, 'to', 1), parse: parseNum })),
         item.type === 'window' ? row(bind(t('Sill, m'), number(), { ...prop(item, 'sill', 0.85), parse: parseNum }),
           bind(t('Head, m'), number(), { ...prop(item, 'head', 2.1), parse: parseNum })) : null,
+        item.type === 'window' ? h('div.checks',
+          bind(t('Has a blind'), h('input', { type: 'checkbox' }), {
+            get: () => item.blind === true,
+            set: (v) => { if (v) item.blind = true; else { delete item.blind; delete item.blindLink; } },
+            event: 'change',
+          })) : null,
         h('p.note', `${isPhone
           ? t('Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it. Drag the dots at its ends to make it wider.')
           : t('Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it (hold ⌥ not to snap). Drag the dots at its ends to make it wider.')} ${
-          t('Windows only show on the far walls; the walls facing the camera are cut away.')}`)));
+          t('Windows only show on the far walls; the walls facing the camera are cut away.')}`)),
+        item.type !== 'open' ? links.openingSection(item, linkHooks) : null);
     } else if (kind === 'scene') {
       head(item.name || item.id, t('id: {id}', { id: item.id }));
       item.lights ||= {};

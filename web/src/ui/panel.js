@@ -17,6 +17,7 @@ import { christmasSeason } from '../config.js';
 import { confirmBulkAction, bulkConfirmKind, controlsHiddenFromStorage, controlsStorageValue } from './bulk-actions.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
+import { openingTile, openingSheet, openingStatus, openingName, OPENING_COLOR } from './opening.js';
 
 // t() knows the language when this module loads, so the labels are translated once, here.
 const MODE_LABEL = { cool: tc('ac mode', 'Cool'), heat: tc('ac mode', 'Heat'), dry: tc('ac mode', 'Dry'), fan: tc('ac mode', 'Fan'), auto: tc('ac mode', 'Auto') };
@@ -433,6 +434,14 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     }));
   }
   for (const cfg of config.lights) tiles.set(cfg.id, lightTile(cfg));
+  for (const cfg of config.openings || []) {
+    if (cfg.type !== 'door' && cfg.type !== 'window') continue;
+    tiles.set(cfg.id, openingTile({
+      store, cfg,
+      open: () => openSheet({ kind: 'opening', id: cfg.id }),
+      roomLabel: () => (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : ''),
+    }));
+  }
 
   function toggleLight(id) {
     haptic('light');
@@ -458,6 +467,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
         devices.filter((t) => t.kind === 'tv').forEach(add);
         devices.filter((t) => t.kind === 'vacuum').forEach(add);
         devices.filter((t) => t.kind === 'light').forEach(add);
+        devices.filter((t) => t.kind === 'opening').forEach(add);
       }
       if (multiLevel && ui.room === 'all' && nodes.length > before) nodes.splice(before, 0, h('div.level-label', level.name));
     }
@@ -477,7 +487,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
   function openSheet(target) {
     sheetView?.dispose?.();
     ui.sheet = target;
-    sheetView = target.kind === 'ac' ? acSheet(target.id)
+    sheetView = target.kind === 'opening' ? openingSheet({ store, id: target.id, head: sheetHead })
+      : target.kind === 'ac' ? acSheet(target.id)
       : target.kind === 'tv' ? tvSheet({ store, id: target.id, head: sheetHead, toast: (text) => api.toast(text) })
       : target.kind === 'vacuum' ? vacuumSheet({ store, id: target.id, head: sheetHead, clip, toast: (text) => api.toast(text) })
       : target.kind === 'camera' ? cameraSheet({ store, feeds, id: target.id, head: sheetHead, clip, roomName: roomName.get(store.cameraCfg.get(target.id).room), toast: (text) => api.toast(text) })
@@ -495,7 +506,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     hideTooltip();
     update();
     fitSheet();
-    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'opening' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
     feeds.refreshPreviews?.();
   }
 
@@ -820,6 +831,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       const cfg = store.cameraCfg.get(hit.id);
       const s = state.cameras[hit.id];
       name = cfg.name; status = s.on ? (s.record ? t('Recording') : tc('camera', 'Live')) : t('Privacy mode'); on = s.on; color = s.record ? '#ff4157' : '#4fa8ff';
+    } else if (hit.kind === 'opening') {
+      const cfg = store.openingCfg.get(hit.id);
+      const s = state.openings[hit.id];
+      name = openingName(cfg); status = openingStatus(cfg, s); on = s.known && s.open; color = OPENING_COLOR;
     } else if (hit.kind === 'light') {
       const cfg = store.lightCfg.get(hit.id);
       const s = state.lights[hit.id];
@@ -868,11 +883,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     const onCount = lights.filter((l) => l.on).length;
     const acsOn = Object.values(state.acs).filter((a) => a.on);
     const anyOn = onCount > 0 || acsOn.length > 0;
+    const openOpenings = Object.values(state.openings).filter((o) => o.known && o.open).length;
 
     homeSub.replaceChildren(
       h('span.live', { style: anyOn ? {} : { background: 'rgba(255,255,255,.25)', boxShadow: 'none' } }),
       ...richText(onCount ? tn(onCount, '**{n} of {total}** lights on', '**{n} of {total}** lights on', { total: lights.length }) : t('**No** lights on')),
-      acsOn.length ? ` · ${t('AC {temp}°', { temp: acsOn[0].target })}` : '');
+      acsOn.length ? ` · ${t('AC {temp}°', { temp: acsOn[0].target })}` : '',
+      openOpenings ? ` · ${tn(openOpenings, '{n} door/window open', '{n} doors/windows open')}` : '');
     power.classList.toggle('on', anyOn);
 
     for (const [id, b] of sceneButtons) b.classList.toggle('active', store.sceneActive(id));
@@ -881,7 +898,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
 
     for (const [id, { b, count }] of roomButtons) {
       b.classList.toggle('active', ui.room === id);
-      const n = config.lights.filter((l) => (id === 'all' || l.room === id) && state.lights[l.id].on).length;
+      const n = config.lights.filter((l) => (id === 'all' || l.room === id) && state.lights[l.id].on).length
+        + (config.openings || []).filter((o) => (id === 'all' || o.room === id) && state.openings[o.id]?.known && state.openings[o.id]?.open).length;
       count.textContent = n;
       count.classList.toggle('zero', n === 0 || id === 'all');
     }

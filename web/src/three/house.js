@@ -140,7 +140,7 @@ export function buildHouse(config, level = config.levels[0]) {
     return sides.get(k);
   };
 
-  /* ---------- opening states (mockup: feat/openings-state-mockup) ----------
+  /* ---------- opening states ----------
      A door gets a leaf, a window an opening sash, and a window with `blind: true`
      a slatted shutter on its outer face. The state is only ever *shown*: a sensor
      (real or simulated) says open/closed and the leaf/sash animates to match;
@@ -177,7 +177,7 @@ export function buildHouse(config, level = config.levels[0]) {
       swing: o.type === 'door' ? 1.85 : 1.15,
       open: o.open ? 1 : 0, targetOpen: o.open ? 1 : 0, anim: null,
       blind: o.blindPos || 0, targetBlind: o.blindPos || 0,
-      slats: [], bottomBar: null, sill: o.sill, head: o.head,
+      slats: [], bottomBar: null, sill: o.sill, head: o.head, known: true, hit: null, bead: null,
     };
 
     const addBox = (group, w, h, d, material, x, y, z) => {
@@ -191,7 +191,8 @@ export function buildHouse(config, level = config.levels[0]) {
     if (o.type === 'door') {
       // Interior walls are cut low for the camera, so an interior leaf is cut with them.
       const height = exterior ? Math.min(2.08, H - 0.04) : Hi;
-      addBox(pivot, len - 0.06, height - 0.03, 0.045, doorLeafMat, len / 2, 0.015, 0);
+      unit.hit = addBox(pivot, len - 0.06, height - 0.03, 0.045, doorLeafMat, len / 2, 0.015, 0);
+      unit.hit.userData = { kind: 'opening', id: o.id };
       const panelH = Math.max(0.18, height * 0.32);
       for (const z of [0.033, -0.033]) {
         addBox(pivot, len - 0.26, panelH, 0.018, doorPanelMat, len / 2, height * 0.58, z);
@@ -212,6 +213,8 @@ export function buildHouse(config, level = config.levels[0]) {
       const sashW = len / 2;
       const sashGlass = addBox(pivot, sashW - 0.05, head - sill - 0.05, 0.025, glass, sashW / 2, sill + 0.025, 0);
       sashGlass.castShadow = false;
+      unit.hit = sashGlass;
+      sashGlass.userData = { kind: 'opening', id: o.id };
       addBox(pivot, 0.05, head - sill, 0.065, frame, 0.025, sill, 0);
       addBox(pivot, 0.05, head - sill, 0.065, frame, sashW - 0.025, sill, 0);
       addBox(pivot, sashW, 0.05, 0.065, frame, sashW / 2, sill, 0);
@@ -236,13 +239,39 @@ export function buildHouse(config, level = config.levels[0]) {
       }
     }
 
+    {
+      // A small bead on the frame's inside face: amber while open, grey while the
+      // sensor has not reported (or is offline), hidden while closed.
+      const beadGroup = new THREE.Group();
+      beadGroup.position.copy(pivot.position);
+      beadGroup.rotation.y = base;
+      parent.add(beadGroup);
+      const top = o.type === 'door' ? (exterior ? Math.min(2.08, H - 0.04) : Hi) : o.head;
+      unit.bead = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12),
+        mat('#ffb46b', { rough: 0.4, emissive: '#ff9a3c', emissiveIntensity: 0.9 }));
+      unit.bead.position.set(len - 0.09, top - 0.13, 0.075);
+      beadGroup.add(unit.bead);
+    }
+
     unit.apply = () => {
       pivot.rotation.y = base - unit.swing * unit.open;
-      const shown = unit.blind * unit.slats.length;
-      unit.slats.forEach((slat, i) => { slat.visible = i < shown; });
+      // The curtain unrolls from the housing: every slat travels downwards with
+      // the bottom bar and new slats emerge at the top, never the other way.
+      const bottomY = unit.head - unit.blind * (unit.head - unit.sill);
+      unit.slats.forEach((slat, i) => {
+        const y = bottomY + i * 0.085;
+        slat.visible = unit.blind > 0.005 && y < unit.head - 0.03;
+        slat.position.y = y;
+      });
       if (unit.bottomBar) {
         unit.bottomBar.visible = unit.blind > 0.005;
-        unit.bottomBar.position.y = unit.head - 0.05 - unit.blind * (unit.head - unit.sill - 0.02);
+        unit.bottomBar.position.y = bottomY - 0.05;
+      }
+      if (unit.bead) {
+        unit.bead.visible = !unit.known || unit.targetOpen === 1;
+        unit.bead.material = unit.known
+          ? mat('#ffb46b', { rough: 0.4, emissive: '#ff9a3c', emissiveIntensity: 0.9 })
+          : mat('#8b93a7', { rough: 0.6 });
       }
     };
     unit.apply();
@@ -258,6 +287,7 @@ export function buildHouse(config, level = config.levels[0]) {
       if (instant || unit.open === unit.targetOpen) { unit.open = unit.targetOpen; unit.anim = null; }
       else unit.anim = { from: unit.open, to: unit.targetOpen, t: 0, dur: 0.75 };
     }
+    if (patch.known != null) unit.known = Boolean(patch.known);
     if (patch.blind != null) {
       unit.targetBlind = Math.min(1, Math.max(0, patch.blind));
       if (instant) unit.blind = unit.targetBlind;
@@ -272,7 +302,7 @@ export function buildHouse(config, level = config.levels[0]) {
     return {
       id, type: unit.type, open: unit.targetOpen === 1, openAmount: unit.open,
       blind: unit.blind, targetBlind: unit.targetBlind,
-      moving: !!unit.anim || unit.blind !== unit.targetBlind,
+      moving: !!unit.anim || unit.blind !== unit.targetBlind, known: unit.known,
     };
   }
 
@@ -352,6 +382,7 @@ export function buildHouse(config, level = config.levels[0]) {
     /** Whether the outer walls facing (nx, nz) are standing (not cut away for the camera). */
     setOpening,
     openingState,
+    openingHits: [...openingUnits.values()].map((u) => u.hit).filter(Boolean),
     standing(nx, nz) { const side = sides.get(`${nx},${nz}`); return !side || side.up > 0.5; },
     // The camera looks from (dx, dz), a horizontal unit vector. The first call sets the walls at once.
     view(dx, dz) {

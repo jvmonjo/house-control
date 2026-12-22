@@ -154,6 +154,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       ...[...lights.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...acs.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...cameras.values()].filter((u) => u.group.visible).map((u) => u.hit),
+      ...floors.get(level.id).house.openingHits,
       ...floors.get(level.id).house.floors,
     ];
     assignShadows();
@@ -257,6 +258,12 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       const r = config.rooms.find((x) => x.id === f.id);
       box = new THREE.Box3(new THREE.Vector3(r.x, y, r.z), new THREE.Vector3(r.x + r.w, y + H * 0.75, r.z + r.d));
       fill = 0.84;
+    } else if (f?.kind === 'opening') {
+      const cfg = (config.openings || []).find((o) => o.id === f.id);
+      const mx = (cfg.from[0] + cfg.to[0]) / 2;
+      const mz = (cfg.from[1] + cfg.to[1]) / 2;
+      box = new THREE.Box3(new THREE.Vector3(mx - 1.6, y, mz - 1.6), new THREE.Vector3(mx + 1.6, y + H * 0.8, mz + 1.6));
+      fill = 0.88;
     } else if (f?.kind === 'camera') {
       // The camera and the part of its room it looks at.
       const unit = cameras.get(f.id);
@@ -396,6 +403,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     for (const [id, unit] of cameras) unit.apply(store.state.cameras[id], opts);
     for (const [id, unit] of vacuums) unit.apply(vacuumState(id), opts);
     for (const [id, unit] of tvs) unit.apply(store.state.tvs[id], opts);
+    for (const cfg of config.openings || []) {
+      const st = store.state.openings?.[cfg.id];
+      if (st) for (const { house } of floors.values()) house.setOpening(cfg.id, st, { instant: Boolean(opts.instant) });
+    }
     setFestive(store.state.festive);
     wake();
   }
@@ -411,6 +422,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     else if (change.type === 'vacuum') {
       const unit = vacuums.get(change.id);
       if (change.locate) unit?.locate(); else unit?.apply(vacuumState(change.id));
+    }
+    else if (change.type === 'opening') {
+      const st = store.state.openings[change.id];
+      for (const { house } of floors.values()) house.setOpening(change.id, st);
     }
     else if (change.type === 'light') lights.get(change.id).apply(store.state.lights[change.id]);
     else if (change.type === 'ac') acs.get(change.id).apply(store.state.acs[change.id]);
@@ -437,6 +452,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   function unitOf(t) {
+    if (t?.kind === 'opening') {
+      const hit = floors.get(level.id)?.house.openingHits.find((m) => m.userData.id === t.id);
+      return hit ? { hoverGoal: 0, anchor: (v) => hit.getWorldPosition(v) } : null;
+    }
     return t?.kind === 'light' ? lights.get(t.id) : t?.kind === 'ac' ? acs.get(t.id) : t?.kind === 'camera' ? cameras.get(t.id)
       : t?.kind === 'vacuum' ? vacuums.get(t.id) : t?.kind === 'tv' ? tvs.get(t.id) : null;
   }
@@ -784,7 +803,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       else rig.pan.copy(home.pan);
       rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
         : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id)) : home.az, rig.goal.az);
-      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
+      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'opening' ? 38 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
       for (const [id, unit] of cameras) unit.showCone(next?.kind === 'camera' && next.id === id);
       frameGoal();
       reportView();
@@ -882,7 +901,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   // The floor a room, a lamp or an AC is on.
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
-    return (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
+    return t.kind === 'opening' ? (config.openings || []).find((o) => o.id === t.id)?.level
+      : (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
   }
 
   syncAll({ instant: true });
