@@ -72,6 +72,7 @@ async function boot() {
   let world;
   const panel = createPanel(app, config, store, {
     onFocus: (target) => world?.focus(target),
+    onControlsToggle: () => applyInsets(),
     onMenu: (anchor, reason) => {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
@@ -143,10 +144,14 @@ async function boot() {
   // The floor buttons of a home on several floors sit under the model: it moves up clear of them.
   const floorsInset = config.levels.length > 1 ? 44 : 0;
   function applyInsets() {
-    if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' ? 36 : 0) + floorsInset);
+    if (!world) return;
+    // With the controls hidden the plan owns the whole screen: nothing
+    // covers its foot but the floor buttons of a multi-floor home.
+    const hidden = panel.controlsHidden;
+    if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' && !hidden ? 36 : 0) + floorsInset);
     else if (isBridge && layout?.kind === 'split') world.setInsets(72 + safeAreaTop(), 20 + floorsInset);
-    else if (isBridge) world.setInsets(STAGE_INSETS[0] + safeAreaTop(), STAGE_INSETS[1] + floorsInset);
-    else world.setInsets(STAGE_INSETS[0], STAGE_INSETS[1] + floorsInset);
+    else if (isBridge) world.setInsets(STAGE_INSETS[0] + safeAreaTop(), (hidden ? 20 : STAGE_INSETS[1]) + floorsInset);
+    else world.setInsets(STAGE_INSETS[0], (hidden ? 20 : STAGE_INSETS[1]) + floorsInset);
   }
   applyInsets();
   new ResizeObserver(() => (isPhone || isBridge ? applyInsets() : world.resize())).observe(panel.canvas);

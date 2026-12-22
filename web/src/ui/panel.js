@@ -14,6 +14,7 @@ import { t, tc, tn, formatDuration, formatNumber } from '../i18n.js';
 import { haptic, isPhone, isNativeShell, bridgePermissions, post } from '../bridge.js';
 import { createCameraFeeds, cameraSheet, cameraTile } from './camera.js';
 import { christmasSeason } from '../config.js';
+import { confirmBulkAction, bulkConfirmKind, controlsHiddenFromStorage, controlsStorageValue } from './bulk-actions.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
 
@@ -56,9 +57,11 @@ function acTemperatureColor(target, cfg) {
   return tmp.set('#1c4fc0').lerp(new THREE.Color('#8a3d12'), f).clone();
 }
 
-export function createPanel(root, config, store, { onFocus, onMenu }) {
+export function createPanel(root, config, store, { onFocus, onMenu, onControlsToggle }) {
   const { state } = store;
-  const ui = { room: 'all', sheet: null, level: config.levels[0].id };
+  const controlsKey = `house.controls:${config.name}`;
+  const storedControls = () => { try { return localStorage.getItem(controlsKey); } catch { return null; } };
+  const ui = { room: 'all', sheet: null, level: config.levels[0].id, controlsHidden: controlsHiddenFromStorage(storedControls()) };
   let world = null;
   const roomName = new Map(config.rooms.map((r) => [r.id, r.name]));
   const roomLevel = new Map(config.rooms.map((r) => [r.id, r.level]));
@@ -71,6 +74,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const homeSub = h('div.home-sub');
   const power = h('button.round.power', { title: t('Everything on / off'), 'aria-label': t('Toggle everything'), onclick: toggleEverything }, icon('power', 21, 2.2));
   const gear = h('button.round', { title: t('Settings and floor plans'), 'aria-label': t('Settings and floor plans'), onclick: () => onMenu(gear) }, icon('settings', 17));
+  // Give the floor plan the whole screen: hides the control panel below it.
+  const controlsToggle = h('button.round.controls-toggle', { onclick: () => toggleControls() });
   // Shown while an AI assistant has a link to this home (AI Access on the Mac).
   const aiBadge = h('button.ai-badge', { hidden: true, title: t('An AI assistant has access — click to manage'), 'aria-label': t('AI access'),
     onclick: () => onMenu(aiBadge, 'agent') }, icon('sparkles', 13, 2.2), h('span', t('AI')));
@@ -88,6 +93,44 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const sheet = h('section.sheet.hidden');
   sheet.inert = true;
   const toastEl = h('div.panel-toast');
+
+  // The confirmation in front of every "all the lights" action: one stray tap
+  // on the header power button must not light the whole home at night.
+  const confirmTitle = h('div.confirm-title');
+  const confirmBody = h('div.confirm-body');
+  const confirmCancel = h('button.confirm-btn', { type: 'button' }, t('Cancel'));
+  const confirmOk = h('button.confirm-btn.primary', { type: 'button' });
+  const confirmDialog = h('div.confirm-backdrop.hidden',
+    h('div.confirm-card', { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'confirm-title' },
+      confirmTitle, confirmBody,
+      h('div.confirm-actions', confirmCancel, confirmOk)));
+  confirmTitle.id = 'confirm-title';
+  confirmDialog.inert = true;
+  let confirmResolve = null;
+  function settleConfirm(answer) {
+    if (!confirmResolve) return;
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    confirmDialog.classList.add('hidden');
+    confirmDialog.inert = true;
+    resolve(answer);
+  }
+  confirmCancel.onclick = () => settleConfirm(false);
+  confirmOk.onclick = () => settleConfirm(true);
+  confirmDialog.addEventListener('pointerdown', (ev) => { if (ev.target === confirmDialog) settleConfirm(false); });
+  /** Ask before a bulk action; resolves true only on the confirm button. */
+  function askConfirm({ title, body = '', okLabel }) {
+    settleConfirm(false); // never stack two confirmations
+    confirmTitle.textContent = title;
+    confirmBody.textContent = body;
+    confirmBody.hidden = !body;
+    confirmOk.textContent = okLabel;
+    confirmDialog.classList.remove('hidden');
+    confirmDialog.inert = false;
+    haptic('tick');
+    confirmCancel.focus();
+    return new Promise((resolve) => { confirmResolve = resolve; });
+  }
 
   // A home on several floors: one button per floor under the 3D model, lowest first.
   const floorButtons = new Map();
@@ -112,8 +155,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     h('header.top',
       h('div.home', h('div.home-badge', icon('home', 17)),
         h('div', h('div.home-name', config.name), homeSub)),
-      aiBadge, gear, power),
-    tooltip, panel, sheet, toastEl);
+      aiBadge, controlsToggle, gear, power),
+    tooltip, panel, sheet, toastEl, confirmDialog);
   const card = h('div.card.booting', h('div.notch'), clip);
   root.replaceChildren(card);
 
@@ -174,21 +217,76 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     return ui.room === 'all' || cfg.room === ui.room;
   }
 
-  function bulk(on) {
-    haptic('medium');
-    if (ui.room === 'all') { store.setAllLights(on); return; }
-    for (const l of config.lights) if (l.room === ui.room) store.setLight(l.id, { on });
+  /* ---------- controls shown / hidden ---------- */
+
+  function applyControlsVisibility() {
+    const hidden = ui.controlsHidden;
+    card.classList.toggle('controls-hidden', hidden);
+    if (!ui.sheet) {
+      panel.classList.toggle('hidden', hidden);
+      panel.inert = hidden;
+    }
+    const label = hidden ? t('Show controls') : t('Hide controls');
+    controlsToggle.title = label;
+    controlsToggle.setAttribute('aria-label', label);
+    controlsToggle.setAttribute('aria-pressed', String(hidden));
+    controlsToggle.classList.toggle('active', hidden);
+    controlsToggle.replaceChildren(icon(hidden ? 'collapse' : 'expand', 17, 2.1));
+    fitSheet();
   }
 
-  function toggleEverything() {
-    haptic('heavy');
-    const anyOn = Object.values(state.lights).some((l) => l.on) || Object.values(state.acs).some((a) => a.on);
-    if (anyOn) {
-      store.setAllLights(false);
-      for (const id of Object.keys(state.acs)) store.setAC(id, { on: false });
-    } else {
-      store.setAllLights(true);
-    }
+  function toggleControls() {
+    haptic('tick');
+    ui.controlsHidden = !ui.controlsHidden;
+    try { localStorage.setItem(controlsKey, controlsStorageValue(ui.controlsHidden)); } catch { /* private mode */ }
+    applyControlsVisibility();
+    onControlsToggle?.(ui.controlsHidden);
+  }
+
+  /* ---------- everything on / off, confirmed ---------- */
+
+  const CONFIRM_TEXT = {
+    'lights-on': () => ({ title: t('Turn all lights on?'), okLabel: t('Turn on') }),
+    'lights-off': () => ({ title: t('Turn all lights off?'), okLabel: t('Turn off') }),
+    'all-on': () => ({ title: t('Turn all lights on?'), okLabel: t('Turn on') }),
+    'all-off': () => ({ title: t('Turn all lights off?'), okLabel: t('Turn off') }),
+    'all-off-ac': () => ({
+      title: t('Turn all lights off?'),
+      body: t('The air conditioning will also turn off.'),
+      okLabel: t('Turn off'),
+    }),
+  };
+
+  async function bulk(on) {
+    const room = ui.room;
+    const ran = await confirmBulkAction(
+      () => askConfirm({
+        ...CONFIRM_TEXT[bulkConfirmKind({ on, scope: 'lights' })](),
+        ...(room === 'all' ? {} : { body: t('Only the lights in {room}.', { room: roomName.get(room) }) }),
+      }),
+      () => {
+        if (room === 'all') { store.setAllLights(on); return; }
+        for (const l of config.lights) if (l.room === room) store.setLight(l.id, { on });
+      },
+    );
+    if (ran) haptic('medium');
+  }
+
+  async function toggleEverything() {
+    const acsOn = Object.values(state.acs).filter((a) => a.on).length;
+    const anyOn = Object.values(state.lights).some((l) => l.on) || acsOn > 0;
+    const ran = await confirmBulkAction(
+      () => askConfirm(CONFIRM_TEXT[bulkConfirmKind({ on: !anyOn, scope: 'everything', acsOn })]()),
+      () => {
+        if (anyOn) {
+          store.setAllLights(false);
+          for (const id of Object.keys(state.acs)) store.setAC(id, { on: false });
+        } else {
+          store.setAllLights(true);
+        }
+      },
+    );
+    if (ran) haptic('heavy');
   }
 
   /* ---------- tiles ---------- */
@@ -407,8 +505,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     sheetView?.dispose?.();
     sheetView = null;
     sheet.classList.add('hidden');
-    panel.classList.remove('hidden');
-    panel.inert = false;
+    panel.classList.toggle('hidden', ui.controlsHidden);
+    panel.inert = ui.controlsHidden;
     sheet.inert = true;
     card.classList.remove('detail');
     fitSheet();
@@ -434,7 +532,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   }
   function fitStage() {
     const html = document.documentElement;
-    const own = isPhone && ui.sheet && !html.classList.contains('split') && !html.classList.contains('table')
+    const own = isPhone && ui.sheet && !ui.controlsHidden && !html.classList.contains('split') && !html.classList.contains('table')
       && !html.style.getPropertyValue('--split-start');
     card.style.removeProperty('--stage-h');
     if (!own) { fitted = null; return; }
@@ -809,10 +907,14 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   store.on(() => update());
   window.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
+    if (confirmResolve) { settleConfirm(false); return; }
     if (sheetView?.back?.()) return;
     if (!closeSheet()) onMenu(null, 'escape');
   });
 
+  // Restore the remembered controls visibility synchronously, before the
+  // first paint, so reloading never flashes the panel the user hid.
+  applyControlsVisibility();
   layoutTiles();
   update();
 
@@ -829,6 +931,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     selectRoom,
     toggleLight,
     get room() { return ui.room; },
+    get controlsHidden() { return ui.controlsHidden; },
+    toggleControls,
     setNotch(x) { card.style.setProperty('--notch-x', `${x}px`); },
     setAgentLive(live) { aiBadge.hidden = !live; },
     /** Where the controls start changed: an open sheet takes the room it needs again. */
