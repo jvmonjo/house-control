@@ -175,10 +175,10 @@ export function buildHouse(config, level = config.levels[0]) {
     const unit = {
       id: o.id, type: o.type, pivot, base,
       swing: o.type === 'door' ? 1.85 : 1.15,
-      open: o.open ? 1 : 0, targetOpen: o.open ? 1 : 0, anim: null,
+      openPos: [o.open ? 1 : 0, 0], targetOpen: [o.open ? 1 : 0, 0], anims: [null, null],
       blindPos: [o.blindPos || 0, o.blindPos2 || 0],
       targetBlinds: [o.blindPos || 0, o.blindPos2 || 0],
-      curtains: [], sash2: null, sill: o.sill, head: o.head, known: true, hit: null, bead: null,
+      curtains: [], sash2: null, sill: o.sill, head: o.head, known: true, known2: true, hit: null, bead: null,
     };
 
     const addBox = (group, w, h, d, material, x, y, z) => {
@@ -280,8 +280,8 @@ export function buildHouse(config, level = config.levels[0]) {
     }
 
     unit.apply = () => {
-      pivot.rotation.y = base - unit.swing * unit.open;
-      if (unit.sash2) unit.sash2.rotation.y = unit.swing * unit.open;
+      pivot.rotation.y = base - unit.swing * unit.openPos[0];
+      if (unit.sash2) unit.sash2.rotation.y = unit.swing * unit.openPos[1];
       // Each curtain unrolls from the housing: every slat travels downwards
       // with the bottom bar and new slats emerge at the top, never the other way.
       unit.curtains.forEach((curtain, c) => {
@@ -296,8 +296,10 @@ export function buildHouse(config, level = config.levels[0]) {
         curtain.bottomBar.position.y = bottomY - 0.05;
       });
       if (unit.bead) {
-        unit.bead.visible = !unit.known || unit.targetOpen === 1;
-        unit.bead.material = unit.known
+        const anyOpen = unit.targetOpen.some((v) => v === 1);
+        const allKnown = unit.known && unit.known2;
+        unit.bead.visible = !allKnown || anyOpen;
+        unit.bead.material = allKnown || anyOpen
           ? mat('#ffb46b', { rough: 0.4, emissive: '#ff9a3c', emissiveIntensity: 0.9 })
           : mat('#8b93a7', { rough: 0.6 });
       }
@@ -310,12 +312,15 @@ export function buildHouse(config, level = config.levels[0]) {
   function setOpening(id, patch = {}, { instant = false } = {}) {
     const unit = openingUnits.get(id);
     if (!unit) return null;
-    if (patch.open != null) {
-      unit.targetOpen = patch.open ? 1 : 0;
-      if (instant || unit.open === unit.targetOpen) { unit.open = unit.targetOpen; unit.anim = null; }
-      else unit.anim = { from: unit.open, to: unit.targetOpen, t: 0, dur: 0.75 };
+    for (const [key, i] of [['open', 0], ['open2', 1]]) {
+      if (patch[key] == null) continue;
+      unit.targetOpen[i] = patch[key] ? 1 : 0;
+      if (instant || unit.openPos[i] === unit.targetOpen[i]) {
+        unit.openPos[i] = unit.targetOpen[i]; unit.anims[i] = null;
+      } else unit.anims[i] = { from: unit.openPos[i], to: unit.targetOpen[i], t: 0, dur: 0.75 };
     }
     if (patch.known != null) unit.known = Boolean(patch.known);
+    if (patch.known2 != null) unit.known2 = Boolean(patch.known2);
     if (patch.blind != null) {
       unit.targetBlinds[0] = Math.min(1, Math.max(0, patch.blind));
       if (instant) unit.blindPos[0] = unit.targetBlinds[0];
@@ -332,10 +337,11 @@ export function buildHouse(config, level = config.levels[0]) {
     const unit = openingUnits.get(id);
     if (!unit) return null;
     return {
-      id, type: unit.type, open: unit.targetOpen === 1, openAmount: unit.open,
+      id, type: unit.type, open: unit.targetOpen[0] === 1, openAmount: unit.openPos[0],
+      open2: unit.targetOpen[1] === 1, openAmount2: unit.openPos[1],
       blind: unit.blindPos[0], targetBlind: unit.targetBlinds[0],
       blind2: unit.blindPos[1], targetBlind2: unit.targetBlinds[1],
-      moving: !!unit.anim || unit.blindPos.some((v, i) => v !== unit.targetBlinds[i]),
+      moving: unit.anims.some(Boolean) || unit.blindPos.some((v, i) => v !== unit.targetBlinds[i]),
       known: unit.known,
     };
   }
@@ -433,11 +439,13 @@ export function buildHouse(config, level = config.levels[0]) {
       let stopped = false;
       for (const unit of openingUnits.values()) {
         let changed = false;
-        if (unit.anim) {
-          unit.anim.t += dt;
-          const k = Math.min(1, unit.anim.t / unit.anim.dur);
-          unit.open = unit.anim.from + (unit.anim.to - unit.anim.from) * easeInOut(k);
-          if (k >= 1) { unit.anim = null; stopped = true; } else moving = true;
+        for (let i = 0; i < 2; i++) {
+          const anim = unit.anims[i];
+          if (!anim) continue;
+          anim.t += dt;
+          const k = Math.min(1, anim.t / anim.dur);
+          unit.openPos[i] = anim.from + (anim.to - anim.from) * easeInOut(k);
+          if (k >= 1) { unit.anims[i] = null; stopped = true; } else moving = true;
           changed = true;
         }
         for (let c = 0; c < unit.curtains.length; c++) {

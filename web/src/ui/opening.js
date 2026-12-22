@@ -17,8 +17,16 @@ const blindWord = (pos, known) => {
 };
 
 /** "Open", "Closed", "Unknown", plus the blind position(s) when there are any. */
+const sashWord = (open, known, online) => (online === false ? t('offline')
+  : !known ? t('unknown') : open ? t('open') : t('closed'));
+
 export function openingStatus(cfg, s) {
-  const base = s.online === false ? t('Offline') : !s.known ? t('Unknown') : s.open ? t('Open') : t('Closed');
+  const base = cfg.panes === 2
+    ? t('Left {left} · Right {right}', {
+      left: sashWord(s.open, s.known, s.online),
+      right: sashWord(s.open2, s.known2, s.online2),
+    })
+    : s.online === false ? t('Offline') : !s.known ? t('Unknown') : s.open ? t('Open') : t('Closed');
   if (!cfg.blinds) return base;
   if (cfg.blinds === 1) return `${base} · ${t('Blind {state}', { state: blindWord(s.blind, s.blindKnown) })}`;
   return `${base} · ${t('Blinds {left} / {right}', {
@@ -36,8 +44,8 @@ export function openingTile({ store, cfg, open, roomLabel }) {
     el, cfg, kind: 'opening',
     update() {
       const s = store.state.openings[cfg.id];
-      el.classList.toggle('on', s.known && s.open);
-      el.classList.toggle('offline', s.online === false || !s.known);
+      el.classList.toggle('on', (s.known && s.open) || (s.known2 && s.open2));
+      el.classList.toggle('offline', s.online === false || !s.known || (cfg.panes === 2 && !s.known2));
       el.style.setProperty('--c', OPENING_COLOR);
       const where = roomLabel();
       sub.textContent = where ? `${openingStatus(cfg, s)} · ${where}` : openingStatus(cfg, s);
@@ -57,12 +65,23 @@ export function openingSheet({ store, id, head }) {
 
   // An unlinked opening is simulated: this switch is the sensor that is not there.
   // A linked one's state belongs to its sensor alone, so there is no switch.
-  let simBtn = null;
-  if (!cfg.link) {
-    simBtn = h('button.toggle-chip', {
-      onclick: () => { haptic('light'); store.simulateOpening(id, !s().open); },
-    }, icon(cfg.type === 'door' ? 'door' : 'window', 17), t('Simulated open'), h('span.switch'));
-    nodes.push(h('div.opening-actions', simBtn));
+  // One simulated switch per unlinked sash (left/right on a double window).
+  const simBtns = [];
+  const simSection = (index, label) => {
+    const key = index === 1 ? 'open2' : 'open';
+    const btn = h('button.toggle-chip', {
+      onclick: () => { haptic('light'); store.simulateOpening(id, !s()[key], index); },
+    }, icon(cfg.type === 'door' ? 'door' : 'window', 17), label, h('span.switch'));
+    simBtns.push({ btn, key });
+    return btn;
+  };
+  if (cfg.panes === 2) {
+    const row = [];
+    if (!cfg.link) row.push(simSection(0, t('Left simulated open')));
+    if (!cfg.link2) row.push(simSection(1, t('Right simulated open')));
+    if (row.length) nodes.push(h('div.opening-actions', ...row));
+  } else if (!cfg.link) {
+    nodes.push(h('div.opening-actions', simSection(0, t('Simulated open'))));
   }
 
   // One control set per blind (left/right on a two-blind window), plus a
@@ -115,13 +134,18 @@ export function openingSheet({ store, id, head }) {
     update() {
       const cur = s();
       sub.textContent = openingStatus(cfg, cur);
-      stateLine.textContent = cur.online === false ? t('Sensor offline')
-        : !cur.known ? t('Waiting for the sensor…')
-          : cur.open ? t('Open') : t('Closed');
-      stateLine.classList.toggle('open', cur.known && cur.open);
-      if (simBtn) simBtn.classList.toggle('on', cur.open);
+      stateLine.textContent = cfg.panes === 2
+        ? t('Left {left} · Right {right}', {
+          left: sashWord(cur.open, cur.known, cur.online),
+          right: sashWord(cur.open2, cur.known2, cur.online2),
+        })
+        : cur.online === false ? t('Sensor offline')
+          : !cur.known ? t('Waiting for the sensor…')
+            : cur.open ? t('Open') : t('Closed');
+      stateLine.classList.toggle('open', (cur.known && cur.open) || (cur.known2 && cur.open2));
+      for (const { btn, key } of simBtns) btn.classList.toggle('on', cur[key]);
       for (const c of blindControls) c.update(cur);
-      note.textContent = cfg.link
+      note.textContent = cfg.link || cfg.link2
         ? t('State from its contact sensor. Doors and windows are only shown, never opened from here.')
         : t('Simulated. Link a contact sensor in the editor to show the real state.');
     },

@@ -345,6 +345,47 @@ test('hub: double window merges two covers and routes commands by index', async 
   }
 });
 
+test('hub: double window merges two contact sensors, right unavailable is unknown', async () => {
+  let rightOnline = true;
+  const ha = fakeService('homeassistant', {
+    read: async () => ({
+      'binary_sensor.window_left': { online: true, contact: { open: true } },
+      'binary_sensor.window_right': rightOnline
+        ? { online: true, contact: { open: false } }
+        : { online: false, contact: { online: false } },
+    }),
+  });
+  const hub = createHub({ pollIntervalMs: 0, services: { homeassistant: ha } });
+  try {
+    hub.setLinks({
+      openings: [{
+        id: 'window.double', type: 'window', panes: 2,
+        link: { service: 'homeassistant', id: 'binary_sensor.window_left' },
+        link2: { service: 'homeassistant', id: 'binary_sensor.window_right' },
+      }],
+    });
+    assert.deepEqual(
+      ha.watched.at(-1).sort(),
+      ['binary_sensor.window_left', 'binary_sensor.window_right'],
+    );
+
+    let update = await hub.poll();
+    assert.deepEqual(update.openings['window.double'], {
+      online: true, open: true, known: true,
+      online2: true, open2: false, known2: true,
+    });
+
+    rightOnline = false;
+    update = await hub.poll();
+    assert.deepEqual(update.openings['window.double'], {
+      online: true, open: true, known: true,
+      online2: false, known2: false,
+    });
+  } finally {
+    hub.dispose();
+  }
+});
+
 test('aqara contact sensors map to contact devices with open state', async () => {
   const { mapAqaraDevice, mapAqaraReading } = await import('../src/services/aqara.js');
   for (const model of ['lumi.sensor_magnet.aq2', 'lumi.magnet.acn001', 'lumi.magnet.agl02']) {

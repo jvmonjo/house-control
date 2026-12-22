@@ -111,16 +111,18 @@ export function createHub({
         }
       }
 
-      // Openings carry a contact sensor link that only reports the door/window
-      // state, plus up to two cover links driving its blinds (a double window
-      // may have one blind over both panes or one per pane). Any of them may be
+      // Openings carry contact sensor links that only report the door/window
+      // state — one, or two on a double window (link = left, link2 = right) —
+      // plus up to two cover links driving its blinds. Any of them may be
       // present on its own; an opening with none is simulated and unlinked.
       // `blinds: 0|1|2` says how many covers count; legacy `blind: true` is 1.
       for (const item of Array.isArray(plan.openings) ? plan.openings : []) {
         if (!item?.id || item.type === 'open') continue; // open passages have no state
-        const sensorLink = item.link?.service && item.link?.id
-          ? { service: item.link.service, id: item.link.id }
-          : null;
+        const sensorOf = (link) => (link?.service && link?.id
+          ? { service: link.service, id: link.id }
+          : null);
+        const sensors = [sensorOf(item.link), sensorOf(item.link2)];
+        const sensorLink = sensors[0];
         const blindCount = [0, 1, 2].includes(item.blinds)
           ? item.blinds
           : (item.blind === true || item.blindLink ? 1 : 0);
@@ -131,15 +133,18 @@ export function createHub({
           blindCount >= 1 ? coverLink(item.blindLink) : null,
           blindCount >= 2 ? coverLink(item.blindLink2) : null,
         ];
-        if (!sensorLink && !blinds.some(Boolean)) continue;
+        if (!sensors.some(Boolean) && !blinds.some(Boolean)) continue;
         links.set(item.id, {
           kind: 'opening',
           service: sensorLink?.service || '',
           id: sensorLink?.id || '',
           sensor: null,
+          sensors,
           blinds,
         });
-        if (sensorLink && watchByService[sensorLink.service]) watchByService[sensorLink.service].add(sensorLink.id);
+        for (const sensor of sensors) {
+          if (sensor && watchByService[sensor.service]) watchByService[sensor.service].add(sensor.id);
+        }
         for (const blind of blinds) {
           if (blind && watchByService[blind.service]) watchByService[blind.service].add(blind.id);
         }
@@ -155,6 +160,7 @@ export function createHub({
     for (const link of links.values()) {
       if (link.id && serviceMap[link.service]?.isConnected()) return true;
       if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) return true;
+      if (link.sensors?.some((sensor) => sensor && serviceMap[sensor.service]?.isConnected())) return true;
       if (link.blinds?.some((blind) => blind && serviceMap[blind.service]?.isConnected())) return true;
     }
     return false;
@@ -239,6 +245,23 @@ export function createHub({
             entry.known = false;
           }
         }
+        // The second pane's sensor reports under the same names suffixed 2,
+        // with the same honesty: unavailable or silent means unknown.
+        const sensor2 = link.sensors?.[1];
+        if (sensor2) {
+          const reading2 = readings[sensor2.service]?.[sensor2.id];
+          if (reading2) {
+            entry.online2 = reading2.online !== false;
+            if (entry.online2 && typeof reading2.contact?.open === 'boolean') {
+              entry.open2 = reading2.contact.open;
+              entry.known2 = true;
+            } else {
+              entry.known2 = false;
+            }
+          } else if (readings[sensor2.service]) {
+            entry.known2 = false;
+          }
+        }
         // Each cover reports under its own fields: blind/blindKnown/moving/
         // blindOnline for the first, the same names suffixed 2 for the second.
         (link.blinds || []).forEach((blind, index) => {
@@ -288,6 +311,12 @@ export function createHub({
           if (link.sensor && serviceMap[link.sensor.service]?.isConnected()) {
             if (!neededByService.has(link.sensor.service)) neededByService.set(link.sensor.service, new Set());
             neededByService.get(link.sensor.service).add(link.sensor.id);
+          }
+          for (const sensor of link.sensors || []) {
+            if (sensor && serviceMap[sensor.service]?.isConnected()) {
+              if (!neededByService.has(sensor.service)) neededByService.set(sensor.service, new Set());
+              neededByService.get(sensor.service).add(sensor.id);
+            }
           }
           for (const blind of link.blinds || []) {
             if (blind && serviceMap[blind.service]?.isConnected()) {

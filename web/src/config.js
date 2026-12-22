@@ -264,6 +264,7 @@ export function normalize(raw) {
         : o.blinds === 2 ? 2
         : o.blinds === 1 || o.blind === true ? 1 : 0,
       link: linkOf(o.link),
+      link2: type === 'window' && o.panes === 2 ? linkOf(o.link2) : null,
       blindLink: linkOf(o.blindLink),
       blindLink2: linkOf(o.blindLink2),
       open: o.open === true,
