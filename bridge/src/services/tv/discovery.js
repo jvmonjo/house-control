@@ -112,6 +112,8 @@ export function mergeFoundTVs(found) {
     if (twin) {
       twin.castHost = cast.host;
       twin.model = twin.model ?? cast.model;
+      // A fallback Android TV has only the generic name; keep the Cast name.
+      if (twin.name === kindTitle(twin.kind) && cast.name !== kindTitle('cast')) twin.name = cast.name;
     } else {
       leftoverCasts.push(cast);
     }
@@ -313,10 +315,12 @@ export function mdnsBrowse(serviceType, seconds = 2, keep = () => true) {
     const addrs = new Map(); // hostLower -> ip
 
     let closed = false;
+    let repeatTimer = null;
     const finish = () => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      if (repeatTimer) clearInterval(repeatTimer);
       try { socket.close(); } catch { /* ignore */ }
       const out = [];
       for (const inst of instances) {
@@ -355,7 +359,14 @@ export function mdnsBrowse(serviceType, seconds = 2, keep = () => true) {
         socket.addMembership('224.0.0.251', address || undefined);
       } catch { if (address) return finish(); }
       const query = buildPtrQuery(serviceType);
-      try { socket.send(query, 5353, '224.0.0.251'); } catch { /* ignore */ }
+      const sendQuery = () => {
+        if (closed) return;
+        try { socket.send(query, 5353, '224.0.0.251'); } catch { /* ignore */ }
+      };
+      sendQuery();
+      // Sleeping devices miss a single multicast query; repeat while listening.
+      repeatTimer = setInterval(sendQuery, 700);
+      repeatTimer.unref?.();
     });
   });
 }
@@ -391,18 +402,71 @@ async function describeSSDP(answer) {
   return { kind: 'lg', name, host: answer.host, maker: 'LG' };
 }
 
-export async function scanTVs(listenSeconds = 2) {
+// A Chromecast with Google TV in standby stops answering mDNS (and its Cast
+// receiver is off), yet Android TV Remote still accepts TCP on 6466. When the
+// deployment declares its household /24 (TV_LAN_PREFIX, the same prefix the
+// managed TV NIC is checked against) and mDNS found no Android TV, probe that
+// one port across the /24 with bounded concurrency instead of giving up.
+export function validLanPrefix(prefix) {
+  const octets = String(prefix || '').trim().split('.');
+  return octets.length === 3
+    && octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) <= 255);
+}
+
+export async function probeAndroidTVLan({
+  prefix = process.env.TV_LAN_PREFIX,
+  excludeHosts = [],
+  portOpenFn = portOpen,
+  concurrency = 64,
+  timeoutMs = 500,
+} = {}) {
+  if (!validLanPrefix(prefix)) return [];
+  const clean = String(prefix).trim();
+  const excluded = new Set(excludeHosts.filter(Boolean));
+  const hosts = [];
+  for (let last = 1; last <= 254; last++) {
+    const host = `${clean}.${last}`;
+    if (!excluded.has(host)) hosts.push(host);
+  }
+  const found = [];
+  let next = 0;
+  const workers = Array.from({ length: Math.min(Math.max(1, concurrency), hosts.length) }, async () => {
+    while (next < hosts.length) {
+      const host = hosts[next++];
+      if (await portOpenFn(host, 6466, timeoutMs)) {
+        found.push({ kind: 'androidtv', name: kindTitle('androidtv'), host, port: 6466 });
+      }
+    }
+  });
+  await Promise.all(workers);
+  found.sort((a, b) => a.host.localeCompare(b.host, undefined, { numeric: true }));
+  return found;
+}
+
+export async function scanTVs(listenSeconds = 3, {
+  browseFn = mdnsBrowse,
+  ssdpFn = ssdpSearch,
+  prefix = process.env.TV_LAN_PREFIX,
+  probeLanFn = probeAndroidTVLan,
+} = {}) {
   const [androidTVs, casts, airplays, companions, ssdp] = await Promise.all([
-    mdnsBrowse('_androidtvremote2._tcp', listenSeconds),
-    mdnsBrowse('_googlecast._tcp', listenSeconds),
-    mdnsBrowse('_airplay._tcp', listenSeconds, (txt) => airPlayKind(txt) != null),
-    mdnsBrowse('_companion-link._tcp', listenSeconds, (txt) => isAppleTVModel(txt.rpmd)),
-    ssdpSearch(listenSeconds),
+    browseFn('_androidtvremote2._tcp', listenSeconds),
+    browseFn('_googlecast._tcp', listenSeconds),
+    browseFn('_airplay._tcp', listenSeconds, (txt) => airPlayKind(txt) != null),
+    browseFn('_companion-link._tcp', listenSeconds, (txt) => isAppleTVModel(txt.rpmd)),
+    ssdpFn(listenSeconds),
   ]);
 
   const found = [];
   for (const tv of androidTVs) {
     found.push({ kind: 'androidtv', name: tv.name, host: tv.host, port: tv.port });
+  }
+  if (!androidTVs.length && validLanPrefix(prefix)) {
+    const own = discoveryAddress();
+    // null: a managed TV NIC is configured but has no lease; never probe via another NIC.
+    if (own !== null) {
+      found.push(...await probeLanFn({ prefix, excludeHosts: own ? [own] : [] }));
+    }
   }
   for (const cast of casts) {
     const name = cast.txt.fn || cast.name;

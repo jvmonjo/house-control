@@ -19,6 +19,9 @@ import {
   airPlayKind,
   mergeFoundTVs,
   parseSSDP,
+  probeAndroidTVLan,
+  scanTVs,
+  validLanPrefix,
 } from '../src/services/tv/discovery.js';
 import {
   parseRokuActiveApp,
@@ -527,6 +530,81 @@ test('Roku, Samsung, LG, Android TV, Wake-on-LAN, and Discovery helpers', () => 
   assert.equal(merged.length, 1);
   assert.equal(merged[0].castHost, '192.168.1.20');
   assert.equal(merged[0].model, 'BRAVIA');
+});
+
+test('Android TV discovery falls back to probing 6466 on the declared /24', async () => {
+  assert.equal(validLanPrefix('192.168.1'), true);
+  assert.equal(validLanPrefix('192.168.1.0'), false);
+  assert.equal(validLanPrefix('192.168.999'), false);
+  assert.equal(validLanPrefix(''), false);
+  assert.deepEqual(await probeAndroidTVLan({ prefix: 'nope', portOpenFn: async () => true }), []);
+
+  // Bounded concurrency, own address excluded, only 6466 answers kept.
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const probed = [];
+  const found = await probeAndroidTVLan({
+    prefix: '192.168.1',
+    excludeHosts: ['192.168.1.48'],
+    concurrency: 8,
+    portOpenFn: async (host, port) => {
+      assert.equal(port, 6466);
+      probed.push(host);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight -= 1;
+      return host === '192.168.1.51';
+    },
+  });
+  assert.equal(probed.length, 253);
+  assert.ok(!probed.includes('192.168.1.48'));
+  assert.ok(maxInFlight <= 8);
+  assert.deepEqual(found, [{ kind: 'androidtv', name: 'Android TV', host: '192.168.1.51', port: 6466 }]);
+
+  const browseEmpty = async () => [];
+  const ssdpEmpty = async () => [];
+  let probeCalls = 0;
+  const probeLanFn = async () => {
+    probeCalls += 1;
+    return [{ kind: 'androidtv', name: 'Android TV', host: '192.168.1.51', port: 6466 }];
+  };
+
+  // mDNS silent + declared prefix: fallback result is merged in.
+  const withFallback = await scanTVs(0.1, {
+    browseFn: browseEmpty, ssdpFn: ssdpEmpty, prefix: '192.168.1', probeLanFn,
+  });
+  assert.equal(probeCalls, 1);
+  assert.deepEqual(withFallback.map((tv) => [tv.kind, tv.host]), [['androidtv', '192.168.1.51']]);
+
+  // No declared prefix: never scan a subnet.
+  const noPrefix = await scanTVs(0.1, {
+    browseFn: browseEmpty, ssdpFn: ssdpEmpty, prefix: '', probeLanFn,
+  });
+  assert.equal(probeCalls, 1);
+  assert.deepEqual(noPrefix, []);
+
+  // mDNS already found an Android TV: no fallback scan.
+  const browseAndroid = async (service) => (service.startsWith('_androidtvremote2')
+    ? [{ name: 'Google TV blanc', host: '192.168.1.51', port: 6466, txt: {} }]
+    : []);
+  const viaMdns = await scanTVs(0.1, {
+    browseFn: browseAndroid, ssdpFn: ssdpEmpty, prefix: '192.168.1', probeLanFn,
+  });
+  assert.equal(probeCalls, 1);
+  assert.equal(viaMdns[0].name, 'Google TV blanc');
+
+  // A Cast answer at the same host names the generic fallback entry.
+  const browseCastOnly = async (service) => (service.startsWith('_googlecast')
+    ? [{ name: 'Google TV blanc', host: '192.168.1.51', port: 8009, txt: { fn: 'Google TV blanc', md: 'Chromecast' } }]
+    : []);
+  const castNamed = await scanTVs(0.1, {
+    browseFn: browseCastOnly, ssdpFn: ssdpEmpty, prefix: '192.168.1', probeLanFn,
+  });
+  assert.equal(castNamed.length, 1);
+  assert.equal(castNamed[0].kind, 'androidtv');
+  assert.equal(castNamed[0].name, 'Google TV blanc');
+  assert.equal(castNamed[0].castHost, '192.168.1.51');
 });
 
 // MARK: - Bridge integration, encryption at rest, backup & RBAC
