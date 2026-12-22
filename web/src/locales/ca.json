@@ -1210,5 +1210,6 @@
   "open": "oberta",
   "closed": "tancada",
   "Left simulated open": "Esquerra oberta (simulat)",
-  "Right simulated open": "Dreta oberta (simulat)"
+  "Right simulated open": "Dreta oberta (simulat)",
+  "demo|Terrace window": "Finestra de la terrassa"
 }

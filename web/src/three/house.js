@@ -213,7 +213,7 @@ export function buildHouse(config, level = config.levels[0]) {
       if (exterior) piece(s, a, b, height, H, EXT_T, wallMats, parent);
     }
 
-    if (o.type === 'window' && exterior) {
+    if (o.type === 'window') {
       const { sill, head } = o;
       const panes = o.panes === 2 ? 2 : 1;
       const sashW = len / panes;
@@ -251,7 +251,7 @@ export function buildHouse(config, level = config.levels[0]) {
         blindGroup.position.copy(pivot.position);
         blindGroup.rotation.y = base;
         group.add(blindGroup);
-        const zOut = -(EXT_T / 2 + 0.045);
+        const zOut = -(((exterior ? EXT_T : INT_T)) / 2 + 0.045);
         addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, head - 0.01, zOut);
         const step = 0.085;
         const count = Math.ceil((head - sill) / step);
@@ -397,7 +397,20 @@ export function buildHouse(config, level = config.levels[0]) {
       for (const [fa, fb, y0, y1] of bars) piece(s, fa, fb, y0, y1, 0.07, frame, parent);
       continue;
     }
-    if (type === 'window') continue; // a window in an interior wall is just a gap
+    if (type === 'window') {
+      // A window in an interior wall (a terrace enclosure, say): the sash,
+      // blinds and bead are built like an exterior one, with wall below the
+      // sill and above the head up to the cut height.
+      const { sill, head } = s.opening;
+      buildOpening(s, parent, exterior);
+      piece(s, a, b, 0, sill, t, wallMats, parent);
+      if (head < height) piece(s, a, b, head, height, t, wallMats, parent);
+      const fw = 0.05;
+      const bars = [[a, a + fw, sill, head], [b - fw, b, sill, head], [a, b, sill, sill + fw], [a, b, head - fw, head]];
+      if (s.opening.panes === 2) bars.push([(a + b) / 2 - fw / 2, (a + b) / 2 + fw / 2, sill, head]);
+      for (const [fa, fb, y0, y1] of bars) piece(s, fa, fb, y0, y1, 0.07, frame, parent);
+      continue;
+    }
 
     piece(s, a, b, 0, height, t, wallMats, parent);
     // Interior walls are drawn cut low, but lamps should still be contained by the
