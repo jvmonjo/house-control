@@ -156,6 +156,7 @@ function modelKind(model) {
   if (/^(lumi|aqara)\.light\./.test(m)) return 'light';
   if (/^(lumi|aqara)\.(switch|ctrl_neutral|ctrl_ln|relay|plug)/.test(m)) return 'switch';
   if (/^(lumi|aqara)\.(airrtc|acpartner|thermostat|aircondition)\./.test(m)) return 'ac';
+  if (/^(lumi|aqara)\.(sensor_magnet|magnet)\./.test(m)) return 'contact';
   if (/^(lumi|aqara)\.(weather|sensor_ht|airmonitor|sensor_temp|climate)\./.test(m)) return 'sensor';
   return null;
 }
@@ -234,6 +235,16 @@ export function mapAqaraDevice(dev, roomName = '') {
       max: 30,
       detail: `climate · ${model}`,
     };
+  } else if (classified === 'contact') {
+    device = {
+      id: dev.did,
+      name,
+      kind: 'contact',
+      service: 'aqara',
+      online,
+      model,
+      detail: `contact sensor · ${model}`,
+    };
   } else if (classified === 'sensor') {
     device = {
       id: dev.did,
@@ -258,8 +269,10 @@ export function mapAqaraReading(dev, resources = {}) {
     ? 'camera'
     : dev?.kind === 'ac'
       ? 'ac'
-      : dev?.kind === 'sensor'
-        ? 'sensor'
+      : dev?.kind === 'contact'
+        ? 'contact'
+        : dev?.kind === 'sensor'
+          ? 'sensor'
         : dev?.kind === 'light'
           ? 'light'
           : modelKind(model);
@@ -369,6 +382,13 @@ export function mapAqaraReading(dev, resources = {}) {
       sleep: false,
       eco: false,
     };
+    return reading;
+  }
+
+  if (classified === 'contact') {
+    // 3.1.85 is the legacy motion/contact resource: 1 while the magnet is away.
+    if (has('3.1.85')) reading.contact = { open: isOn(res['3.1.85']) };
+    else if (!online) reading.contact = { online: false };
     return reading;
   }
 
