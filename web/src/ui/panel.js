@@ -296,7 +296,9 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
 
   function lightTile(cfg) {
     const dimmable = cfg.capabilities.includes('brightness');
-    const hasSheet = cfg.capabilities.length > 0 || Boolean(cfg.festive);
+    // Every light has a sheet (power and level at least), so a long press
+    // always opens the expanded controls, even on an on/off-only light.
+    const hasSheet = true;
     const sub = h('div.tile-sub');
     // Touching and holding the tile opens the sheet everywhere; a phone has
     // no room for the button, larger screens keep both ways in.

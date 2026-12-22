@@ -17,6 +17,7 @@
   "openings": [
     { "id": "bedroom.door", "name": "Bedroom door", "room": "bedroom", "type": "door", "from": [3.1, 3.6], "to": [4.0, 3.6] },
     { "id": "bath.door", "name": "Bathroom door", "room": "bath", "type": "door", "from": [4.7, 3.6], "to": [5.5, 3.6] },
+    { "id": "terrace.window", "name": "Terrace window", "room": "living", "type": "window", "from": [6.4, 5.2], "to": [6.4, 6.8], "panes": 2, "blinds": 1 },
     { "type": "open",   "from": [6.4, 4.2], "to": [6.4, 7.8] },
     { "type": "open",   "from": [7.0, 3.6], "to": [10.0, 3.6] },
     { "id": "bedroom.window", "name": "Bedroom window", "room": "bedroom", "type": "window", "from": [0, 1.0], "to": [0, 2.6], "panes": 2, "blinds": 1 },
