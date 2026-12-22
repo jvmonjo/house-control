@@ -46,6 +46,27 @@ function newId(kind) {
   return `${kind}-${crypto.randomUUID().slice(0, 8).toLowerCase()}`;
 }
 
+// One physical TV can answer through several protocols: a Chromecast with
+// Google TV linked as Cast is the same device discovery later finds as
+// Android TV at the same address (and vice versa). Treat those as one device
+// so an already-linked TV is not offered again under its other protocol.
+export function sameTVDevice(record, found) {
+  if (!record || !found) return false;
+  const crossProtocol = new Set([record.kind, found.kind]);
+  const castAndroidPair = crossProtocol.size === 2
+    && crossProtocol.has('cast') && crossProtocol.has('androidtv');
+  if (record.host && record.host === found.host
+    && (record.kind === found.kind || castAndroidPair)) return true;
+  // An Android TV record remembers its Cast receiver address.
+  if (found.kind === 'cast' && record.castHost && record.castHost === found.host) return true;
+  if (record.kind === 'cast' && found.castHost && found.castHost === record.host) return true;
+  // Address changed (DHCP): same name across the Cast/Android TV pair is
+  // still the same television.
+  if (castAndroidPair && record.name && found.name
+    && record.name.trim().toLowerCase() === found.name.trim().toLowerCase()) return true;
+  return false;
+}
+
 export function createTVService({
   storage,
   onChange = () => {},
@@ -347,7 +368,7 @@ export function createTVService({
     return found.map((tv) => ({
       ...tv,
       title: kindTitle(tv.kind),
-      paired: records.some((r) => r.host === tv.host && r.kind === tv.kind),
+      paired: records.some((r) => sameTVDevice(r, tv)),
     }));
   }
 

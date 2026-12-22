@@ -7,7 +7,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { createServer } from '../src/index.js';
 import { createStorage } from '../src/storage.js';
-import { createTVService } from '../src/services/tv.js';
+import { createTVService, sameTVDevice } from '../src/services/tv.js';
 import {
   ProtoBuilder,
   parseProto,
@@ -530,6 +530,23 @@ test('Roku, Samsung, LG, Android TV, Wake-on-LAN, and Discovery helpers', () => 
   assert.equal(merged.length, 1);
   assert.equal(merged[0].castHost, '192.168.1.20');
   assert.equal(merged[0].model, 'BRAVIA');
+
+  // Already linked as Cast, later discovered as Android TV at the same
+  // address: one device, not offered again for pairing (and vice versa).
+  const linkedCast = { kind: 'cast', name: 'Google TV blanc', host: '192.168.1.51' };
+  assert.equal(sameTVDevice(linkedCast,
+    { kind: 'androidtv', name: 'Google TV blanc', host: '192.168.1.51' }), true);
+  assert.equal(sameTVDevice(
+    { kind: 'androidtv', name: 'Google TV blanc', host: '192.168.1.51', castHost: '192.168.1.51' },
+    { kind: 'cast', name: 'Google TV blanc', host: '192.168.1.51' }), true);
+  // Address changed: same name across the Cast/Android TV pair still matches.
+  assert.equal(sameTVDevice(linkedCast,
+    { kind: 'androidtv', name: 'google tv blanc', host: '192.168.1.60' }), true);
+  // Different devices stay different.
+  assert.equal(sameTVDevice(linkedCast,
+    { kind: 'cast', name: 'Altaveu aseo', host: '192.168.1.52' }), false);
+  assert.equal(sameTVDevice(linkedCast,
+    { kind: 'appletv', name: 'Sala d’estar', host: '192.168.1.51' }), false);
 });
 
 test('Android TV discovery falls back to probing 6466 on the declared /24', async () => {
