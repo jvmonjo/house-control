@@ -25,7 +25,7 @@ const ZOOM_MAX = 1.2;
 const PAN_MARGIN = 1;      // metres the view's centre may go past the edge of the floor
 const PAN_TILT_MIN = 0.35; // keeps a two-finger drag sane when looking almost along the floor
 
-export function createWorld(canvas, config, store, { onHover, onPick, onLevel = () => {}, onView = () => {}, level: firstLevel, background = STAGE_BG }) {
+export function createWorld(canvas, config, store, { onHover, onPick, onLongPick = () => {}, onLevel = () => {}, onView = () => {}, level: firstLevel, background = STAGE_BG }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -540,6 +540,18 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
     if (fingers.size > 2) return;
     drag = { x: ev.clientX, y: ev.clientY, az: rig.goal.az, el: rig.goal.el, moved: false };
+    // Holding a lamp still opens its expanded controls instead of toggling
+    // it on release, like a long press in Apple Home.
+    const held = pick(ev);
+    if (held?.kind === 'light') {
+      drag.hold = setTimeout(() => {
+        if (!drag || drag.moved) return;
+        drag.longPicked = true;
+        lights.get(held.id).bump();
+        onLongPick(held);
+        wake();
+      }, 450);
+    }
   });
   canvas.addEventListener('pointermove', (ev) => {
     if (fingers.has(ev.pointerId)) fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -550,7 +562,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     if (drag) {
       const dx = ev.clientX - drag.x;
       const dy = ev.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; setHover(null); canvas.style.cursor = 'grabbing'; }
+      if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; clearTimeout(drag.hold); setHover(null); canvas.style.cursor = 'grabbing'; }
       if (drag.moved) {
         rig.goal.az = drag.az - dx * 0.35;
         rig.goal.el = clamp(drag.el + dy * 0.3, EL_MIN, EL_MAX);
@@ -570,7 +582,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       return;
     }
     if (!drag) return;
-    const wasDrag = drag.moved;
+    const wasDrag = drag.moved || drag.longPicked;
+    clearTimeout(drag.hold);
     drag = null;
     canvas.style.cursor = 'grab';
     if (wasDrag) return;
@@ -585,9 +598,18 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     fingers.delete(ev.pointerId);
     if (!fingers.size) { pinch = null; canvas.style.cursor = 'grab'; }
     else if (pinch && fingers.size >= 2) startPinch();
+    clearTimeout(drag?.hold);
     drag = null;
   });
-  canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  canvas.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    const t = pick(ev);
+    if (t?.kind === 'light' && !drag?.moved) {
+      clearTimeout(drag?.hold);
+      if (drag) drag.longPicked = true;
+      onLongPick(t);
+    }
+  });
   canvas.addEventListener('pointerleave', () => { if (!drag) setHover(null); });
   // Two fingers on a trackpad move the model. A mouse wheel, which clicks by whole notches,
   // zooms, and so does ⌘ / Ctrl with either. One burst of scrolling is all one or the other.

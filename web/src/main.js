@@ -90,6 +90,9 @@ async function boot() {
       },
       onHover: panel.showTooltip,
       onView: panel.viewMoved,
+      onLongPick(target) {
+        if (target?.kind === 'light') { haptic('medium'); panel.openSheet(target); }
+      },
       onPick(target) {
         if (!target) return;
         if (target.kind === 'light') { haptic('light'); store.toggleLight(target.id); }
