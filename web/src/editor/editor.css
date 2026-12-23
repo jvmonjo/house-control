@@ -110,6 +110,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .p-open.door { stroke: #e9a45a; }
 .p-open.open { stroke: #0a0e1a; stroke-dasharray: 0.16 0.1; }
 .p-open.window { stroke: #6fb0ff; }
+.p-open.railing { stroke: #aab2c4; stroke-width: 0.14; stroke-dasharray: 0.045 0.07; }
 .p-open.sel { stroke-width: 0.3; filter: drop-shadow(0 0 0.12px #fff); }
 
 .p-ac rect { fill: #5db2ff; stroke: #0a0e1a; stroke-width: 0.04; cursor: move; }

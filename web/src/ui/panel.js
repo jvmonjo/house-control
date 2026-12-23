@@ -831,7 +831,9 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
         if (kelvinLabel) kelvinLabel.textContent = l.color ? '—' : `${l.temp} K`;
         swatches.forEach((el, i) => el.classList.toggle('selected', l.color?.toLowerCase() === SWATCHES[i]));
         pad?.set(l.color);
-        if (picker && l.color) picker.value = l.color;
+        // Not while the native wheel is open: writing the echoed value back
+        // into the picker makes iOS dismiss it mid-drag.
+        if (picker && l.color && document.activeElement !== picker && picker.value !== l.color) picker.value = l.color;
         if (colorLabel) colorLabel.textContent = l.color ? l.color.toUpperCase() : t('White');
       },
     };

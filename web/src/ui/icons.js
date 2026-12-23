@@ -11,7 +11,7 @@ import {
   Layers, Waypoints, Timer, ChevronsUp, RotateCw, ZoomIn, ZoomOut, SquareSplitHorizontal, CopyPlus, AppWindow, SquareDashed,
   TreePine, Sparkle, Waves, Gift, Star, Play, Pause, Locate, BatteryCharging, BatteryFull, BatteryMedium, BatteryLow, BatteryWarning,
   HousePlug, Droplet, Pencil,
-  Volume2, VolumeX, Volume1, ArrowLeft, Menu, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid, Blinds,
+  Volume2, VolumeX, Volume1, ArrowLeft, Menu, Fence, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid, Blinds,
 } from 'lucide';
 
 // Shapes lucide does not have, drawn on its 24-pixel grid in its style.
@@ -52,7 +52,7 @@ const ICONS = {
   timer: Timer, layers: Layers, stairs: ChevronsUp, rotateCw: RotateCw, zoomIn: ZoomIn, zoomOut: ZoomOut,
   eyeOff: EyeOff, wifiOff: WifiOff, expand: Maximize2, collapse: Minimize2, aperture: Aperture, up: ChevronUp,
   motion: PersonStanding, record: CircleDot, flip: FlipVertical2, cctv: Cctv,
-  blind: Blinds, homebridge: Waypoints, split: SquareSplitHorizontal, merge: Merge, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
+  blind: Blinds, railing: Fence, homebridge: Waypoints, split: SquareSplitHorizontal, merge: Merge, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
   tree: TreePine, garland: Garland, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
   vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
   volume: Volume2, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,

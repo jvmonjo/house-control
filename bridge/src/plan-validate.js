@@ -3,6 +3,7 @@
 // an invalid active home used to leave every client on an error screen with
 // no way back. Keep these checks in step with normalize().
 const LIGHT_TYPES = ['ceiling', 'pendant', 'spots', 'floor', 'table', 'strip'];
+const OPENING_TYPES = ['door', 'window', 'open', 'railing'];
 const WALLS = ['north', 'south', 'east', 'west'];
 
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
@@ -90,6 +91,8 @@ export function validatePlan(raw) {
   list('openings').forEach((o, i) => {
     need(o && typeof o === 'object' && isPoint(o.from) && isPoint(o.to),
       `Opening #${i + 1} needs "from" and "to" points`);
+    need(OPENING_TYPES.includes(o.type || 'door'),
+      `Opening #${i + 1} has unknown type "${o.type}"`);
     if (o.from[0] !== o.to[0] && o.from[1] !== o.to[1]) {
       // Diagonal openings are allowed on a wall (curved facade, gallery glass),
       // mirroring web normalize(): both ends within 2 cm of one room side.

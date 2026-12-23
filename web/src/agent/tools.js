@@ -558,7 +558,7 @@ export function createAgent({ store, config, raw, render, onAction }) {
                 item: FURNITURE_ITEM,
                 index: { type: 'integer' },
                 set: { type: 'object', description: 'Fields to change' },
-                type: { type: 'string', description: `opening: door, window, open; light: ${LIGHT_KINDS.join(', ')}` },
+                type: { type: 'string', description: `opening: door, window, open, railing; light: ${LIGHT_KINDS.join(', ')}` },
                 from: { type: 'array', items: { type: 'number' } }, to: { type: 'array', items: { type: 'number' } },
                 pos: { type: 'array', items: { type: 'number' } },
                 wall: { type: 'string', enum: WALLS },
@@ -865,7 +865,7 @@ const PLAN_RULES = `Floor plan rules:
 - Furniture: "type", "pos" [x, z] = centre of the piece, "rot" in degrees. At rot 0 a piece's back is to the north and its front faces south (+z);
   rot 90 faces east, -90 faces west, 180 faces north. A sofa against the east wall facing a TV on the west wall: sofa rot -90, TV rot 90.
   "width" is the size along its front; depth comes from the type. Keep pieces inside their room, about 5 cm off the walls.
-- Openings: doors, windows and open gaps sit on walls, given by two end points "from"/"to" on that wall line.
+- Openings: doors, windows and open gaps sit on walls, given by two end points "from"/"to" on that wall line. A "railing" opening replaces that stretch of wall with a metal railing (a terrace or balcony edge): optional "height" (1.05 by default) and "color".
 - Lights: "type" ceiling, pendant, spots, floor, table or strip; "capabilities" any of brightness, temp, color (none = plain switch).
 - Air conditioners hang on a wall: "wall" north/south/east/west and "pos" on that wall line.
 - Devices marked "linked": true are real hardware: keep their ids, do not remove them.

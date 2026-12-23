@@ -1,4 +1,8 @@
 {
+  "A railing in place of the wall": "Una ringhiera al posto del muro",
+  "Add a railing": "Aggiungi una ringhiera",
+  "Opening #{n} has unknown type \"{type}\"": "L'apertura n. {n} ha un tipo sconosciuto: \"{type}\"",
+  "Railing": "Ringhiera",
   "“dim the living room to 30% and cool the bedroom to 22°”": "“abbassa le luci del soggiorno al 30% e rinfresca la camera da letto a 22°”",
   "“here is my living room, rebuild it in 3D”": "“ecco il mio soggiorno, ricostruiscilo in 3D”",
   "“turn off every light except the bedroom”": "“spegni tutte le luci tranne quelle della camera da letto”",
