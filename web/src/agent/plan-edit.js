@@ -384,7 +384,8 @@ export const FURNITURE_GUIDE = {
   shoeCabinet: 'shoe cabinet; option width',
   waterHeater: 'wall-mounted electric water heater (termo); hang with y around 1.2; option smart (glowing ring and display), color',
   microwave: 'microwave; place on a kitchen counter with y around 0.9; option smart',
-  coffeeMaker: 'coffee maker; place on a kitchen counter with y around 0.9; option smart',
+  coffeeMaker: 'capsule (Nespresso-style) coffee maker; place on a kitchen counter with y around 0.9; option smart',
+  coffeeMakerAuto: 'bean-to-cup superautomatic coffee machine; place on a kitchen counter with y around 0.9; option smart',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',
 };
 
