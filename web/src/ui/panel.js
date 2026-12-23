@@ -64,6 +64,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
   const storedControls = () => { try { return localStorage.getItem(controlsKey); } catch { return null; } };
   const ui = { room: 'all', sheet: null, level: config.levels[0].id, controlsHidden: controlsHiddenFromStorage(storedControls()) };
   let world = null;
+  let viewMoved = false;
   const roomName = new Map(config.rooms.map((r) => [r.id, r.name]));
   const roomLevel = new Map(config.rooms.map((r) => [r.id, r.level]));
   const multiLevel = config.levels.length > 1;
@@ -147,7 +148,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
   const viewReset = h('button.view-reset', {
     title: t('Reset view'),
     'aria-label': t('Reset view'),
-    onclick: () => { haptic('tick'); world?.resetView(); },
+    onclick: () => { haptic('tick'); if (ui.room !== 'all') selectRoom('all'); else world?.resetView(); },
   }, icon('fit', 15, 2));
 
   const clip = h('div.card-clip',
@@ -194,6 +195,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
   function selectRoom(id) {
     if (ui.room === id) id = 'all';
     ui.room = id;
+    viewReset.classList.toggle('show', id !== 'all' || viewMoved);
     layoutTiles();
     update();
     roomButtons.get(id).b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -1017,7 +1019,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     attach(w) { world = w; card.classList.remove('booting'); levelShown(w.level); },
     /** The model went to another floor by itself (a room or a device on it was picked). */
     levelShown,
-    viewMoved(moved) { viewReset.classList.toggle('show', moved); },
+    viewMoved(moved) { viewMoved = moved; viewReset.classList.toggle('show', moved || ui.room !== 'all'); },
     showTooltip,
     openSheet,
     closeSheet,
