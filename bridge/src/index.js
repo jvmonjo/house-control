@@ -421,12 +421,48 @@ export async function createServer({
         return hub.disconnect(payload.service);
       case 'savePlan': {
         requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
-        const res = await storage.saveCustomPlan(payload.config);
-        await syncPlanLinks('custom');
+        // The editor edits the active home; a demo plan being viewed saves
+        // as the first home, as before.
+        const active = await storage.getActivePlanId();
+        const homes = await storage.listHomes();
+        const target = homes.some((h) => h.id === active) ? active : 'custom';
+        const res = target === 'custom'
+          ? await storage.saveCustomPlan(payload.config)
+          : await storage.saveHomePlan(target, payload.config);
+        if (payload.config?.name) await storage.renameHome(target, payload.config.name).catch(() => {});
+        await storage.setActivePlanId(target);
+        await syncPlanLinks(target);
         lastRemoteUpdate = null;
-        broadcast({ event: 'planChanged', data: { plan: 'custom', hasCustomPlan: true } }, ws);
+        broadcast({ event: 'planChanged', data: { plan: target, hasCustomPlan: true } }, ws);
         hub.scheduleRefresh();
         return res;
+      }
+      case 'homes.create': {
+        requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
+        const template = await storage.loadPlan('studio');
+        const home = await storage.createHome(payload.name, template.config);
+        await storage.setActivePlanId(home.id);
+        await syncPlanLinks(home.id);
+        lastRemoteUpdate = null;
+        broadcast({ event: 'planChanged', data: { plan: home.id, hasCustomPlan: true } });
+        hub.scheduleRefresh();
+        return home;
+      }
+      case 'homes.rename': {
+        requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
+        const home = await storage.renameHome(payload.id, payload.name);
+        broadcast({ event: 'planChanged', data: { plan: await storage.getActivePlanId(), hasCustomPlan: true } });
+        return home;
+      }
+      case 'homes.delete': {
+        requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
+        const homes = await storage.deleteHome(payload.id);
+        const active = await storage.getActivePlanId();
+        await syncPlanLinks(active);
+        lastRemoteUpdate = null;
+        broadcast({ event: 'planChanged', data: { plan: active, hasCustomPlan: homes.length > 0 } });
+        hub.scheduleRefresh();
+        return homes;
       }
       case 'camera.snapshot': {
         requirePerm(principal, 'camerasView', 'Forbidden: camera access disabled');
@@ -645,10 +681,16 @@ export async function createServer({
           }
           const body = await readJsonBody(req, 5 * 1024 * 1024);
           const config = body?.config && typeof body.config === 'object' ? body.config : body;
-          const saved = await storage.saveCustomPlan(config);
-          await syncPlanLinks('custom');
+          const active = await storage.getActivePlanId();
+          const homes = await storage.listHomes();
+          const target = homes.some((h) => h.id === active) ? active : 'custom';
+          const saved = target === 'custom'
+            ? await storage.saveCustomPlan(config)
+            : await storage.saveHomePlan(target, config);
+          await storage.setActivePlanId(target);
+          await syncPlanLinks(target);
           lastRemoteUpdate = null;
-          broadcast({ event: 'planChanged', data: { plan: 'custom', hasCustomPlan: true } });
+          broadcast({ event: 'planChanged', data: { plan: target, hasCustomPlan: true } });
           hub.scheduleRefresh();
           sendJson(res, 200, { ok: true, id: saved.id });
           return;
@@ -928,6 +970,7 @@ export async function createServer({
           permissions: principal.permissions,
           plan: loaded.id,
           hasCustomPlan: loaded.hasCustomPlan,
+          homes: loaded.homes || [],
           config: loaded.config,
           services: principal.permissions.servicesManage ? servicesInfo : sanitizeServicesInfo(servicesInfo),
         };

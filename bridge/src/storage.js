@@ -27,6 +27,7 @@ export function createStorage({
   masterKeyFile,
 } = {}) {
   const planPath = path.join(dataDir, 'plan.json');
+  const plansDir = path.join(dataDir, 'plans');
   const settingsPath = path.join(dataDir, 'settings.json');
   const secretsDir = path.join(dataDir, 'secrets');
   const authDir = path.join(dataDir, 'auth');
@@ -91,6 +92,77 @@ export function createStorage({
     }
   }
 
+  // Several homes, shared connections: each home is its own plan file.
+  // The first home keeps the historical id 'custom' and file plan.json, so
+  // existing installs migrate by simply appearing in the list; further
+  // homes live in plans/<id>.json. The registry (id + name) is in settings.
+  const homePlanPath = (id) => (id === 'custom' ? planPath : path.join(plansDir, `${safeStoreName(id)}.json`));
+
+  async function listHomes() {
+    const settings = await getSettings();
+    const homes = Array.isArray(settings.homes) ? settings.homes.filter((h) => h && h.id) : [];
+    if (!homes.some((h) => h.id === 'custom') && (await hasCustomPlan())) {
+      const custom = await readJson(planPath);
+      homes.unshift({ id: 'custom', name: custom?.name || 'My home' });
+    }
+    const out = [];
+    for (const h of homes) {
+      try { await fs.access(homePlanPath(h.id)); out.push({ id: h.id, name: h.name || h.id }); } catch { /* file gone */ }
+    }
+    return out;
+  }
+
+  async function saveHomes(homes) {
+    await ensureDirs();
+    const settings = await getSettings();
+    settings.homes = homes;
+    await writeJsonAtomic(settingsPath, settings);
+  }
+
+  async function createHome(name, config) {
+    const clean = String(name || '').trim();
+    if (!clean) throw new Error('Home name required');
+    if (!config || typeof config !== 'object' || !Array.isArray(config.rooms) || config.rooms.length === 0) {
+      throw new Error('Plan must be a JSON object with at least one room');
+    }
+    await ensureDirs();
+    const homes = await listHomes();
+    let id = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home';
+    if (DEMO_PLANS.has(id) || id === 'custom') id = `${id}-home`;
+    let unique = id, n = 2;
+    while (homes.some((h) => h.id === unique)) unique = `${id}-${n++}`;
+    await writeJsonAtomic(homePlanPath(unique), { ...config, name: clean });
+    homes.push({ id: unique, name: clean });
+    await saveHomes(homes);
+    return { id: unique, name: clean };
+  }
+
+  async function renameHome(id, name) {
+    const clean = String(name || '').trim();
+    if (!clean) throw new Error('Home name required');
+    const homes = await listHomes();
+    const home = homes.find((h) => h.id === id);
+    if (!home) throw new Error(`Unknown home "${id}"`);
+    home.name = clean;
+    await saveHomes(homes);
+    const config = await readJson(homePlanPath(id));
+    if (config) await writeJsonAtomic(homePlanPath(id), { ...config, name: clean });
+    return home;
+  }
+
+  async function deleteHome(id) {
+    const homes = await listHomes();
+    if (!homes.some((h) => h.id === id)) throw new Error(`Unknown home "${id}"`);
+    if (homes.length <= 1) throw new Error('Cannot delete the only home');
+    await fs.rm(homePlanPath(id), { force: true });
+    const rest = homes.filter((h) => h.id !== id);
+    await saveHomes(rest);
+    const settings = await getSettings();
+    if (settings.plan === id) await setActivePlanId(rest[0].id);
+    return rest;
+  }
+
   async function getSettings() {
     const settings = await readJson(settingsPath);
     return settings && typeof settings === 'object' ? settings : {};
@@ -98,18 +170,16 @@ export function createStorage({
 
   async function getActivePlanId() {
     const settings = await getSettings();
-    const hasCustom = await hasCustomPlan();
-    if (settings.plan === 'custom' && hasCustom) return 'custom';
+    const homes = await listHomes();
+    if (settings.plan && homes.some((h) => h.id === settings.plan)) return settings.plan;
     if (settings.plan && DEMO_PLANS.has(settings.plan)) return settings.plan;
-    return hasCustom ? 'custom' : 'home';
+    return homes[0]?.id || 'home';
   }
 
   async function setActivePlanId(id) {
-    if (id !== 'custom' && !DEMO_PLANS.has(id)) {
+    const homes = await listHomes();
+    if (!DEMO_PLANS.has(id) && !homes.some((h) => h.id === id)) {
       throw new Error(`Unknown plan "${id}"`);
-    }
-    if (id === 'custom' && !(await hasCustomPlan())) {
-      throw new Error('No custom plan has been saved yet');
     }
     await ensureDirs();
     const settings = await getSettings();
@@ -131,21 +201,28 @@ export function createStorage({
   }
 
   async function loadPlan(requestedId) {
-    const hasCustom = await hasCustomPlan();
+    const homes = await listHomes();
     let planId = requestedId || (await getActivePlanId());
-    if (planId === 'custom' && !hasCustom) planId = 'home';
-    if (planId === 'custom') {
-      const custom = await readJson(planPath);
-      if (custom) return { id: 'custom', config: custom, hasCustomPlan: true };
-      planId = 'home';
+    if (!DEMO_PLANS.has(planId) && !homes.some((h) => h.id === planId)) {
+      planId = homes[0]?.id || 'home';
     }
-    if (!DEMO_PLANS.has(planId)) planId = hasCustom ? 'custom' : 'home';
-    if (planId === 'custom') {
-      const custom = await readJson(planPath);
-      return { id: 'custom', config: custom, hasCustomPlan: true };
+    if (DEMO_PLANS.has(planId)) {
+      const config = await loadDemoPlan(planId);
+      return { id: planId, config, hasCustomPlan: homes.length > 0, homes };
     }
-    const config = await loadDemoPlan(planId);
-    return { id: planId, config, hasCustomPlan: hasCustom };
+    const config = await readJson(homePlanPath(planId));
+    return { id: planId, config, hasCustomPlan: true, homes };
+  }
+
+  async function saveHomePlan(id, config) {
+    if (!config || typeof config !== 'object' || !Array.isArray(config.rooms) || config.rooms.length === 0) {
+      throw new Error('Plan must be a JSON object with at least one room');
+    }
+    const homes = await listHomes();
+    if (!homes.some((h) => h.id === id)) throw new Error(`Unknown home "${id}"`);
+    await ensureDirs();
+    await writeJsonAtomic(homePlanPath(id), config);
+    return { ok: true, id, path: homePlanPath(id) };
   }
 
   async function saveCustomPlan(config) {
@@ -154,7 +231,10 @@ export function createStorage({
     }
     await ensureDirs();
     await writeJsonAtomic(planPath, config);
+    const homes = await listHomes();
+    if (!homes.some((h) => h.id === 'custom')) homes.unshift({ id: 'custom', name: config.name || 'My home' });
     const settings = await getSettings();
+    settings.homes = homes;
     settings.plan = 'custom';
     await writeJsonAtomic(settingsPath, settings);
     return { ok: true, id: 'custom', path: planPath };
@@ -227,6 +307,10 @@ export function createStorage({
     if (includePlan) {
       bundle.plan = await readJson(planPath);
       bundle.settings = await getSettings();
+      bundle.homes = [];
+      for (const h of await listHomes()) {
+        bundle.homes.push({ id: h.id, name: h.name, config: await readJson(homePlanPath(h.id)) });
+      }
     }
     if (includeSecrets) {
       bundle.secrets = {};
@@ -250,7 +334,19 @@ export function createStorage({
     await ensureDirs();
     const restored = { plan: false, secrets: [], users: false };
 
-    if (restorePlan && bundle.plan && typeof bundle.plan === 'object' && Array.isArray(bundle.plan.rooms) && bundle.plan.rooms.length > 0) {
+    if (restorePlan && Array.isArray(bundle.homes) && bundle.homes.length) {
+      const homes = [];
+      for (const h of bundle.homes) {
+        if (!h?.id || !h.config?.rooms?.length) continue;
+        await writeJsonAtomic(homePlanPath(h.id), h.config);
+        homes.push({ id: h.id, name: h.name || h.config.name || h.id });
+      }
+      if (homes.length) {
+        await saveHomes(homes);
+        if (bundle.settings?.plan) await setActivePlanId(bundle.settings.plan).catch(() => {});
+        restored.plan = true;
+      }
+    } else if (restorePlan && bundle.plan && typeof bundle.plan === 'object' && Array.isArray(bundle.plan.rooms) && bundle.plan.rooms.length > 0) {
       await saveCustomPlan(bundle.plan);
       if (bundle.settings?.plan && (bundle.settings.plan === 'custom' || DEMO_PLANS.has(bundle.settings.plan))) {
         await setActivePlanId(bundle.settings.plan).catch(() => {});
@@ -293,6 +389,11 @@ export function createStorage({
     setActivePlanId,
     loadPlan,
     saveCustomPlan,
+    listHomes,
+    createHome,
+    renameHome,
+    deleteHome,
+    saveHomePlan,
     readSecret,
     writeSecret,
     readAuthStore,
