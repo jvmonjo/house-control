@@ -465,16 +465,21 @@ const builders = {
   },
 
   bidet() {
-    const c = mat(WHITE, { rough: 0.25 });
-    const bowl = at(cyl(0.19, 0.13, 0.4, c), 0, 0, 0.08);
-    bowl.scale.z = 1.3;
-    const rim = at(cyl(0.2, 0.2, 0.025, c), 0, 0.4, 0.08);
-    rim.scale.z = 1.3;
-    return group(
-      bowl, rim,
-      at(cyl(0.14, 0.14, 0.01, mat('#9fd3ec', { rough: 0.1 }), 20), 0, 0.41, 0.1),
-      at(cyl(0.012, 0.012, 0.14, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.42, -0.18),
-    );
+    const c = mat(WHITE, { rough: 0.22 });
+    const bowl = at(cyl(0.2, 0.12, 0.38, c, 28), 0, 0, 0.06);
+    bowl.scale.z = 1.35;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 12, 36), c);
+    rim.rotation.x = Math.PI / 2;
+    rim.scale.set(1, 1.35, 1);
+    rim.position.set(0, 0.4, 0.06);
+    const water = at(cyl(0.15, 0.15, 0.012, mat('#9fd3ec', { rough: 0.1, emissive: '#1d4f6b', emissiveIntensity: 0.2 }), 28), 0, 0.385, 0.08);
+    water.scale.z = 1.3;
+    const faucet = at(cyl(0.013, 0.013, 0.17, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.4, -0.2);
+    const spout = at(cyl(0.011, 0.011, 0.14, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.555, -0.14);
+    spout.rotation.x = Math.PI / 2;
+    const lever = at(box(0.09, 0.015, 0.025, mat(METAL, { rough: 0.25, metal: 0.85 }), { r: 0.006 }), 0, 0.585, -0.2);
+    return group(bowl, rim, water, faucet, spout, lever,
+      at(box(0.34, 0.3, 0.12, c, { r: 0.03 }), 0, 0, -0.24));
   },
 
   outdoorSet({ width = 1.5, chairs = 4 }) {
