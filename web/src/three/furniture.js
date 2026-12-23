@@ -82,23 +82,51 @@ function chaiseSofa(width, color, side) {
 }
 
 function applianceFront({ drum = false, handle = true } = {}) {
-  const body = mat('#e8e9ec', { rough: 0.35, metal: 0.25 });
+  const body = mat('#f0f0ee', { rough: 0.32, metal: 0.15 });
+  const trim = mat('#c9ccd2', { rough: 0.4, metal: 0.4 });
   const parts = [
-    at(box(0.6, 0.85, 0.6, body, { r: 0.02 }), 0, 0, 0),
-    at(box(0.56, 0.13, 0.01, mat('#d4d7dd', { rough: 0.4 }), { r: 0 }), 0, 0.71, 0.3),
-    at(cyl(0.028, 0.028, 0.03, mat('#3a3d45', { rough: 0.4 }), 16), -0.19, 0.735, 0.3),
-    at(box(0.16, 0.05, 0.01, mat('#10151f', { rough: 0.2, emissive: '#2b6cb0', emissiveIntensity: 0.5 }), { r: 0 }), 0.13, 0.74, 0.305),
+    at(box(0.6, 0.85, 0.6, body, { r: 0.025 }), 0, 0.02, 0),
+    at(box(0.58, 0.02, 0.58, trim, { r: 0.008 }), 0, 0.87, 0),
+    at(box(0.54, 0.05, 0.54, mat('#3a3d45', { rough: 0.7 }), { r: 0.01 }), 0, 0, 0),
+    // control panel: detergent drawer, programme dial, display, buttons
+    at(box(0.56, 0.14, 0.012, mat('#e2e4e8', { rough: 0.35 }), { r: 0.006 }), 0, 0.72, 0.3),
+    at(box(0.17, 0.1, 0.014, mat('#d4d7dd', { rough: 0.4 }), { r: 0.006 }), -0.175, 0.74, 0.302),
+    at(box(0.1, 0.012, 0.006, mat('#9aa0ab'), { r: 0 }), -0.175, 0.795, 0.31),
+    at(box(0.17, 0.055, 0.012, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.55 }), { r: 0.004 }), 0.155, 0.775, 0.305),
   ];
-  parts[2].rotation.x = Math.PI / 2;
+  const dial = at(cyl(0.037, 0.037, 0.035, mat('#2f3239', { rough: 0.35, metal: 0.4 }), 24), -0.01, 0.735, 0.3);
+  dial.rotation.x = Math.PI / 2;
+  parts.push(dial);
+  parts.push(at(box(0.006, 0.02, 0.006, mat(WHITE), { r: 0 }), -0.01, 0.79, 0.322));
+  for (let i = 0; i < 3; i++) {
+    const b = at(cyl(0.011, 0.011, 0.012, trim, 14), 0.1 + i * 0.055, 0.735, 0.305);
+    b.rotation.x = Math.PI / 2;
+    parts.push(b);
+  }
   if (drum) {
-    const ring = at(cyl(0.21, 0.21, 0.03, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 28), 0, 0.16, 0.29);
-    ring.rotation.x = Math.PI / 2;
-    const glass = at(cyl(0.17, 0.17, 0.035, mat('#1c2733', { rough: 0.12, metal: 0.4, opacity: 0.92 }), 28), 0, 0.16, 0.29);
+    // Porthole centred on the front: chrome ring, dark glass, laundry inside.
+    const cy = 0.4;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.205, 0.028, 14, 40),
+      mat('#b8bec9', { rough: 0.22, metal: 0.85 }),
+    );
+    ring.position.set(0, cy, 0.3);
+    const glass = at(cyl(0.195, 0.195, 0.02, mat('#16202c', { rough: 0.08, metal: 0.5 }), 36), 0, cy - 0.195, 0.295);
     glass.rotation.x = Math.PI / 2;
-    parts.push(ring, glass);
+    const drumInner = at(cyl(0.175, 0.175, 0.015, mat('#4a5566', { rough: 0.5, metal: 0.6 }), 36), 0, cy - 0.175, 0.288);
+    drumInner.rotation.x = Math.PI / 2;
+    parts.push(ring, glass, drumInner);
+    const laundry = ['#d8d2c4', '#7f8fb5', '#c28a5a'];
+    laundry.forEach((c, i) => {
+      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075 - i * 0.012, 1), mat(c, { rough: 1 }));
+      blob.position.set(-0.07 + i * 0.07, cy - 0.09 + (i % 2) * 0.05, 0.3);
+      blob.scale.z = 0.45;
+      parts.push(blob);
+    });
+    parts.push(at(box(0.09, 0.025, 0.02, trim, { r: 0.008 }), 0.19, cy + 0.13, 0.315));
   } else if (handle) {
-    parts.push(at(box(0.5, 0.025, 0.03, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.01 }), 0, 0.64, 0.315));
-    parts.push(at(box(0.52, 0.5, 0.008, mat('#c9ccd2', { rough: 0.45 }), { r: 0 }), 0, 0.08, 0.3));
+    parts.push(at(box(0.5, 0.025, 0.03, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.01 }), 0, 0.66, 0.315));
+    parts.push(at(box(0.52, 0.52, 0.008, mat('#e2e4e8', { rough: 0.4 }), { r: 0.006 }), 0, 0.1, 0.3));
   }
   return group(parts);
 }
