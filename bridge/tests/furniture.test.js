@@ -78,3 +78,14 @@ test('rattan terrace set fills its footprints at terrace heights', () => {
   const planted = new THREE.Box3().setFromObject(buildFurniture([{ type: 'rattanSideTable', pos: [0, 0], rot: 0, plant: true }]));
   assert.ok(planted.max.y > 0.65 && planted.max.x - planted.min.x <= 0.58, 'plant on the table, within reach of its top');
 });
+
+test('bathtub length is editable and fills its footprint', () => {
+  for (const width of [undefined, 1.4, 2.0]) {
+    const item = { type: 'bathtub', pos: [0, 0], rot: 0, width };
+    const [w, d] = footprint(item);
+    assert.equal(w, width ?? 1.7);
+    const bounds = new THREE.Box3().setFromObject(buildFurniture([item]));
+    assert.ok(Math.abs((bounds.max.x - bounds.min.x) - w) < 0.02, `length ${bounds.max.x - bounds.min.x} != ${w}`);
+    assert.ok(Math.abs((bounds.max.z - bounds.min.z) - d) < 0.02, `depth ${bounds.max.z - bounds.min.z} != ${d}`);
+  }
+});

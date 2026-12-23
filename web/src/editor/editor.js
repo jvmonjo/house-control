@@ -2106,12 +2106,13 @@ export async function bootEditor(root) {
         bind(t('Type'), choice(labelled(FURNITURE_TYPES, FURNITURE_LABEL)), { ...prop(item, 'type'), event: 'change' }),
         row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
         row(bind(t('Rotation, °'), number(15), { ...prop(item, 'rot', 0), parse: parseNum }),
-          bind(t('Width, m'), number(0.1), { ...optional(item, 'width'), parse: optNum })),
+          bind(item.type === 'bathtub' ? t('Length, m') : t('Width, m'), number(0.1), { ...optional(item, 'width'), parse: optNum })),
         stairs ? bind(t('Length, m'), number(0.1), { ...optional(item, 'depth'), parse: optNum }) : bind(t('Colour (hex, optional)'), text(), optional(item, 'color')),
         h('div.fields',
           h('button.btn', { onclick: () => rotate(90) }, icon('rotateCw', 14, 2.2), t('Turn 90°')),
           h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate'))),
         h('p.note', stairs ? t('Stairs climb in the direction of the arrow and reach the floor above; the floor above shows them faintly, to line its landing up.')
+          : item.type === 'bathtub' ? t('Length is the long side of the tub; empty is 1.7 m. Turn it 90° to run it along a side wall.')
           : t('The short line on the plan marks the front. Rotation 0° faces south (towards the bottom of the plan).'))));
       if (item.type === 'diningSet' || item.type === 'island') {
         const key = item.type === 'diningSet' ? 'chairs' : 'stools';

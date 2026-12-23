@@ -376,7 +376,7 @@ export const FURNITURE_GUIDE = {
   dresser: 'chest of drawers; option width',
   plant: 'potted plant; option height',
   vanity: 'bathroom vanity with basin and mirror; option width',
-  bathtub: 'bathtub',
+  bathtub: 'bathtub; option width (its length, default 1.7)',
   toilet: 'toilet',
   desk: 'desk; option width',
   wardrobe: 'wardrobe; options width, height',
