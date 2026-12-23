@@ -111,15 +111,15 @@ function applianceFront({ drum = false, handle = true } = {}) {
       mat('#b8bec9', { rough: 0.22, metal: 0.85 }),
     );
     ring.position.set(0, cy, 0.3);
-    const glass = at(cyl(0.195, 0.195, 0.02, mat('#16202c', { rough: 0.08, metal: 0.5 }), 36), 0, cy - 0.195, 0.295);
+    const glass = at(cyl(0.195, 0.195, 0.02, mat('#16202c', { rough: 0.08, metal: 0.5 }), 36), 0, cy, 0.3);
     glass.rotation.x = Math.PI / 2;
-    const drumInner = at(cyl(0.175, 0.175, 0.015, mat('#4a5566', { rough: 0.5, metal: 0.6 }), 36), 0, cy - 0.175, 0.288);
+    const drumInner = at(cyl(0.175, 0.175, 0.015, mat('#4a5566', { rough: 0.5, metal: 0.6 }), 36), 0, cy, 0.308);
     drumInner.rotation.x = Math.PI / 2;
     parts.push(ring, glass, drumInner);
     const laundry = ['#d8d2c4', '#7f8fb5', '#c28a5a'];
     laundry.forEach((c, i) => {
       const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075 - i * 0.012, 1), mat(c, { rough: 1 }));
-      blob.position.set(-0.07 + i * 0.07, cy - 0.09 + (i % 2) * 0.05, 0.3);
+      blob.position.set(-0.07 + i * 0.07, cy - 0.09 + (i % 2) * 0.05, 0.315);
       blob.scale.z = 0.45;
       parts.push(blob);
     });
@@ -228,7 +228,10 @@ const builders = {
     return g;
   },
 
-  kitchen({ width = 3, upper = true }) {
+  // A run of kitchen units. `upper: false` drops the wall cabinets.
+  // `appliances: [{ type: 'oven'|'hob'|'washer'|'dishwasher', at }]` slots
+  // built-in appliances into the run, `at` being metres from its left end.
+  kitchen({ width = 3, upper = true, appliances = [] }) {
     const front = mat('#e4e1da', { rough: 0.6 });
     const seam = mat('#b9b6ae');
     const n = Math.max(2, Math.round(width / 0.6));
@@ -240,6 +243,27 @@ const builders = {
       at(box(0.5, 0.012, 0.38, mat(METAL, { rough: 0.3, metal: 0.9 }), { r: 0 }), width / 4, 0.9, 0.02),
       at(cyl(0.015, 0.015, 0.24, mat(METAL, { rough: 0.25, metal: 0.9 }), 10), width / 4, 0.9, -0.22),
     );
+    for (const slot of Array.isArray(appliances) ? appliances : []) {
+      const x = -width / 2 + (Number(slot.at) || 0) + 0.3;
+      if (slot.type === 'hob') {
+        g.add(at(box(0.58, 0.014, 0.52, mat('#0c0d10', { rough: 0.12 }), { r: 0.006 }), x, 0.9, 0));
+        for (const [dx, dz, r] of [[-0.14, -0.13, 0.09], [0.15, -0.12, 0.07], [-0.13, 0.14, 0.07], [0.14, 0.13, 0.11]]) {
+          g.add(at(cyl(r, r, 0.004, mat('#2c2f36', { rough: 0.4 }), 24), x + dx, 0.915, dz));
+        }
+      } else if (slot.type === 'oven') {
+        g.add(
+          at(box(0.58, 0.58, 0.02, mat('#22252c', { rough: 0.3, metal: 0.4 }), { r: 0.01 }), x, 0.08, 0.3),
+          at(box(0.46, 0.36, 0.012, mat('#14181f', { rough: 0.15, emissive: '#3a2410', emissiveIntensity: 0.35 }), { r: 0.006 }), x, 0.14, 0.312),
+          at(box(0.5, 0.03, 0.035, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.012 }), x, 0.68, 0.32),
+          at(box(0.58, 0.14, 0.02, mat('#c5c9d0', { rough: 0.3, metal: 0.6 }), { r: 0.008 }), x, 0.72, 0.3),
+        );
+      } else if (slot.type === 'washer' || slot.type === 'dishwasher') {
+        const inner = applianceFront({ drum: slot.type === 'washer' });
+        inner.position.set(x, 0, 0.01);
+        inner.scale.set(0.97, 1.0, 0.97);
+        g.add(inner);
+      }
+    }
     if (upper) {
       g.add(
         at(box(width, 0.72, 0.35, front, { r: 0.008 }), 0, 1.48, -0.125),
@@ -573,6 +597,41 @@ const builders = {
     return group(parts);
   },
 
+  microwave({ smart = false }) {
+    const body = mat('#2f3239', { rough: 0.35, metal: 0.4 });
+    const parts = [
+      at(box(0.5, 0.3, 0.36, body, { r: 0.02 }), 0, 0.02, 0),
+      at(box(0.34, 0.22, 0.015, mat('#10151f', { rough: 0.12, emissive: smart ? '#7a4a12' : '#000000', emissiveIntensity: smart ? 0.5 : 0 }), { r: 0.008 }), -0.06, 0.06, 0.18),
+      at(box(0.09, 0.22, 0.012, mat('#22252c', { rough: 0.4 }), { r: 0.006 }), 0.185, 0.06, 0.18),
+      at(box(0.07, 0.035, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0.185, 0.23, 0.188),
+    ];
+    const dial = at(cyl(0.026, 0.026, 0.025, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 18), 0.185, 0.1, 0.185);
+    dial.rotation.x = Math.PI / 2;
+    parts.push(dial);
+    if (smart) parts.push(at(box(0.5, 0.012, 0.012, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.3 }), { r: 0.004 }), 0, 0.325, 0.17));
+    return group(parts);
+  },
+
+  coffeeMaker({ smart = false }) {
+    const body = mat('#22252c', { rough: 0.35, metal: 0.3 });
+    const steel = mat('#b8bec9', { rough: 0.25, metal: 0.8 });
+    const parts = [
+      at(box(0.24, 0.34, 0.42, body, { r: 0.025 }), 0, 0.02, -0.02),
+      at(box(0.2, 0.1, 0.3, mat('#3a3d45', { rough: 0.4 }), { r: 0.015 }), 0, 0.36, -0.05),
+      at(box(0.16, 0.09, 0.1, steel, { r: 0.015 }), 0, 0.24, 0.16),
+      at(cyl(0.012, 0.012, 0.05, steel, 10), 0, 0.19, 0.18),
+      at(box(0.22, 0.02, 0.16, steel, { r: 0.006 }), 0, 0.02, 0.16),
+      at(cyl(0.035, 0.028, 0.06, mat(WHITE, { rough: 0.3 }), 16), 0, 0.04, 0.17),
+      at(box(0.1, 0.045, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0, 0.4, 0.105),
+    ];
+    if (smart) {
+      const dot = at(cyl(0.009, 0.009, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.08, 0.33, 0.195);
+      dot.rotation.x = Math.PI / 2;
+      parts.push(dot);
+    }
+    return group(parts);
+  },
+
   // A straight flight up to the floor above: you step on at the front (+z) and climb towards the back.
   stairs({ width = 1, depth = 2.8, height = 2.9 }) {
     const steps = Math.max(3, Math.round(height / 0.18));
@@ -641,6 +700,8 @@ export function footprint(item) {
     case 'bench': return [w || 1.2, 0.42];
     case 'shoeCabinet': return [w || 0.9, 0.32];
     case 'waterHeater': return [0.5, 0.5];
+    case 'microwave': return [0.5, 0.38];
+    case 'coffeeMaker': return [0.26, 0.46];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }

@@ -128,12 +128,13 @@ export function createStore(config, { timers = true } = {}) {
   const openingCfg = new Map((config.openings || []).filter((o) => o.type === 'door' || o.type === 'window').map((o) => [o.id, o]));
 
   // `festive`: Christmas mode — snow round the home, its walls lit, the trees and garlands on.
-  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, openings: {}, scene: null, festive: false };
+  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, openings: {}, appliances: {}, scene: null, festive: false };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
+  for (const a of config.appliances || []) state.appliances[a.id] = { on: false, known: !a.link, online: true };
   for (const o of openingCfg.values()) {
     state.openings[o.id] = {
       open: o.open === true, open2: false, blind: o.blindPos || 0, blind2: o.blindPos2 || 0,
@@ -167,6 +168,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, f] of Object.entries(saved.vacuumFeatures || {})) if (state.vacuums[id]) vacuumFeatures[id] = f;
       for (const [id, s] of Object.entries(saved.tvs || {})) if (state.tvs[id]) Object.assign(state.tvs[id], s);
       for (const [id, s] of Object.entries(saved.openings || {})) if (state.openings[id]) Object.assign(state.openings[id], s);
+      for (const [id, s] of Object.entries(saved.appliances || {})) if (state.appliances[id]) Object.assign(state.appliances[id], s);
       for (const [id, f] of Object.entries(saved.tvFeatures || {})) if (state.tvs[id]) tvFeatures[id] = f;
       state.festive = saved.festive === true;
       for (const [id, list] of Object.entries(saved.events || {})) if (events[id] && Array.isArray(list)) events[id] = list.slice(0, MAX_EVENTS);
@@ -206,12 +208,12 @@ export function createStore(config, { timers = true } = {}) {
   // One command per device is in flight at a time. Whatever changes meanwhile is merged
   // into a single follow-up, so dragging a slider costs a couple of requests (or infrared
   // key presses) instead of dozens. A change the device refuses is rolled back.
-  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400, blind: 400 };
+  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400, blind: 400, appliance: 400 };
   // What the other views of this home are told (and adopt).
-  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, scene: state.scene, festive: state.festive });
+  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, appliances: state.appliances, scene: state.scene, festive: state.festive });
   const outbox = new Map();
 
-  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings }[kind] || state.acs)[id];
+  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings, appliance: state.appliances }[kind] || state.acs)[id];
 
   function transmit(kind, id, patch) {
     if (!isNative) return Promise.resolve();
@@ -885,6 +887,16 @@ export function createStore(config, { timers = true } = {}) {
       emit({ type: 'bulk', scene: sceneId });
     },
 
+    toggleAppliance(id) {
+      const cur = state.appliances[id];
+      if (!cur) return;
+      const before = { ...cur };
+      cur.on = !cur.on;
+      cur.known = true;
+      emit({ type: 'appliance', id });
+      dispatch('appliance', id, { on: cur.on }, before);
+    },
+
     /** Reports the state again, for a view that has only just started. */
     share() { post('state', shared()); },
 
@@ -897,6 +909,9 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(other.cameras || {})) any = writeCamera(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.tvs || {})) any = writeTV(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.openings || {})) any = writeOpening(id, s, { remote: true }) || any;
+      for (const [id, s] of Object.entries(other.appliances || {})) {
+        if (state.appliances[id] && JSON.stringify(state.appliances[id]) !== JSON.stringify(s)) { Object.assign(state.appliances[id], s); any = true; }
+      }
       // Another view's vacuums are copied as they are, job and all (writeVacuum would restart a job).
       for (const [id, s] of Object.entries(other.vacuums || {})) {
         if (state.vacuums[id] && JSON.stringify(state.vacuums[id]) !== JSON.stringify(s)) { Object.assign(state.vacuums[id], s); any = true; }
@@ -920,6 +935,11 @@ export function createStore(config, { timers = true } = {}) {
         any = writeTV(id, p, { remote: true }) || any;
       }
       for (const [id, patch] of Object.entries(update.openings || {})) any = writeOpening(id, patch, { remote: true }) || any;
+      for (const [id, patch] of Object.entries(update.appliances || {})) {
+        if (state.appliances[id] && JSON.stringify(state.appliances[id]) !== JSON.stringify({ ...state.appliances[id], ...patch })) {
+          Object.assign(state.appliances[id], patch); any = true;
+        }
+      }
       for (const [id, f] of Object.entries(update.tvFeatures || {})) {
         if (!state.tvs[id] || JSON.stringify(tvFeatures[id]) === JSON.stringify(f)) continue;
         tvFeatures[id] = f;

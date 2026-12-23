@@ -356,7 +356,7 @@ export const FURNITURE_GUIDE = {
   sideboard: 'sideboard / low cabinet; option width',
   diningSet: 'dining table with chairs around it; options width, chairs',
   island: 'kitchen island with stools on its front side; options width, stools',
-  kitchen: 'run of kitchen base cabinets with counter, sink and hob; options width, upper (wall cabinets, default true)',
+  kitchen: 'run of kitchen base cabinets with counter and sink; options width, upper (wall cabinets, default true/false), appliances [{type: oven|hob|washer|dishwasher, at: metres from left end}]',
   fridge: 'tall fridge',
   bed: 'bed with headboard; options width (mattress), color (bedding)',
   nightstand: 'nightstand',
@@ -383,6 +383,8 @@ export const FURNITURE_GUIDE = {
   bench: 'upholstered bench; options width, color',
   shoeCabinet: 'shoe cabinet; option width',
   waterHeater: 'wall-mounted electric water heater (termo); hang with y around 1.2; option smart (glowing ring and display), color',
+  microwave: 'microwave; place on a kitchen counter with y around 0.9; option smart',
+  coffeeMaker: 'coffee maker; place on a kitchen counter with y around 0.9; option smart',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',
 };
 

@@ -456,6 +456,25 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     };
   }
 
+  function applianceTile(cfg) {
+    const sub = h('div.tile-sub');
+    const el = h('div.tile', { role: 'button', tabindex: 0, 'aria-label': cfg.name,
+      onclick: () => { haptic('light'); store.toggleAppliance(cfg.id); } },
+      h('div.bubble', icon('plug', 19)),
+      h('div.tile-text', h('div.tile-name', cfg.name), sub));
+    el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') store.toggleAppliance(cfg.id); });
+    return {
+      el, cfg, kind: 'appliance',
+      update() {
+        const st = state.appliances[cfg.id] || {};
+        el.classList.toggle('on', st.on === true);
+        el.style.setProperty('--c', '#35c4e8');
+        const status = st.online === false ? t('Offline') : st.known === false ? t('Unknown') : st.on ? t('On') : t('Off');
+        sub.textContent = ui.room === 'all' && !isPhone ? `${status} · ${roomName.get(cfg.room)}` : status;
+      },
+    };
+  }
+
   const feeds = createCameraFeeds(store, () => world);
   for (const cfg of config.acs) tiles.set(cfg.id, acTile(cfg));
   for (const cfg of config.cameras) {
@@ -481,6 +500,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     }));
   }
   for (const cfg of config.lights) tiles.set(cfg.id, lightTile(cfg));
+  for (const cfg of config.appliances || []) tiles.set(cfg.id, applianceTile(cfg));
   for (const cfg of config.openings || []) {
     if (cfg.type !== 'door' && cfg.type !== 'window') continue;
     tiles.set(cfg.id, openingTile({
@@ -515,6 +535,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
         devices.filter((t) => t.kind === 'vacuum').forEach(add);
         devices.filter((t) => t.kind === 'light').forEach(add);
         devices.filter((t) => t.kind === 'opening').forEach(add);
+        devices.filter((t) => t.kind === 'appliance').forEach(add);
       }
       if (multiLevel && ui.room === 'all' && nodes.length > before) nodes.splice(before, 0, h('div.level-label', level.name));
     }
