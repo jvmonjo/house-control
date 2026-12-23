@@ -19,6 +19,8 @@ import {
   pointInRoom, pointOnRoomEdge, roomArea, roomLabelPoint,
   roomsAreContiguous, areRoomsConnected, mergeRoomRects, openingOnInternalSeam,
   isPolyRoom, roomSegments, polyBounds,
+  outlineVertices, rectFromPoly, moveVertex, insertVertex, deleteVertex,
+  snapPoint, openingEdgeParams, pointOnSide, pointSegment,
 } from '../room-geo.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -239,6 +241,7 @@ export async function bootEditor(root) {
     mergeFrom = null;
     checkLevel();
     if (sel.index != null && !doc[KEYS[sel.kind]]?.[sel.index]) sel = { kind: 'home' };
+    if (sel.kind === 'room' && sel.vertex != null && !doc.rooms[sel.index]?.poly?.[sel.vertex]) delete sel.vertex;
     if (sel.kind === 'rooms') {
       const kept = sel.indices.filter((i) => doc.rooms[i] && here('room', doc.rooms[i]));
       sel = kept.length > 1 ? { kind: 'rooms', indices: kept } : kept.length === 1 ? { kind: 'room', index: kept[0] } : { kind: 'home' };
@@ -414,6 +417,7 @@ export async function bootEditor(root) {
     for (const r of rooms) {
       const next = { id: uniqueId(`${r.id}.${id}`.replace(/[^a-z0-9.]+/gi, '')), name: r.name, rect: [...r.rect], floor: r.floor, level: id };
       if (Array.isArray(r.rects) && r.rects.length > 1) next.rects = structuredClone(r.rects);
+      if (isPolyRoom(r)) next.poly = structuredClone(r.poly);
       doc.rooms.push(next);
     }
     for (const o of doc.openings.filter((x) => x.level === from.id)) {
@@ -1310,6 +1314,26 @@ export async function bootEditor(root) {
     const r = pixels(big ? 9 : 5.5);
     const reach = pixels(big ? 22 : 9);
     const room = sel.kind === 'room' && doc.rooms[sel.index];
+    if (room && here('room', room) && isPolyRoom(room)) {
+      // A point on every corner (drag to reshape) and a + in the middle of
+      // every side (tap or drag to add a point there).
+      room.poly.forEach(([cx, cz], vi) => {
+        const attrs = { 'data-kind': 'vertex', 'data-index': sel.index, 'data-vertex': vi };
+        const chosen = sel.vertex === vi;
+        kids.push(sv('circle', { cx, cy: cz, r: reach, class: 'hit grab vertex', ...attrs }),
+          sv('circle', { cx, cy: cz, r: chosen ? r * 1.25 : r, class: `p-handle vertex${chosen ? ' sel' : ''}`, ...attrs }));
+      });
+      room.poly.forEach(([ax, az], edge) => {
+        const [bx, bz] = room.poly[(edge + 1) % room.poly.length];
+        if (Math.hypot(bx - ax, bz - az) < 0.12) return; // no room for a new point
+        const cx = (ax + bx) / 2; const cz = (az + bz) / 2;
+        const attrs = { 'data-kind': 'vedge', 'data-index': sel.index, 'data-edge': edge };
+        const arm = r * 0.55;
+        kids.push(sv('circle', { cx, cy: cz, r: reach * 0.85, class: 'hit grab vedge', ...attrs }),
+          sv('circle', { cx, cy: cz, r: r * 0.8, class: 'p-handle add', ...attrs }),
+          sv('path', { d: `M${cx - arm} ${cz}H${cx + arm}M${cx} ${cz - arm}V${cz + arm}`, class: 'p-add-mark' }));
+      });
+    }
     if (room && here('room', room) && !isPolyRoom(room)) {
       const isComposite = Array.isArray(room.rects) && room.rects.length > 1;
       const activePart = isComposite ? clamp(sel.part ?? 0, 0, room.rects.length - 1) : null;
@@ -1433,6 +1457,131 @@ export async function bootEditor(root) {
     return best;
   }
 
+  /* ---------- editing a room's points ---------- */
+
+  // Doors and windows on this room's walls, as (side, t) pairs, so they can
+  // follow the wall when its points move, appear or go away.
+  function captureOpenings(room) {
+    if (!isPolyRoom(room)) return [];
+    return doc.openings
+      .filter((o) => here('opening', o))
+      .map((o) => ({ o, ends: openingEdgeParams(room.poly, o) }))
+      .filter((x) => x.ends);
+  }
+  function applyOpenings(captured, mapEnd) {
+    for (const { o, ends } of captured) {
+      o.from = mapEnd(ends[0], o.from);
+      o.to = mapEnd(ends[1], o.to);
+    }
+  }
+
+  // What a dragged point can snap to: other rooms' corners and wall lines,
+  // this room's other corners' lines (so a rectangle stays rectangular).
+  function vertexSnap(room, skipVertex) {
+    const lines = edgeLines(room);
+    const points = [];
+    const rooms = [...levelRooms(), ...(below() ? levelRooms(below().id) : [])];
+    for (const r of rooms) {
+      if (r === room) continue;
+      for (const pt of outlineVertices(r) || []) {
+        points.push(pt);
+        lines.xs.push(pt[0]);
+        lines.zs.push(pt[1]);
+      }
+    }
+    if (isPolyRoom(room)) {
+      room.poly.forEach(([x, z], i) => {
+        if (i === skipVertex) return;
+        lines.xs.push(x);
+        lines.zs.push(z);
+      });
+    }
+    return { ...lines, points };
+  }
+
+  let lastVertexInsert = 0; // a double-click on a + must not delete what it just added
+
+  // Adds a point in the middle of side `edge`; returns its index, or -1.
+  function addVertex(index, edge) {
+    const room = doc.rooms[index];
+    if (!room || !isPolyRoom(room)) return -1;
+    const captured = captureOpenings(room);
+    const next = insertVertex(room.poly, edge);
+    if (!next) { toast(t('That side is too short for a new point'), true); return -1; }
+    snapshot();
+    room.poly = next;
+    room.rect = polyBounds(next);
+    applyOpenings(captured, ({ edge: e, t: at }) => (e !== edge
+      ? pointOnSide(next, e > edge ? e + 1 : e, at)
+      : pointOnSide(next, at <= 0.5 ? edge : edge + 1, at <= 0.5 ? at * 2 : (at - 0.5) * 2)));
+    lastVertexInsert = Date.now();
+    sel = { kind: 'room', index, vertex: edge + 1 };
+    touch();
+    haptic('tick');
+    return edge + 1;
+  }
+
+  function removeVertex(index, vertex) {
+    const room = doc.rooms[index];
+    if (!room || !isPolyRoom(room) || vertex == null) return;
+    if (room.poly.length <= 3) { toast(t('A room needs at least three points'), true); return; }
+    const captured = captureOpenings(room);
+    const old = room.poly;
+    const next = deleteVertex(old, vertex);
+    if (!next) { toast(t('Removing that point would break the room shape'), true); return; }
+    snapshot();
+    room.poly = next;
+    room.rect = polyBounds(next);
+    const prev = (vertex - 1 + old.length) % old.length;
+    applyOpenings(captured, ({ edge: e, t: at }, was) => {
+      if (e !== prev && e !== vertex) return pointOnSide(next, e > vertex ? e - 1 : e, at);
+      // The two sides either side of the point become one: keep the opening
+      // where it was, projected onto the new side.
+      const a = old[prev]; const b = old[(vertex + 1) % old.length];
+      return pointSegment(was, a, b).point.map(fix);
+    });
+    sel = { kind: 'room', index };
+    touch();
+    haptic('tick');
+  }
+
+  // A rectangular (or merged) room becomes a polygon so its points can be edited.
+  function convertToPoly(index) {
+    const room = doc.rooms[index];
+    const poly = room && outlineVertices(room);
+    if (!poly || isPolyRoom(room)) return;
+    snapshot();
+    room.poly = poly;
+    delete room.rects;
+    room.rect = polyBounds(poly);
+    sel = { kind: 'room', index };
+    touch();
+    toast(t('Drag its points to reshape it; tap a + on a side to add a point'));
+  }
+
+  // Typing a point's coordinates in the inspector, with the same guard as dragging it.
+  function moveSelectedVertex(index, vertex, pt) {
+    const room = doc.rooms[index];
+    if (!room || !isPolyRoom(room)) return;
+    const captured = captureOpenings(room);
+    const next = moveVertex(room.poly, vertex, pt);
+    if (!next) { toast(t('That would break the room shape'), true); renderInspector(); return; }
+    room.poly = next;
+    room.rect = polyBounds(next);
+    applyOpenings(captured, ({ edge: e, t: at }) => pointOnSide(next, e, at));
+  }
+
+  function convertToRect(index) {
+    const room = doc.rooms[index];
+    const rect = room && isPolyRoom(room) ? rectFromPoly(room.poly) : null;
+    if (!rect) return;
+    snapshot();
+    delete room.poly;
+    room.rect = rect;
+    sel = { kind: 'room', index };
+    touch();
+  }
+
   let drag = null;
   let pan = null; // dragging the plan itself around (Mac)
   plan.addEventListener('pointerdown', (ev) => {
@@ -1472,7 +1621,14 @@ export async function bootEditor(root) {
       return;
     }
     const part = el.dataset.part != null ? Number(el.dataset.part) : null;
-    startDrag(kind, index, ev, el.dataset.handle, part);
+    startDrag(kind, index, ev, el.dataset.handle ?? el.dataset.vertex ?? el.dataset.edge, part);
+  });
+
+  plan.addEventListener('dblclick', (ev) => {
+    if (isPhone) return;
+    const el = ev.target.closest('[data-kind="vertex"]');
+    if (!el || Date.now() - lastVertexInsert < 600) return;
+    removeVertex(Number(el.dataset.index), Number(el.dataset.vertex));
   });
 
   // Picks up an item (or a handle of one) under the pointer.
@@ -1483,6 +1639,29 @@ export async function bootEditor(root) {
       const usePart = part != null && Array.isArray(room.rects) && room.rects[part] ? part : null;
       const base = usePart !== null ? room.rects[usePart] : room.rect;
       drag = { kind, index, start, handle, part: usePart, rect: [...base] };
+      return;
+    }
+    if (kind === 'vertex' || kind === 'vedge') {
+      const room = doc.rooms[index];
+      if (!room || !isPolyRoom(room)) return;
+      let vertex = Number(handle);
+      let inserted = false;
+      if (kind === 'vedge') {
+        vertex = addVertex(index, Number(handle));
+        if (vertex < 0) return;
+        inserted = true; // addVertex already took the snapshot for the whole gesture
+      } else {
+        sel = { kind: 'room', index, vertex };
+        renderPlan();
+        renderInspector();
+      }
+      drag = {
+        kind: 'vertex', index, start, vertex, inserted,
+        poly: room.poly.map((pt) => [...pt]),
+        openings: captureOpenings(room),
+        snap: vertexSnap(room, vertex),
+        moved: inserted,
+      };
       return;
     }
     if (kind === 'oend') {
@@ -1542,11 +1721,25 @@ export async function bootEditor(root) {
     const dx = round(px - drag.start[0]);
     const dz = round(pz - drag.start[1]);
     if (!drag.moved && !dx && !dz) return;
-    if (!drag.moved) { drag.moved = true; snapshot(); haptic('tick'); }
+    if (!drag.moved) { drag.moved = true; if (!drag.inserted) snapshot(); haptic('tick'); }
     const free = ev.altKey; // ⌥ held: no snapping to other rooms
     drag.guides = [];
 
-    if (drag.kind === 'resize') {
+    if (drag.kind === 'vertex') {
+      const item = doc.rooms[drag.index];
+      const base = drag.poly[drag.vertex];
+      let pt = [round(base[0] + px - drag.start[0]), round(base[1] + pz - drag.start[1])];
+      if (!free) {
+        const snapped = snapPoint(pt, drag.snap, pixels(isPhone ? 14 : 9));
+        pt = snapped.point;
+        drag.guides = snapped.guides;
+      }
+      const next = moveVertex(drag.poly, drag.vertex, pt);
+      if (!next) { drag.guides = []; renderPlan(); return; } // would cross itself: stay at the last good shape
+      item.poly = next;
+      item.rect = polyBounds(next);
+      applyOpenings(drag.openings, ({ edge: e, t: at }) => pointOnSide(next, e, at));
+    } else if (drag.kind === 'resize') {
       const item = doc.rooms[drag.index];
       const [x, z, w, d] = drag.rect;
       const lines = edgeLines(item);
@@ -1934,7 +2127,27 @@ export async function bootEditor(root) {
           onclick: () => mergeRooms([sel.index, ni], sel.index),
         }, icon('merge', 14, 2.1), t('Merge with {name}', { name: doc.rooms[ni].name || doc.rooms[ni].id }))))) : null,
       isPoly ? section(t('Irregular room'),
-        h('p.note', t('This room has an irregular shape ({n} points, {area} m²). Drag it to move it whole; editing its points comes in a later phase.', { n: item.poly.length, area: formatNumber(roomArea(item)) })))
+        h('p.note', t('This room has an irregular shape ({n} points, {area} m²). Drag a point to reshape it, tap a + on a side to add a point there, and drag the room itself to move it whole.', { n: item.poly.length, area: formatNumber(roomArea(item)) })),
+        sel.vertex != null && item.poly[sel.vertex] ? row(
+          bind(t('Point X'), number(0.05), {
+            get: () => item.poly[sel.vertex][0],
+            set: (v) => moveSelectedVertex(sel.index, sel.vertex, [v, item.poly[sel.vertex][1]]),
+            parse: parseNum,
+          }),
+          bind(t('Point Z'), number(0.05), {
+            get: () => item.poly[sel.vertex][1],
+            set: (v) => moveSelectedVertex(sel.index, sel.vertex, [item.poly[sel.vertex][0], v]),
+            parse: parseNum,
+          })) : null,
+        h('div.fields',
+          h('button.btn', {
+            disabled: sel.vertex == null || item.poly.length <= 3,
+            onclick: () => removeVertex(sel.index, sel.vertex),
+          }, icon('trash', 14, 2.2), t('Remove point')),
+          rectFromPoly(item.poly) ? h('button.btn', { onclick: () => convertToRect(sel.index) }, t('Back to rectangle')) : null),
+        h('p.note', isPhone
+          ? t('Tap a point to select it, then Remove point takes it away. Points snap to other rooms.')
+          : t('Click a point to select it; double-click removes it. Points snap to other rooms (hold ⌥ not to).')))
       : section(t('Position & size, m'),
         isParts ? h('div.part-tabs', item.rects.map((_, pi) => h(`button.btn${pi === activePart ? '.active' : ''}`, {
           onclick: () => { sel = { kind: 'room', index: sel.index, part: pi }; renderPlan(); renderInspector(); },
@@ -1942,7 +2155,9 @@ export async function bootEditor(root) {
         row(bindRect('X', 0), bindRect('Z', 1)),
         row(bindRect(t('Width'), 2), bindRect(t('Depth'), 3)),
         h('p.note', isPhone ? t('Drag the dots on its corners and sides to resize it. Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.')
-          : t('Drag the dots on its corners and sides to resize it; edges snap to other rooms (hold ⌥ not to). Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.'))));
+          : t('Drag the dots on its corners and sides to resize it; edges snap to other rooms (hold ⌥ not to). Rooms that share an edge get an interior wall there; add a door or an “open” gap to connect them.')),
+        outlineVertices(item) ? h('button.btn.wide', { onclick: () => convertToPoly(sel.index) },
+          t('Edit its points (irregular shape)')) : null));
     } else if (kind === 'light') {
       head(item.name || item.id, t('id: {id}', { id: item.id }));
       item.capabilities ||= [];
@@ -2514,6 +2729,9 @@ export async function bootEditor(root) {
       const list = levelList();
       const next = list[list.findIndex((l) => l.id === level) + (ev.key === 'PageUp' ? 1 : -1)];
       if (next) setLevel(next.id);
+    } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && sel.kind === 'room' && sel.vertex != null) {
+      ev.preventDefault();
+      removeVertex(sel.index, sel.vertex);
     } else if ((ev.key === 'Backspace' || ev.key === 'Delete') && sel.index != null && sel.kind !== 'rooms') {
       ev.preventDefault();
       remove(sel.kind, sel.index);
@@ -2521,6 +2739,29 @@ export async function bootEditor(root) {
       const item = doc[KEYS[sel.kind]][sel.index];
       const targets = item.from ? [item.from, item.to] : [item.pos || item.rect].filter(Boolean);
       if (sel.kind === 'room' && Array.isArray(item.rects)) targets.push(...item.rects);
+      if (sel.kind === 'room' && isPolyRoom(item)) {
+        // Arrows move the selected point, or the whole room with all its points.
+        ev.preventDefault();
+        const stepSize = ev.shiftKey ? 0.5 : 0.05;
+        const dx = ev.key === 'ArrowLeft' ? -stepSize : ev.key === 'ArrowRight' ? stepSize : 0;
+        const dz = ev.key === 'ArrowUp' ? -stepSize : ev.key === 'ArrowDown' ? stepSize : 0;
+        if (sel.vertex != null && item.poly[sel.vertex]) {
+          const captured = captureOpenings(item);
+          const at = item.poly[sel.vertex];
+          const next = moveVertex(item.poly, sel.vertex, [fix(at[0] + dx), fix(at[1] + dz)]);
+          if (!next) return;
+          snapshot(`vertex${sel.index}:${sel.vertex}`);
+          item.poly = next;
+          item.rect = polyBounds(next);
+          applyOpenings(captured, ({ edge: e, t: t2 }) => pointOnSide(next, e, t2));
+        } else {
+          snapshot(`nudge${sel.kind}${sel.index}`);
+          item.poly = item.poly.map(([x, z]) => [fix(x + dx), fix(z + dz)]);
+          item.rect = polyBounds(item.poly);
+        }
+        touch();
+        return;
+      }
       if (!targets.length) return;
       ev.preventDefault();
       const stepSize = ev.shiftKey ? 0.5 : 0.05;
@@ -2704,7 +2945,7 @@ export async function bootEditor(root) {
       const room = sel.kind === 'room' && doc.rooms[sel.index];
       const [px, pz] = planPoint(ev);
       const inRoom = room && pointInRoom(room, [px, pz]);
-      const handle = kind === 'resize' || kind === 'oend';
+      const handle = kind === 'resize' || kind === 'oend' || kind === 'vertex' || kind === 'vedge';
       if (kind === 'room-part') {
         sel = { kind: 'room', index, part };
         renderPlan();
@@ -2718,7 +2959,7 @@ export async function bootEditor(root) {
         const what = handle || isSel(kind, index) ? [kind, index] : ['room', sel.index];
         // The view holds still while something is dragged past the plan's edge.
         if (!view) view = fitBox();
-        startDrag(what[0], what[1], ev, el?.dataset.handle, part);
+        startDrag(what[0], what[1], ev, el?.dataset.handle ?? el?.dataset.vertex ?? el?.dataset.edge, part);
         gesture = { type: 'drag' };
         return;
       }
@@ -2768,7 +3009,7 @@ export async function bootEditor(root) {
       }
       if (gesture.type === 'pan' && !gesture.moved && ev.type === 'pointerup') {
         const { kind, index } = gesture;
-        if (kind && kind !== 'none' && kind !== 'resize' && kind !== 'oend') { haptic('light'); select({ kind, index }); }
+        if (kind && kind !== 'none' && kind !== 'resize' && kind !== 'oend' && kind !== 'vertex' && kind !== 'vedge') { haptic('light'); select({ kind, index }); }
         else if (ui.sheet !== 'closed') closeSheet();
       }
       gesture = null;
