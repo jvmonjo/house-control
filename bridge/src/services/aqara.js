@@ -159,6 +159,9 @@ function modelKind(model) {
   if (/^(lumi|aqara)\.(sensor_magnet|magnet)\./.test(m)) return 'contact';
   // Matter-native models report differently (e.g. aqara.doorwindow.*).
   if (/(magnet|doorwindow|door_window|contact)/.test(m)) return 'contact';
+  // Matter-native devices report aqara.matter.<vid>_<pid>: 4447_8194 is the
+  // Door and Window Sensor P2 (4447_10247 is the U200 lock, not a contact).
+  if (m === 'aqara.matter.4447_8194') return 'contact';
   if (/^(lumi|aqara)\.(weather|sensor_ht|airmonitor|sensor_temp|climate)\./.test(m)) return 'sensor';
   return null;
 }
@@ -264,6 +267,8 @@ export function mapAqaraDevice(dev, roomName = '') {
   if (roomName) device.room = roomName;
   return device;
 }
+
+const resourceLogged = new Set();
 
 export function mapAqaraReading(dev, resources = {}) {
   const model = String(dev?.model || '');
@@ -391,6 +396,15 @@ export function mapAqaraReading(dev, resources = {}) {
     // 3.1.85 is the legacy motion/contact resource: 1 while the magnet is away.
     if (has('3.1.85')) reading.contact = { open: isOn(res['3.1.85']) };
     else if (!online) reading.contact = { online: false };
+    else if (Object.keys(res).length) {
+      // Unknown contact resource (Matter models): log the keys once so the
+      // right one can be wired up from the bridge log.
+      const key = `contact:${model}:${Object.keys(res).sort().join(',')}`;
+      if (!resourceLogged.has(key)) {
+        resourceLogged.add(key);
+        console.log(`[aqara] contact ${model} resources: ${JSON.stringify(res)}`);
+      }
+    }
     return reading;
   }
 
