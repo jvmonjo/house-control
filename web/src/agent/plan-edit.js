@@ -382,6 +382,7 @@ export const FURNITURE_GUIDE = {
   fireplace: 'fireplace with mantel; option width',
   bench: 'upholstered bench; options width, color',
   shoeCabinet: 'shoe cabinet; option width',
+  waterHeater: 'wall-mounted electric water heater (termo); hang with y around 1.2; option smart (glowing ring and display), color',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',
 };
 

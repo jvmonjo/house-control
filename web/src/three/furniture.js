@@ -537,6 +537,42 @@ const builders = {
   },
 
 
+  // Wall-mounted electric water heater; hang it with "y" in the plan.
+  // smart: true adds a glowing status ring and temperature display.
+  waterHeater({ smart = false, color = '#f0f0ee' }) {
+    const body = mat(color, { rough: 0.3, metal: 0.2 });
+    const pipe = mat(METAL, { rough: 0.25, metal: 0.85 });
+    const parts = [
+      at(cyl(0.24, 0.24, 0.78, body, 28), 0, 0.06, 0),
+      at(cyl(0.2, 0.24, 0.07, body, 28), 0, 0.84, 0),
+      at(cyl(0.24, 0.19, 0.07, mat('#d4d7dd', { rough: 0.4 }), 28), 0, 0, 0),
+      at(cyl(0.016, 0.016, 0.16, pipe, 10), -0.1, -0.14, 0),
+      at(cyl(0.016, 0.016, 0.16, pipe, 10), 0.1, -0.14, 0),
+      at(cyl(0.024, 0.024, 0.035, mat('#3d6b8c', { rough: 0.4 }), 14), -0.1, -0.17, 0),
+      at(cyl(0.024, 0.024, 0.035, mat('#c9553f', { rough: 0.4 }), 14), 0.1, -0.17, 0),
+      at(box(0.3, 0.05, 0.03, mat('#9aa0ab', { rough: 0.5, metal: 0.5 }), { r: 0.01 }), 0, 0.68, -0.24),
+    ];
+    if (smart) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.242, 0.008, 10, 44),
+        mat('#35c4e8', { rough: 0.3, emissive: '#1899c2', emissiveIntensity: 1.4 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.3;
+      parts.push(ring);
+      parts.push(at(box(0.13, 0.07, 0.012, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.7 }), { r: 0.006 }), 0, 0.52, 0.238));
+      const dot = at(cyl(0.008, 0.008, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.09, 0.44, 0.232);
+      dot.rotation.x = Math.PI / 2;
+      parts.push(dot);
+    } else {
+      const dial = at(cyl(0.035, 0.035, 0.03, mat('#2f3239', { rough: 0.4 }), 20), 0, 0.34, 0.23);
+      dial.rotation.x = Math.PI / 2;
+      parts.push(dial);
+      parts.push(at(box(0.006, 0.018, 0.006, mat('#c9553f'), { r: 0 }), 0, 0.395, 0.25));
+    }
+    return group(parts);
+  },
+
   // A straight flight up to the floor above: you step on at the front (+z) and climb towards the back.
   stairs({ width = 1, depth = 2.8, height = 2.9 }) {
     const steps = Math.max(3, Math.round(height / 0.18));
@@ -604,6 +640,7 @@ export function footprint(item) {
     case 'fireplace': return [w || 1.3, 0.55];
     case 'bench': return [w || 1.2, 0.42];
     case 'shoeCabinet': return [w || 0.9, 0.32];
+    case 'waterHeater': return [0.5, 0.5];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
