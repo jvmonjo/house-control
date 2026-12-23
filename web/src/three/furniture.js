@@ -736,7 +736,8 @@ export function buildFurniture(items) {
       continue;
     }
     const g = make(item);
-    g.position.set(item.pos[0], item.y || 0, item.pos[1]);
+    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, waterHeater: 1.25 }[item.type] || 0;
+    g.position.set(item.pos[0], item.y ?? defaultY, item.pos[1]);
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;
     g.traverse((o) => {
