@@ -801,8 +801,19 @@ export function footprint(item) {
   }
 }
 
+// Built-in wardrobes are part of the wall they stand in, so they follow the
+// walls' cutaway (house.js): when the wardrobe's back faces the camera it is
+// in front of its room and sinks to the same curb height as a camera-facing
+// outer wall; seen from the front, at the back of the room, it stands full
+// height. Same thresholds, hysteresis and timing as the walls.
+const WARDROBE_CURB = 0.14;
+const WARDROBE_NEAR = 0.15;
+const WARDROBE_NEAR_BAND = 0.05;
+const WARDROBE_TIME = 0.28;
+
 export function buildFurniture(items) {
   const root = new THREE.Group();
+  const wardrobes = [];
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
@@ -818,6 +829,52 @@ export function buildFurniture(items) {
       if (o.isMesh) { o.castShadow = !flat; o.receiveShadow = true; }
     });
     root.add(g);
+    if (item.type === 'builtInWardrobe') {
+      const rot = THREE.MathUtils.degToRad(item.rot || 0);
+      wardrobes.push({
+        group: g,
+        height: item.height || 2.6,
+        // The doors face local +z; the back, against the wall, faces -z.
+        back: [-Math.sin(rot), -Math.cos(rot)],
+        near: null,
+        up: 1,
+      });
+    }
   }
+
+  const pose = (w) => {
+    const low = Math.min(1, WARDROBE_CURB / w.height);
+    w.group.scale.y = low + (1 - low) * w.up * w.up * (3 - 2 * w.up);
+  };
+  // The camera looks from (dx, dz), a horizontal unit vector, as in house.js.
+  // The first call sets each wardrobe at once, without animating.
+  root.userData.cutawayView = (dx, dz) => {
+    for (const w of wardrobes) {
+      const facing = w.back[0] * dx + w.back[1] * dz;
+      if (w.near === null) {
+        w.near = facing > WARDROBE_NEAR;
+        w.up = w.near ? 0 : 1;
+        pose(w);
+      } else {
+        w.near = facing > WARDROBE_NEAR + (w.near ? -WARDROBE_NEAR_BAND : WARDROBE_NEAR_BAND);
+      }
+    }
+  };
+  // 'moving' while a wardrobe sinks or rises, 'stopped' on the frame the last
+  // one rests (shadows are out of date then), null otherwise: as house.update.
+  root.userData.cutawayUpdate = (dt) => {
+    let moving = false;
+    let stopped = false;
+    for (const w of wardrobes) {
+      const goal = w.near ? 0 : 1;
+      if (w.up === goal) continue;
+      const step = dt / WARDROBE_TIME;
+      w.up = goal > w.up ? Math.min(goal, w.up + step) : Math.max(goal, w.up - step);
+      pose(w);
+      if (w.up === goal) stopped = true;
+      else moving = true;
+    }
+    return moving ? 'moving' : stopped ? 'stopped' : null;
+  };
   return root;
 }

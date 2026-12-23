@@ -58,9 +58,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     const group = new THREE.Group();
     group.position.y = l.elevation;
     const house = buildHouse(config, l);
-    group.add(house.group, buildFurniture(config.furniture.filter((f) => f.level === l.id)));
+    const furniture = buildFurniture(config.furniture.filter((f) => f.level === l.id));
+    group.add(house.group, furniture);
     scene.add(group);
-    floors.set(l.id, { group, house });
+    floors.set(l.id, { group, house, furniture });
   }
 
   const lights = new Map();
@@ -362,19 +363,24 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     camera.up.set(0, 1, 0);
     camera.lookAt(rig.target);
     const a = rad(rig.az);
-    for (const { house } of floors.values()) house.view(Math.sin(a), Math.cos(a));
+    for (const { house, furniture } of floors.values()) {
+      house.view(Math.sin(a), Math.cos(a));
+      furniture.userData.cutawayView(Math.sin(a), Math.cos(a));
+    }
     if (instant) hangOnWalls();
     placeMoon(rig.az);
     return delta > 0.002;
   }
 
-  // The outer walls follow the camera. The shadows wait for it to stop, so turning never stutters.
+  // The outer walls follow the camera, and built-in wardrobes sink with them.
+  // The shadows wait for it to stop, so turning never stutters.
   function updateWalls(dt) {
     let active = false;
-    for (const { house } of floors.values()) {
-      const state = house.update(dt);
-      if (state) active = true;
-      if (state === 'stopped') wallsMoved = true;
+    for (const { house, furniture } of floors.values()) {
+      for (const state of [house.update(dt), furniture.userData.cutawayUpdate(dt)]) {
+        if (state) active = true;
+        if (state === 'stopped') wallsMoved = true;
+      }
     }
     if (active) hangOnWalls();
     return active;

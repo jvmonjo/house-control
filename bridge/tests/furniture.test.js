@@ -27,3 +27,30 @@ test('built-in wardrobe fills its footprint and reaches the ceiling', () => {
     assert.ok(bounds.min.z >= -d / 2 - 0.01, `${style}: back on the wall line`);
   }
 });
+
+test('built-in wardrobe sinks to a curb in front of its room, stands full at the back', () => {
+  // Doors face -z (rot 180), back against the +z wall, as in Veramar's main
+  // bedroom: a camera on the +z side sees its back, in front of the room.
+  const item = { type: 'builtInWardrobe', pos: [0, 0], rot: 180, width: 2.24, doors: 4 };
+  const root = buildFurniture([item]);
+  const top = () => new THREE.Box3().setFromObject(root).max.y;
+
+  root.userData.cutawayView(0, 1);
+  assert.ok(Math.abs(top() - 0.14) < 0.02, `cut to the wall curb, got ${top()}`);
+
+  // Orbit to the front: it rises again over the wall timing, not at once.
+  root.userData.cutawayView(0, -1);
+  assert.equal(root.userData.cutawayUpdate(0.14), 'moving');
+  assert.ok(top() > 0.14 && top() < 2.6, `half-risen, got ${top()}`);
+  assert.equal(root.userData.cutawayUpdate(0.14), 'stopped');
+  assert.ok(Math.abs(top() - 2.6) < 0.08, `full height at the back, got ${top()}`);
+  assert.equal(root.userData.cutawayUpdate(0.14), null);
+
+  // Hysteresis, like the walls: just past square-on it keeps its mind.
+  root.userData.cutawayView(0.99, 0.17);
+  assert.equal(root.userData.cutawayUpdate(1), null);
+  assert.ok(Math.abs(top() - 2.6) < 0.08, 'still standing inside the band');
+  root.userData.cutawayView(0.97, 0.25);
+  assert.equal(root.userData.cutawayUpdate(1), 'stopped');
+  assert.ok(Math.abs(top() - 0.14) < 0.02, 'sinks once clearly facing the camera');
+});
