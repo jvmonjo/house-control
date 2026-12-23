@@ -309,7 +309,9 @@ export function createTVService({
                   if (extra[k] !== undefined) tv[k] = extra[k];
                 }
               }
-              if (!tv.app && extra.app) tv.app = extra.app;
+              // Cast knows the app actually on screen; it wins over the
+              // Android TV driver's guess.
+              if (extra.app) { tv.app = extra.app; if (extra.appId) tv.appId = extra.appId; }
               reading.tv = tv;
             }
           } catch { /* ignore cast enrichment failure */ }

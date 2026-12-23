@@ -496,7 +496,11 @@ export class AndroidTVSession {
       const info = ime.message(1);
       if (info) {
         const pkg = info.string(12);
-        if (pkg && pkg !== this.app) { this.app = pkg; changed = true; }
+        // The IME report names the input method, not the foreground app:
+        // system keyboards/services (…inputmethod…, com.google.android.gms…)
+        // must not pose as the app on screen ("Service").
+        const system = !pkg || /inputmethod|\.gms\b|\.service$|^com\.android\./.test(pkg);
+        if (!system && pkg !== this.app) { this.app = pkg; changed = true; }
         this.imeCounter = info.int(1) ?? this.imeCounter;
       }
       this.fieldCounter = ime.message(2)?.int(1) ?? this.fieldCounter;
