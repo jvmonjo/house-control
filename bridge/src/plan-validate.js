@@ -56,8 +56,30 @@ export function validatePlan(raw) {
     } else {
       need(isRect(r.rect), `Room "${r.id}" needs "rect": [x, z, width, depth]`);
     }
+    if (r.poly != null) {
+      need(Array.isArray(r.poly) && r.poly.length >= 3 && r.poly.every(isPoint),
+        `Room "${r.id}" has an invalid "poly"`);
+    }
     levelOf(r, `Room "${r.id}"`);
   }
+  const segments = [];
+  for (const r of raw.rooms) {
+    if (Array.isArray(r.poly) && r.poly.length >= 3) {
+      r.poly.forEach((pt, i) => segments.push([pt, r.poly[(i + 1) % r.poly.length]]));
+    } else {
+      const rects = Array.isArray(r.rects) && r.rects.length ? r.rects : [r.rect];
+      for (const [x, z, w, d] of rects) {
+        segments.push([[x, z], [x + w, z]], [[x + w, z], [x + w, z + d]],
+          [[x + w, z + d], [x, z + d]], [[x, z + d], [x, z]]);
+      }
+    }
+  }
+  const distToSeg = (p, a, b) => {
+    const vx = b[0] - a[0]; const vz = b[1] - a[1];
+    const len2 = vx * vx + vz * vz;
+    const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / len2)) : 0;
+    return Math.hypot(p[0] - (a[0] + t * vx), p[1] - (a[1] + t * vz));
+  };
 
   const list = (key) => {
     if (raw[key] == null) return [];
@@ -68,8 +90,12 @@ export function validatePlan(raw) {
   list('openings').forEach((o, i) => {
     need(o && typeof o === 'object' && isPoint(o.from) && isPoint(o.to),
       `Opening #${i + 1} needs "from" and "to" points`);
-    need(o.from[0] === o.to[0] || o.from[1] === o.to[1],
-      `Opening #${i + 1} must be axis-aligned`);
+    if (o.from[0] !== o.to[0] && o.from[1] !== o.to[1]) {
+      // Diagonal openings are allowed on a wall (curved facade, gallery glass),
+      // mirroring web normalize(): both ends within 2 cm of one room side.
+      need(segments.some(([a, b]) => distToSeg(o.from, a, b) <= 0.02 && distToSeg(o.to, a, b) <= 0.02),
+        `Opening #${i + 1} must lie on a wall`);
+    }
     levelOf(o, `Opening #${i + 1}`);
   });
 
