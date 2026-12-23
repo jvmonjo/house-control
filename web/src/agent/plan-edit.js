@@ -356,7 +356,7 @@ export const FURNITURE_GUIDE = {
   sideboard: 'sideboard / low cabinet; option width',
   diningSet: 'dining table with chairs around it; options width, chairs',
   island: 'kitchen island with stools on its front side; options width, stools',
-  kitchen: 'run of kitchen base cabinets with counter and sink; options width, upper (wall cabinets, default true/false), appliances [{type: oven|hob|washer|dishwasher, at: metres from left end}]',
+  kitchen: 'run of kitchen base cabinets with counter and sink; options width, upper (wall cabinets, default true/false), appliances [{type: oven|hob|sink|washer|dishwasher, at: metres from left end, hood: false to drop the extractor over the hob}] — nothing (hob, sink, hood) appears by default',
   fridge: 'tall fridge',
   bed: 'bed with headboard; options width (mattress), color (bedding)',
   nightstand: 'nightstand',

@@ -51,7 +51,7 @@
     { "type": "armchair", "pos": [2.2, 4.0], "rot": 12, "color": "#c28a5a", "level": "ground" },
     { "type": "plant", "pos": [0.45, 7.5], "level": "ground" },
     { "type": "diningSet", "pos": [7.6, 6.0], "level": "ground" },
-    { "type": "kitchen", "pos": [9.69, 5.7], "rot": -90, "width": 3, "level": "ground" },
+    { "type": "kitchen", "pos": [9.69, 5.7], "rot": -90, "width": 3, "level": "ground", "appliances": [{ "type": "hob", "at": 0.4 }, { "type": "sink", "at": 1.9 }] },
     { "type": "fridge", "pos": [9.66, 7.6], "rot": -90, "level": "ground" },
     { "type": "stairs", "pos": [5.6, 1.75], "width": 1, "depth": 2.8, "level": "ground" },
     { "type": "desk", "pos": [1.8, 0.35], "level": "ground" },
