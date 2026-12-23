@@ -1922,14 +1922,20 @@ export async function bootEditor(root) {
     const clear = h('button.btn.color-clear', { type: 'button', title: t('Clear'), 'aria-label': t('Clear') }, icon('close', 13, 2.2));
     const sync = () => {
       const cur = normHex(item.color || '');
-      picker.value = cur || '#8a8f98';
+      // Never write back into the picker while its native wheel is open:
+      // iOS treats that (and removing the element) as a dismissal.
+      if (document.activeElement !== picker && picker.value !== (cur || '#8a8f98')) picker.value = cur || '#8a8f98';
       if (document.activeElement !== hex) hex.value = cur || '';
       clear.hidden = !cur;
     };
     const apply = (v) => {
       snapshot(label + sel.kind + sel.index);
       if (v) item.color = v; else delete item.color;
-      touch({});
+      // No inspector redraw: rebuilding it would remove the picker element
+      // mid-drag and iOS closes the native wheel at the first input event.
+      // The plan, sidebar and 3D preview still update live; sync() above
+      // keeps the hex text and clear button current in place.
+      touch({ inspector: false });
       sync();
     };
     picker.addEventListener('input', () => apply(normHex(picker.value)));

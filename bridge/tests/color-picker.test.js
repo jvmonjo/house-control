@@ -15,9 +15,23 @@ test('editor furniture colour has a native picker synced with the hex', async ()
   assert.doesNotMatch(src, /bind\(t\('Colour \(hex, optional\)'\), text\(\)/);
 });
 
+test('dragging the editor picker does not rebuild the inspector under it', async () => {
+  const src = await readFile(new URL('../../web/src/editor/editor.js', import.meta.url), 'utf8');
+  // Regression: apply() used touch({}), whose default redraws the inspector,
+  // removing the picker element at the first input event; iOS then closed
+  // the native wheel before the pointer could be dragged.
+  const field = src.slice(src.indexOf('function colorField'), src.indexOf('const row ='));
+  assert.match(field, /touch\(\{ inspector: false \}\)/);
+  assert.doesNotMatch(field, /touch\(\{\}\)/);
+  // And sync() must not write the echoed value back into the open picker.
+  assert.match(field, /document\.activeElement !== picker && picker\.value !==/);
+});
+
 test('panel light colour has a native picker synced with the state', async () => {
   const src = await readFile(new URL('../../web/src/ui/panel.js', import.meta.url), 'utf8');
   assert.match(src, /h\('input\.color-picker', \{ type: 'color'/);
   assert.match(src, /oninput: \(e\) => set\(\{ on: true, color: e\.target\.value \}\)/);
-  assert.match(src, /if \(picker && l\.color\) picker\.value = l\.color;/);
+  // The state echo must not write back into the picker while its wheel is
+  // open, or iOS dismisses it mid-drag.
+  assert.match(src, /document\.activeElement !== picker && picker\.value !== l\.color\) picker\.value = l\.color;/);
 });
