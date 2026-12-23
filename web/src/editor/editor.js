@@ -2095,8 +2095,8 @@ export async function bootEditor(root) {
           }),
           slot('hob', t('Hob')), slot('oven', t('Oven')), slot('sink', t('Sink')), slot('washer', t('Washing machine')), slot('dishwasher', t('Dishwasher')),
           bind(t('Extractor hood over the hob'), h('input', { type: 'checkbox' }), {
-            get: () => (item.appliances || []).find((a) => a.type === 'hob')?.hood !== false,
-            set: (v) => { const hob = (item.appliances || []).find((a) => a.type === 'hob'); if (hob) { if (v) delete hob.hood; else hob.hood = false; } },
+            get: () => item.hood !== false && (item.appliances || []).find((a) => a.type === 'hob')?.hood !== false,
+            set: (v) => { if (v) delete item.hood; else item.hood = false; const hob = (item.appliances || []).find((a) => a.type === 'hob'); if (hob) { if (v) delete hob.hood; else hob.hood = false; } },
             event: 'change',
           }),
           h('p.note', t('Built-in appliances slot into the run; position is metres from its left end.'))));

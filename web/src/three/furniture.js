@@ -231,7 +231,7 @@ const builders = {
   // A run of kitchen units. `upper: false` drops the wall cabinets.
   // `appliances: [{ type: 'oven'|'hob'|'sink'|'washer'|'dishwasher', at, hood? }]` (hood over the hob unless hood:false) slots
   // built-in appliances into the run, `at` being metres from its left end.
-  kitchen({ width = 3, upper = true, appliances = [] }) {
+  kitchen({ width = 3, upper = true, appliances = [], hood = true }) {
     const front = mat('#e4e1da', { rough: 0.6 });
     const seam = mat('#b9b6ae');
     const n = Math.max(2, Math.round(width / 0.6));
@@ -247,7 +247,7 @@ const builders = {
         for (const [dx, dz, r] of [[-0.14, -0.13, 0.09], [0.15, -0.12, 0.07], [-0.13, 0.14, 0.07], [0.14, 0.13, 0.11]]) {
           g.add(at(cyl(r, r, 0.004, mat('#2c2f36', { rough: 0.4 }), 24), x + dx, 0.915, dz));
         }
-        if (slot.hood !== false) {
+        if (hood !== false && slot.hood !== false) {
           g.add(
             at(box(0.7, 0.07, 0.46, mat('#2f3239', { rough: 0.35, metal: 0.5 }), { r: 0.012 }), x, 1.52, -0.05),
             at(box(0.34, 0.62, 0.3, mat('#3a3d45', { rough: 0.4, metal: 0.5 }), { r: 0.012 }), x, 1.59, -0.12),
