@@ -143,7 +143,7 @@ export async function bootEditor(root) {
   const links = createConnections({
     rerender: () => {
       renderSidebar();
-      if (['connections', 'service', 'devices', 'light', 'ac', 'camera', 'vacuum', 'tv'].includes(sel.kind)) renderInspector();
+      if (['connections', 'service', 'devices', 'light', 'ac', 'camera', 'vacuum', 'tv', 'opening', 'furniture'].includes(sel.kind)) renderInspector();
     },
     toast,
     usedBy: () => links.usedMap(doc),
