@@ -234,9 +234,21 @@ export function createHub({
         const parts = (link.systems || [{ service: link.service, id: link.id }])
           .map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
         if (parts.length) {
-          // The system actually playing wins; then any that is on.
-          const best = parts.find((r) => r.tv?.playing === 'playing')
-            || parts.find((r) => r.tv?.on) || parts[0];
+          // Precedence between systems on one set: what is playing beats
+          // what is paused, which beats an app on screen, which beats an
+          // input (HDMI2) or home screen, which beats merely on. Ties go
+          // to the first linked system, so link order is the priority.
+          const score = (r) => {
+            const tv = r.tv || {};
+            if (!tv.on) return 0;
+            if (tv.playing === 'playing') return 5;
+            if (tv.playing === 'paused') return 4;
+            const app = String(tv.app || '').toLowerCase();
+            if (app && !/hdmi|antenna|input|home|launcher|live tv/.test(app)) return 3;
+            if (app || tv.source) return 2;
+            return 1;
+          };
+          const best = parts.reduce((a, b) => (score(b) > score(a) ? b : a), parts[0]);
           link.activeSystem = (link.systems || [])[parts.indexOf(best)] || null;
           out.tvs[appId] = {
             ...(best.tv || {}),
