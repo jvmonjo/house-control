@@ -145,6 +145,7 @@ Decoration only. Every piece has `type`, `pos` (`[x, z]` of its centre), an opti
 | `bed` | `width`, `color` |
 | `wardrobe`, `bookshelf` | `width`, `height` |
 | `builtInWardrobe` | `width`, `height` (2.6, floor to ceiling), `depth` (0.6), `doors`, `style` (`hinged` or `sliding`), `color`. Flush with the wall: put its back on the wall line |
+| `rattanEggChair`, `rattanPouf`, `rattanSideTable` | Terrace set in black rattan with white cushions; `width`, `color` (the rattan). The side table also takes `plant` (`true` stands a basket of greenery on it) |
 | `plant` | `height` |
 | `stairs` | `width`, `depth` (its length), `height` (up to the floor above by default). They climb away from the front |
 | `fridge`, `nightstand`, `bathtub`, `toilet` | — |

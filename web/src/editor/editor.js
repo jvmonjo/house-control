@@ -57,6 +57,7 @@ const FURNITURE_LABEL = {
   sofaChaiseLeft: t('Sofa with chaise (left)'), sofaChaiseRight: t('Sofa with chaise (right)'),
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
+  rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
   crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'),
 };
 const ICON_LABEL = {
@@ -1171,11 +1172,27 @@ export async function bootEditor(root) {
       if (!Array.isArray(f.pos) || !here('furniture', f)) return;
       const [w, d] = footprint(f);
       const stairs = f.type === 'stairs';
+      // The round terrace pieces draw as they are: an egg chair is an oval
+      // shell round its cushion, pouf and side table are circles.
+      const round = {
+        rattanEggChair: [
+          sv('ellipse', { cx: 0, cy: 0, rx: w / 2, ry: d / 2 }),
+          sv('ellipse', { cx: 0, cy: d * 0.08, rx: w * 0.34, ry: d * 0.34, class: 'inner' }),
+        ],
+        rattanPouf: [
+          sv('circle', { cx: 0, cy: 0, r: w / 2 }),
+          sv('circle', { cx: 0, cy: 0, r: w * 0.38, class: 'inner' }),
+        ],
+        rattanSideTable: [
+          sv('circle', { cx: 0, cy: 0, r: w / 2 }),
+          sv('circle', { cx: 0, cy: 0, r: w * 0.22, class: 'inner' }),
+        ],
+      }[f.type];
       kids.push(sv('g', {
         class: `p-furn${stairs ? ' stairs' : ''}${isSel('furniture', i) ? ' sel' : ''}`, 'data-kind': 'furniture', 'data-index': i,
         transform: `translate(${f.pos[0]} ${f.pos[1]}) rotate(${-(f.rot || 0)})`,
       },
-        sv('rect', { x: -w / 2, y: -d / 2, width: w, height: d, rx: stairs ? 0.02 : 0.06 }),
+        ...(round || [sv('rect', { x: -w / 2, y: -d / 2, width: w, height: d, rx: stairs ? 0.02 : 0.06 })]),
         ...(stairs ? stairsMarks(w, d, 'p-stairs')
           // a tick marks the front of the piece
           : [sv('path', { d: `M${-w / 4} ${d / 2}H${w / 4}`, class: 'front' })])));

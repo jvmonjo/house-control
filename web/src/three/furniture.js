@@ -62,6 +62,38 @@ function doorLines(width, height, y, z, count, material) {
   return out;
 }
 
+// Black synthetic rattan, as on a terrace set: a dark woven shell picked out
+// with horizontal bands and vertical ribs, so it reads as weave at 3D scale
+// without needing a texture (which the Node tests could not build anyway).
+const RATTAN = '#26282e';
+const RATTAN_RIB = '#3a3d45';
+const CUSHION = '#f2f0ea';
+
+function rattanMats(color) {
+  return {
+    shell: new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide }),
+    rib: mat(color === RATTAN ? RATTAN_RIB : darker(color, 1.35), { rough: 0.9 }),
+    cushion: mat(CUSHION, { rough: 1 }),
+  };
+}
+
+// A tube following points, for woven bands and rims.
+function tube(points, radius, material, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(points, closed);
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(12, points.length * 3), radius, 6, closed), material);
+}
+
+// Points round a lathe-like profile ([radius, y] pairs). Angle 0 is the front
+// (+z), so a span that skips 0 leaves the front open, as an egg chair does.
+function profilePoint([r, y], angle, lift = 0) {
+  const back = Math.max(0, -Math.cos(angle));
+  return new THREE.Vector3(
+    Math.sin(angle) * r,
+    y + lift * Math.pow(back, 1.5) * Math.pow(y / 0.78, 2),
+    Math.cos(angle) * r,
+  );
+}
+
 
 // Total depth of a chaise sofa, back of the seat to the end of the chaise.
 // The editor footprint declares the same depth, centred on the piece, so the
@@ -579,6 +611,126 @@ const builders = {
     );
   },
 
+  // Terrace egg chair in black rattan with a white seat cushion: a woven
+  // shell open at the front, its back rising higher than the sides.
+  rattanEggChair({ width = 0.78, color = RATTAN }) {
+    const { shell, rib, cushion } = rattanMats(color);
+    const profile = [[0.24, 0.02], [0.31, 0.08], [0.36, 0.22], [0.385, 0.42], [0.38, 0.62], [0.345, 0.78]];
+    const lift = 0.18;
+    const from = 0.82;
+    const to = Math.PI * 2 - 0.82;
+    const lathe = new THREE.LatheGeometry(
+      profile.map(([r, y]) => new THREE.Vector2(r, y)), 36, from, to - from,
+    );
+    // Raise the back of the shell above the sides, egg-fashion.
+    const pos = lathe.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i); const y = pos.getY(i); const z = pos.getZ(i);
+      const back = Math.max(0, -z / (Math.hypot(x, z) || 1));
+      pos.setY(i, y + lift * Math.pow(back, 1.5) * Math.pow(y / 0.78, 2));
+    }
+    lathe.computeVertexNormals();
+    const g = group(new THREE.Mesh(lathe, shell));
+    // Woven bands round the shell and ribs up it, following the raised back.
+    for (const [r, y] of profile.slice(1)) {
+      const points = [];
+      for (let i = 0; i <= 24; i++) points.push(profilePoint([r + 0.004, y], from + (to - from) * (i / 24), lift));
+      g.add(tube(points, y > 0.7 ? 0.016 : 0.007, rib));
+    }
+    for (let i = 0; i <= 12; i++) {
+      const angle = from + (to - from) * (i / 12);
+      g.add(tube(profile.map(([r, y]) => profilePoint([r + 0.004, y], angle, lift)), 0.006, rib));
+    }
+    const seat = at(cyl(0.28, 0.26, 0.11, cushion, 28), 0, 0.32, 0.02);
+    seat.scale.z = 1.08;
+    const backPad = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), cushion);
+    backPad.scale.set(0.27, 0.33, 0.09);
+    backPad.position.set(0, 0.58, -0.2);
+    backPad.rotation.x = -0.18;
+    const base = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.018, 8, 32), rib);
+    base.rotation.x = Math.PI / 2;
+    base.position.y = 0.025;
+    g.add(seat, backPad, base);
+    const s = width / 0.78;
+    g.scale.set(s, 1, s);
+    return g;
+  },
+
+  // Round rattan pouf with a thick white cushion on top, footstool to the
+  // egg chair.
+  rattanPouf({ width = 0.58, color = RATTAN }) {
+    const { shell, rib, cushion } = rattanMats(color);
+    const g = group(
+      at(cyl(0.27, 0.24, 0.34, shell, 32), 0, 0.01, 0),
+      at(cyl(0.27, 0.275, 0.09, cushion, 32), 0, 0.34, 0),
+    );
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.035, 10, 36), cushion);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.425;
+    g.add(rim);
+    for (const y of [0.08, 0.17, 0.26, 0.34]) {
+      const r = 0.24 + (0.27 - 0.24) * ((y - 0.01) / 0.34) + 0.004;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.007, 6, 40), rib);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = y;
+      g.add(band);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      g.add(tube([
+        new THREE.Vector3(Math.sin(a) * 0.244, 0.02, Math.cos(a) * 0.244),
+        new THREE.Vector3(Math.sin(a) * 0.274, 0.34, Math.cos(a) * 0.274),
+      ], 0.006, rib));
+    }
+    const s = width / 0.58;
+    g.scale.set(s, 1, s);
+    return g;
+  },
+
+  // Round rattan side table on an hourglass pedestal, between the egg
+  // chairs. `plant: true` stands a basket of greenery on it, as in the photo
+  // this set was modelled from.
+  rattanSideTable({ width = 0.54, color = RATTAN, plant = false }) {
+    const { shell, rib } = rattanMats(color);
+    const profile = [[0.2, 0.01], [0.19, 0.06], [0.135, 0.2], [0.13, 0.3], [0.19, 0.43], [0.23, 0.47]];
+    const lathe = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+    const g = group(
+      new THREE.Mesh(lathe, shell),
+      at(cyl(0.26, 0.25, 0.045, shell, 36), 0, 0.47, 0),
+    );
+    for (const [r, y] of profile.slice(1)) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(r + 0.004, 0.007, 6, 40), rib);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = y;
+      g.add(band);
+    }
+    const topRim = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.012, 8, 44), rib);
+    topRim.rotation.x = Math.PI / 2;
+    topRim.position.y = 0.512;
+    g.add(topRim);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      g.add(tube(profile.map(([r, y]) => new THREE.Vector3(Math.sin(a) * (r + 0.004), y, Math.cos(a) * (r + 0.004))), 0.006, rib));
+    }
+    if (plant) {
+      const basket = mat('#b08d57', { rough: 1 });
+      const leaf = mat('#4a7a3d', { rough: 1 });
+      const leafDark = mat('#375e2e', { rough: 1 });
+      g.add(at(cyl(0.11, 0.085, 0.13, basket, 20), 0, 0.515, 0));
+      const rand = rng(23);
+      for (let i = 0; i < 9; i++) {
+        const a = rand() * Math.PI * 2;
+        const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055 + rand() * 0.04, 1), i % 2 ? leaf : leafDark);
+        blob.position.set(Math.sin(a) * 0.07 * rand(), 0.68 + rand() * 0.09, Math.cos(a) * 0.07 * rand());
+        blob.scale.y = 0.75;
+        g.add(blob);
+      }
+    }
+    const s = width / 0.54;
+    g.scale.set(s, 1, s);
+    return g;
+  },
+
   crib({ color = WHITE }) {
     const wood = mat(color, { rough: 0.6 });
     const g = group(
@@ -788,6 +940,9 @@ export function footprint(item) {
     case 'bidet': return [0.4, 0.62];
     case 'outdoorSet': return [w || 1.5, 1.7];
     case 'sunLounger': return [0.7, 1.9];
+    case 'rattanEggChair': return [w || 0.78, ((w || 0.78) / 0.78) * 0.82];
+    case 'rattanPouf': return [w || 0.58, w || 0.58];
+    case 'rattanSideTable': return [w || 0.54, w || 0.54];
     case 'crib': return [1.35, 0.7];
     case 'fireplace': return [w || 1.3, 0.55];
     case 'bench': return [w || 1.2, 0.42];
@@ -801,8 +956,19 @@ export function footprint(item) {
   }
 }
 
+// Built-in wardrobes are part of the wall they stand in, so they follow the
+// walls' cutaway (house.js): when the wardrobe's back faces the camera it is
+// in front of its room and sinks to the same curb height as a camera-facing
+// outer wall; seen from the front, at the back of the room, it stands full
+// height. Same thresholds, hysteresis and timing as the walls.
+const WARDROBE_CURB = 0.14;
+const WARDROBE_NEAR = 0.15;
+const WARDROBE_NEAR_BAND = 0.05;
+const WARDROBE_TIME = 0.28;
+
 export function buildFurniture(items) {
   const root = new THREE.Group();
+  const wardrobes = [];
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
@@ -818,6 +984,52 @@ export function buildFurniture(items) {
       if (o.isMesh) { o.castShadow = !flat; o.receiveShadow = true; }
     });
     root.add(g);
+    if (item.type === 'builtInWardrobe') {
+      const rot = THREE.MathUtils.degToRad(item.rot || 0);
+      wardrobes.push({
+        group: g,
+        height: item.height || 2.6,
+        // The doors face local +z; the back, against the wall, faces -z.
+        back: [-Math.sin(rot), -Math.cos(rot)],
+        near: null,
+        up: 1,
+      });
+    }
   }
+
+  const pose = (w) => {
+    const low = Math.min(1, WARDROBE_CURB / w.height);
+    w.group.scale.y = low + (1 - low) * w.up * w.up * (3 - 2 * w.up);
+  };
+  // The camera looks from (dx, dz), a horizontal unit vector, as in house.js.
+  // The first call sets each wardrobe at once, without animating.
+  root.userData.cutawayView = (dx, dz) => {
+    for (const w of wardrobes) {
+      const facing = w.back[0] * dx + w.back[1] * dz;
+      if (w.near === null) {
+        w.near = facing > WARDROBE_NEAR;
+        w.up = w.near ? 0 : 1;
+        pose(w);
+      } else {
+        w.near = facing > WARDROBE_NEAR + (w.near ? -WARDROBE_NEAR_BAND : WARDROBE_NEAR_BAND);
+      }
+    }
+  };
+  // 'moving' while a wardrobe sinks or rises, 'stopped' on the frame the last
+  // one rests (shadows are out of date then), null otherwise: as house.update.
+  root.userData.cutawayUpdate = (dt) => {
+    let moving = false;
+    let stopped = false;
+    for (const w of wardrobes) {
+      const goal = w.near ? 0 : 1;
+      if (w.up === goal) continue;
+      const step = dt / WARDROBE_TIME;
+      w.up = goal > w.up ? Math.min(goal, w.up + step) : Math.max(goal, w.up - step);
+      pose(w);
+      if (w.up === goal) stopped = true;
+      else moving = true;
+    }
+    return moving ? 'moving' : stopped ? 'stopped' : null;
+  };
   return root;
 }

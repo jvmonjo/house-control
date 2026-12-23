@@ -27,3 +27,54 @@ test('built-in wardrobe fills its footprint and reaches the ceiling', () => {
     assert.ok(bounds.min.z >= -d / 2 - 0.01, `${style}: back on the wall line`);
   }
 });
+
+test('built-in wardrobe sinks to a curb in front of its room, stands full at the back', () => {
+  // Doors face -z (rot 180), back against the +z wall, as in Veramar's main
+  // bedroom: a camera on the +z side sees its back, in front of the room.
+  const item = { type: 'builtInWardrobe', pos: [0, 0], rot: 180, width: 2.24, doors: 4 };
+  const root = buildFurniture([item]);
+  const top = () => new THREE.Box3().setFromObject(root).max.y;
+
+  root.userData.cutawayView(0, 1);
+  assert.ok(Math.abs(top() - 0.14) < 0.02, `cut to the wall curb, got ${top()}`);
+
+  // Orbit to the front: it rises again over the wall timing, not at once.
+  root.userData.cutawayView(0, -1);
+  assert.equal(root.userData.cutawayUpdate(0.14), 'moving');
+  assert.ok(top() > 0.14 && top() < 2.6, `half-risen, got ${top()}`);
+  assert.equal(root.userData.cutawayUpdate(0.14), 'stopped');
+  assert.ok(Math.abs(top() - 2.6) < 0.08, `full height at the back, got ${top()}`);
+  assert.equal(root.userData.cutawayUpdate(0.14), null);
+
+  // Hysteresis, like the walls: just past square-on it keeps its mind.
+  root.userData.cutawayView(0.99, 0.17);
+  assert.equal(root.userData.cutawayUpdate(1), null);
+  assert.ok(Math.abs(top() - 2.6) < 0.08, 'still standing inside the band');
+  root.userData.cutawayView(0.97, 0.25);
+  assert.equal(root.userData.cutawayUpdate(1), 'stopped');
+  assert.ok(Math.abs(top() - 0.14) < 0.02, 'sinks once clearly facing the camera');
+});
+
+test('rattan terrace set fills its footprints at terrace heights', () => {
+  const heights = { rattanEggChair: [0.9, 1.02], rattanPouf: [0.42, 0.5], rattanSideTable: [0.5, 0.56] };
+  for (const [type, [lo, hi]] of Object.entries(heights)) {
+    const item = { type, pos: [0, 0], rot: 0 };
+    const [w, d] = footprint(item);
+    const bounds = new THREE.Box3().setFromObject(buildFurniture([item]));
+    assert.ok(bounds.max.x - bounds.min.x <= w + 0.02, `${type}: width ${bounds.max.x - bounds.min.x} > ${w}`);
+    assert.ok(bounds.max.z - bounds.min.z <= d + 0.02, `${type}: depth ${bounds.max.z - bounds.min.z} > ${d}`);
+    assert.ok(bounds.max.y >= lo && bounds.max.y <= hi, `${type}: height ${bounds.max.y}`);
+    assert.ok(bounds.min.y >= -0.02, `${type}: stands on the floor, min y ${bounds.min.y}`);
+  }
+  // The egg chair is open at the front (+z): its shell stays behind the
+  // cushion, and the back rises above the sides.
+  const chair = buildFurniture([{ type: 'rattanEggChair', pos: [0, 0], rot: 0 }]);
+  const bounds = new THREE.Box3().setFromObject(chair);
+  assert.ok(bounds.max.z < 0.41, `front within footprint, got ${bounds.max.z}`);
+  // Width scales the round pieces, and the plant stays on the table.
+  const wide = { type: 'rattanPouf', pos: [0, 0], rot: 0, width: 0.8 };
+  const wideBounds = new THREE.Box3().setFromObject(buildFurniture([wide]));
+  assert.ok(Math.abs((wideBounds.max.x - wideBounds.min.x) - 0.8) < 0.03, 'pouf width scales');
+  const planted = new THREE.Box3().setFromObject(buildFurniture([{ type: 'rattanSideTable', pos: [0, 0], rot: 0, plant: true }]));
+  assert.ok(planted.max.y > 0.65 && planted.max.x - planted.min.x <= 0.58, 'plant on the table, within reach of its top');
+});
