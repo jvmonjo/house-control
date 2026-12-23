@@ -2068,6 +2068,21 @@ export async function bootEditor(root) {
           h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate'))),
         h('p.note', stairs ? t('Stairs climb in the direction of the arrow and reach the floor above; the floor above shows them faintly, to line its landing up.')
           : t('The short line on the plan marks the front. Rotation 0° faces south (towards the bottom of the plan).'))));
+      if (item.type === 'diningSet' || item.type === 'island') {
+        const key = item.type === 'diningSet' ? 'chairs' : 'stools';
+        const perSide = () => item.type === 'diningSet' ? Math.ceil((item.chairs ?? 6) / 2) : (item.stools ?? 3);
+        nodes.push(section(t(item.type === 'diningSet' ? 'Dining table' : 'Kitchen island'),
+          bind(t(item.type === 'diningSet' ? 'Chairs' : 'Stools'), number(1), {
+            get: () => item[key] ?? (key === 'chairs' ? 6 : 3),
+            set: (v) => {
+              const n = Math.max(0, Math.round(parseNum(v) || 0));
+              item[key] = n;
+              item.width = Math.round(Math.max(0.9, perSide() * 0.6) * 10) / 10;
+            },
+            parse: parseNum,
+          }),
+          h('p.note', t('Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.'))));
+      }
       if (item.type === 'kitchen') {
         const slot = (type, labelText) => {
           const cur = () => (item.appliances || []).find((a) => a.type === type);
