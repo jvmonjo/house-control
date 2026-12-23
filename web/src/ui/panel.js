@@ -803,11 +803,15 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     let swatches = [];
     let pad = null;
     let colorLabel = null;
+    let picker = null;
     if (caps.includes('color')) {
       colorLabel = h('span');
       pad = createColorPad({ value: s().color, onInput: (c) => set({ on: true, color: c }) });
       swatches = SWATCHES.map((c) => h('button.swatch', { 'aria-label': t('Colour {hex}', { hex: c }), vars: { '--sw': c }, onclick: () => { haptic('light'); set({ on: true, color: c }); } }));
-      nodes.push(h('div.field-label', h('span', t('Colour')), colorLabel), pad.el, h('div.swatches', swatches));
+      picker = h('input.color-picker', { type: 'color', 'aria-label': t('Pick a colour'),
+        oninput: (e) => set({ on: true, color: e.target.value }) });
+      nodes.push(h('div.field-label', h('span', t('Colour')), colorLabel), pad.el,
+        h('div.swatches', swatches, picker));
     } else {
       nodes.push(h('div.sheet-note', icon(cfg.type, 20),
         isPhone
@@ -827,6 +831,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
         if (kelvinLabel) kelvinLabel.textContent = l.color ? '—' : `${l.temp} K`;
         swatches.forEach((el, i) => el.classList.toggle('selected', l.color?.toLowerCase() === SWATCHES[i]));
         pad?.set(l.color);
+        if (picker && l.color) picker.value = l.color;
         if (colorLabel) colorLabel.textContent = l.color ? l.color.toUpperCase() : t('White');
       },
     };

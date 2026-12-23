@@ -899,6 +899,10 @@ html.ios .sheet > * { flex-shrink: 0; }
 }
 @media (hover: hover) { .swatch:hover { transform: translateY(-2px); } }
 .swatch.selected { border-color: #fff; box-shadow: 0 6px 18px -4px var(--sw); }
+.swatches input.color-picker { flex: none; width: 44px; height: 28px; padding: 2px; cursor: pointer; background: rgba(0,0,0,.28); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 10px; }
+.swatches input.color-picker::-webkit-color-swatch-wrapper { padding: 2px; }
+.swatches input.color-picker::-webkit-color-swatch { border: none; border-radius: 7px; }
+.swatches input.color-picker::-moz-color-swatch { border: none; border-radius: 7px; }
 
 .sheet-note { margin-top: auto; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); display: flex; gap: 10px; align-items: center; }
 
