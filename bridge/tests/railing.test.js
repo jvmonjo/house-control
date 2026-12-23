@@ -61,3 +61,20 @@ test('web: railing type, 3D bars, editor entry and vacuum exclusion', async () =
   assert.match(editor, /\['door', 'open', 'window', 'railing'\]/);
   assert.match(vacuum, /o\.type === 'railing'\) continue/);
 });
+
+test('duplicate opening ids do not drop a railing (Veramar terrace)', async () => {
+  // Josep's stored Veramar plan carried two railings both id "terrassa.door"
+  // (south edge + east edge): the east segment is built first, so keying the
+  // built-set on the id silently skipped the long south railing.
+  const read = (p) => readFile(new URL(p, import.meta.url), 'utf8');
+  const [config, house, editor] = await Promise.all([
+    read('../../web/src/config.js'), read('../../web/src/three/house.js'),
+    read('../../web/src/editor/editor.js'),
+  ]);
+  assert.match(house, /railingsBuilt\.has\(o\)/);
+  assert.doesNotMatch(house, /railingsBuilt\.has\(o\.id\)/);
+  // Normalize suffixes duplicate opening ids instead of colliding.
+  assert.match(config, /openingIds\.has\(id\)/);
+  // The editor's uniqueId counts openings, so it stops minting duplicates.
+  assert.match(editor, /\.\.\.\(doc\.openings \|\| \[\]\)\]\.map\(\(x\) => x\.id\)/);
+});

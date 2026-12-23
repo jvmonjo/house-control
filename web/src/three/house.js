@@ -384,10 +384,13 @@ export function buildHouse(config, level = config.levels[0]) {
   // a low bottom rail and close vertical bars between, black metal unless
   // the plan says another colour. Built once per opening, in the house
   // group, so it never sinks with a cut-away wall.
+  // Dedupe by the opening object, not its id: a plan may carry two railings
+  // with the same id (the editor once minted duplicates), and keying on the
+  // id silently dropped every railing after the first one built.
   const railingsBuilt = new Set();
   function buildRailing(o) {
-    if (railingsBuilt.has(o.id)) return;
-    railingsBuilt.add(o.id);
+    if (railingsBuilt.has(o)) return;
+    railingsBuilt.add(o);
     const dx = o.to[0] - o.from[0]; const dz = o.to[1] - o.from[1];
     const len = Math.hypot(dx, dz);
     if (!len) return;
