@@ -157,6 +157,8 @@ function modelKind(model) {
   if (/^(lumi|aqara)\.(switch|ctrl_neutral|ctrl_ln|relay|plug)/.test(m)) return 'switch';
   if (/^(lumi|aqara)\.(airrtc|acpartner|thermostat|aircondition)\./.test(m)) return 'ac';
   if (/^(lumi|aqara)\.(sensor_magnet|magnet)\./.test(m)) return 'contact';
+  // Matter-native models report differently (e.g. aqara.doorwindow.*).
+  if (/(magnet|doorwindow|door_window|contact)/.test(m)) return 'contact';
   if (/^(lumi|aqara)\.(weather|sensor_ht|airmonitor|sensor_temp|climate)\./.test(m)) return 'sensor';
   return null;
 }
@@ -489,6 +491,7 @@ export function createAqaraService({
   let config = null;
   let lastError = '';
   const deviceMeta = new Map();
+  const unmappedLogged = new Set();
   let refreshing = null;
 
   async function init() {
@@ -793,7 +796,14 @@ export function createAqaraService({
       if (!dev?.did) continue;
       const roomName = dev.positionId ? (rooms.get(dev.positionId) || '') : '';
       const mapped = mapAqaraDevice(dev, roomName);
-      if (!mapped) continue;
+      if (!mapped) {
+        const key = `${dev.did}:${dev.model || ''}`;
+        if (!unmappedLogged.has(key)) {
+          unmappedLogged.add(key);
+          console.log(`[aqara] unmapped device ${dev.deviceName || dev.name || dev.did} model=${dev.model || '(none)'}`);
+        }
+        continue;
+      }
       deviceMeta.set(dev.did, {
         ...(deviceMeta.get(dev.did) || {}),
         did: dev.did,
