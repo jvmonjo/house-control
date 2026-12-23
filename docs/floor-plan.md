@@ -107,14 +107,18 @@ draws the floor below faintly so walls and stairs line up. Stairs are furniture 
 | `id` | Unique. Lights and ACs refer to it |
 | `name` | Shown in the room filter |
 | `rect` | `[x, z, width, depth]` |
+| `rects` | Several rects making one irregular (L/T/U) room; `rect` is their bounding box |
+| `poly` | `[[x, z], …]` — a simple polygon for a room with diagonal or curved walls (a curved facade as a polyline of points); `rect` is its bounding box. Plans using it are `"version": 2` |
 | `floor` | `oak`, `walnut`, `tile` or `stone` |
 | `level` | The floor (storey) it is on, on a home with [several](#levels-floors) |
 
-Rooms are rectangles. Where two of them touch, an inner wall appears on its own; make an L-shaped room out of two.
+Rooms are usually rectangles. Where two of them touch, an inner wall appears on its own; make an L-shaped
+room out of two (`rects`), or give a room a `poly` outline when its walls run at an angle. In the editor a
+polygonal room can be moved whole, duplicated and deleted; editing its points is not supported yet.
 
 ## `openings`
 
-A gap in a wall, given by its two end points on that wall. It must be horizontal or vertical.
+A gap in a wall, given by its two end points on that wall. On a polygonal room it may run at any angle, as long as it lies on one wall side (within 2 cm); elsewhere it is horizontal or vertical.
 
 | Field | Meaning |
 | --- | --- |
@@ -140,6 +144,7 @@ Decoration only. Every piece has `type`, `pos` (`[x, z]` of its centre), an opti
 | `kitchen` | `width`, `upper` (wall cabinets, `true` by default) |
 | `bed` | `width`, `color` |
 | `wardrobe`, `bookshelf` | `width`, `height` |
+| `builtInWardrobe` | `width`, `height` (2.6, floor to ceiling), `depth` (0.6), `doors`, `style` (`hinged` or `sliding`), `color`. Flush with the wall: put its back on the wall line |
 | `plant` | `height` |
 | `stairs` | `width`, `depth` (its length), `height` (up to the floor above by default). They climb away from the front |
 | `fridge`, `nightstand`, `bathtub`, `toilet` | — |

@@ -98,3 +98,32 @@ test('roomsAreContiguous, areRoomsConnected, mergeRoomRects, and openingOnIntern
   // Outer window on Sala's north edge stays
   assert.equal(openingOnInternalSeam({ from: [2.0, 0], to: [3.2, 0] }, mergedRoom), false);
 });
+
+test('polygonal rooms: area, point tests, segments, outline, label', async () => {
+  const { validatePolygon, roomSegments, isPolyRoom } = await import('../../web/src/room-geo.js');
+  const galeria = { poly: [[3.2, 0.09], [4.05, 0.09], [4.35, 0.55], [4.5, 1.2], [4.62, 1.9], [4.65, 2.8], [3.95, 2.8], [3.52, 2.65], [3.52, 0.9], [3.2, 0.9]] };
+  assert.equal(isPolyRoom(galeria), true);
+  assert.equal(validatePolygon(galeria.poly), null);
+  assert.ok(roomArea(galeria) > 2.5 && roomArea(galeria) < 3.2);
+  assert.equal(pointInRoom(galeria, [3.85, 1.55]), true);
+  assert.equal(pointInRoom(galeria, [4.6, 0.3]), false); // outside the curved facade
+  assert.equal(pointOnRoomEdge(galeria, [4.42, 0.88]), true); // on a diagonal side
+  assert.ok(roomOutlinePath(galeria).endsWith('Z'));
+  const [lx, lz] = roomLabelPoint(galeria);
+  assert.equal(pointInRoom(galeria, [lx, lz]), true);
+  // Every segment normal points into the room.
+  for (const seg of roomSegments(galeria)) {
+    const mid = [(seg.from[0] + seg.to[0]) / 2 + seg.normal[0] * 0.05,
+      (seg.from[1] + seg.to[1]) / 2 + seg.normal[1] * 0.05];
+    assert.equal(pointInRoom(galeria, mid), true, `normal of ${seg.from}->${seg.to}`);
+  }
+  // Invalid polygons are rejected, never silently drawn.
+  assert.ok(validatePolygon([[0, 0], [1, 0]]));
+  assert.ok(validatePolygon([[0, 0], [2, 0], [0, 0.01]]));
+  assert.ok(validatePolygon([[0, 0], [3, 0], [1, 1], [3, 2], [0, 2], [2, 1]])); // crosses itself
+  // Contiguity across a shared diagonal wall.
+  const a = { poly: [[0, 0], [2, 0], [3, 2], [0, 2]] };
+  const b = { poly: [[2, 0], [4, 0], [4, 2], [3, 2]] };
+  assert.equal(roomsAreContiguous(a, b), true);
+  assert.equal(roomsAreContiguous(a, { rect: [10, 10, 2, 2] }), false);
+});

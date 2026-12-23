@@ -416,6 +416,42 @@ const builders = {
     );
   },
 
+  // A wardrobe built into the wall: floor to ceiling, doors flush with a
+  // trim frame, no free-standing carcass. `doors` hinged leaves, or
+  // `style: 'sliding'` panels on two tracks. Place it against a wall with
+  // its back (local -z) on the wall line; depth is how far it stands out.
+  builtInWardrobe({ width = 1.8, height = 2.6, depth = 0.6, doors, style = 'hinged', color = '#e8e2d6' }) {
+    const face = mat(color, { rough: 0.55 });
+    const trim = mat(darker(color, 0.88), { rough: 0.6 });
+    const g = group(
+      // Recessed plinth and the shadow gap under the doors.
+      at(box(width - 0.08, 0.07, depth - 0.1, mat('#3a3f4a', { rough: 0.8 }), { r: 0.005 }), 0, 0, -0.02),
+      // Carcass cheeks and pelmet, mostly hidden behind the trim.
+      at(box(0.03, height, depth, trim, { r: 0.004 }), -width / 2 + 0.015, 0, 0),
+      at(box(0.03, height, depth, trim, { r: 0.004 }), width / 2 - 0.015, 0, 0),
+      at(box(width, 0.05, depth, trim, { r: 0.004 }), 0, height - 0.05, 0),
+      // Trim frame standing proud of the doors, like architrave round a doorway.
+      at(box(0.07, height, 0.03, trim, { r: 0.006 }), -width / 2 - 0.02, 0, depth / 2),
+      at(box(0.07, height, 0.03, trim, { r: 0.006 }), width / 2 + 0.02, 0, depth / 2),
+      at(box(width + 0.11, 0.07, 0.03, trim, { r: 0.006 }), 0, height - 0.035, depth / 2),
+    );
+    const count = Math.max(1, Math.round(doors || Math.max(2, Math.round(width / 0.55))));
+    const doorW = width / count;
+    const doorH = height - 0.12;
+    for (let i = 0; i < count; i++) {
+      const x = -width / 2 + doorW * (i + 0.5);
+      const z = style === 'sliding' ? depth / 2 - 0.02 - (i % 2) * 0.035 : depth / 2 - 0.015;
+      g.add(at(box(doorW - 0.012, doorH, 0.03, face, { r: 0.006 }), x, 0.07, z));
+      // Shaker-style inset panel.
+      g.add(at(box(Math.max(0.1, doorW - 0.16), doorH - 0.24, 0.012, trim, { r: 0.004 }), x, 0.19, z + 0.012));
+      if (style !== 'sliding') {
+        const hx = x + (i % 2 === 0 ? doorW / 2 - 0.07 : -doorW / 2 + 0.07);
+        g.add(at(cyl(0.011, 0.011, 0.22, mat(METAL, { rough: 0.3, metal: 0.8 }), 10), hx, 1.0, z + 0.035));
+      }
+    }
+    return g;
+  },
+
   bookshelf({ width = 1.0, height = 1.8 }) {
     const rand = rng(Math.round(width * 100 + height * 7));
     const wood = mat(WOOD, { rough: 0.6 });
@@ -740,6 +776,7 @@ export function footprint(item) {
     case 'toilet': return [0.4, 0.66];
     case 'desk': return [w || 1.4, 0.65];
     case 'wardrobe': return [w || 1.6, 0.6];
+    case 'builtInWardrobe': return [w || 1.8, item.depth || 0.6];
     case 'bookshelf': return [w || 1, 0.32];
     case 'sofaChaiseLeft':
     case 'sofaChaiseRight': return [w || 2.6, CHAISE_DEPTH];

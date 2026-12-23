@@ -46,7 +46,7 @@ class Path {
   }
 }
 
-import { pointInRoom, roomRects } from '../room-geo.js';
+import { pointInRoom, roomRects, isPolyRoom } from '../room-geo.js';
 
 const inside = (r, p) => pointInRoom(r, p, 1e-3);
 
@@ -58,8 +58,9 @@ function doorways(config, level) {
   for (const o of config.openings) {
     if (o.level !== level || o.type === 'window') continue;
     const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
-    const alongX = o.from[1] === o.to[1];
-    const step = alongX ? [0, 0.32] : [0.32, 0];
+    const dx = o.to[0] - o.from[0]; const dz = o.to[1] - o.from[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const step = [(-dz / len) * 0.32, (dx / len) * 0.32]; // across the opening, any angle
     const a = [mid[0] - step[0], mid[1] - step[1]];
     const b = [mid[0] + step[0], mid[1] + step[1]];
     const ra = rooms.find((r) => inside(r, a));
@@ -115,6 +116,10 @@ function rectLanes([rx, rz, rw, rd], from) {
 
 // Lanes up and down room `r`, visiting each sub-rect greedily nearest-first from `from`.
 function lanes(r, from) {
+  if (isPolyRoom(r)) {
+    // Lanes over the bounding box, keeping the stretches inside the polygon.
+    return rectLanes(roomRects(r)[0], from).filter((pt) => inside(r, pt));
+  }
   const remaining = roomRects(r);
   if (remaining.length <= 1) return rectLanes(remaining[0] || [r.x, r.z, r.w, r.d], from);
   const out = [];

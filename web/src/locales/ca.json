@@ -1255,5 +1255,18 @@
   "Chairs": "Cadires",
   "Stools": "Tamborets",
   "Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.": "L’amplada segueix els seients: uns 0,6 m cadascun. Ajusta-la després si la teua taula és diferent.",
-  "“{name}” could not be opened: {error}": "«{name}» no s’ha pogut obrir: {error}"
+  "“{name}” could not be opened: {error}": "«{name}» no s’ha pogut obrir: {error}",
+  "Built-in wardrobe": "Armari encastat",
+  "Irregular rooms cannot be merged yet": "Les habitacions irregulars encara no es poden fusionar",
+  "Irregular rooms cannot be split yet": "Les habitacions irregulars encara no es poden dividir",
+  "Irregular room": "Habitació irregular",
+  "This room has an irregular shape ({n} points, {area} m²). Drag it to move it whole; editing its points comes in a later phase.": "Esta habitació té forma irregular ({n} punts, {area} m²). Arrossega-la per moure-la sencera; editar-ne els punts vindrà en una fase posterior.",
+  "Depth, m": "Profunditat, m",
+  "Doors": "Portes",
+  "Hinged": "Batents",
+  "Sliding": "Correderes",
+  "Floor to ceiling and flush with the wall: put its back on the wall line and turn the front into the room. Empty height is 2.6 m, empty depth 0.6 m.": "De terra a sostre i a ras de la paret: posa'n el darrere sobre la línia de la paret i gira el front cap a l'habitació. Alçada buida: 2,6 m; profunditat buida: 0,6 m.",
+  "Room \"{id}\" has an invalid \"poly\": {problem}": "L'habitació «{id}» té un «poly» invàlid: {problem}",
+  "Opening #{n} is too short": "L'obertura núm. {n} és massa curta",
+  "Opening #{n} must lie on a wall": "L'obertura núm. {n} ha de jeure sobre una paret"
 }

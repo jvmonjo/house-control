@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { box, mat, at, floorMesh } from './kit.js';
 import { SLAB } from '../config.js';
-import { roomEdges, roomRects } from '../room-geo.js';
+import { roomSegments, roomRects } from '../room-geo.js';
 
 const EXT_T = 0.2;   // exterior wall thickness
 const INT_T = 0.1;   // interior wall thickness
@@ -14,54 +14,86 @@ const WALL_TIME = 0.28; // seconds for a wall to sink or rise
 
 const key = (v) => Math.round(v * 1000);
 
-// Splits every room edge into wall segments, classifying each as exterior / interior
-// and attaching the opening (door, window, ...) that covers it, if any.
+// Splits every room wall into segments, classifying each as exterior /
+// interior and attaching the opening (door, window, ...) that covers it.
+// Walls are grouped by the infinite line they lie on (direction + signed
+// distance), so a diagonal facade wall works like an axis-aligned one.
+// Coordinates along a line are `u` (metres along its canonical direction);
+// `pointAt(u)` turns one back into plan coordinates.
 function wallSegments(config) {
   const lines = new Map();
-  const line = (axis, c) => {
-    const k = `${axis}:${key(c)}`;
-    if (!lines.has(k)) lines.set(k, { axis, c, edges: [], openings: [] });
+  const lineFor = (from, to) => {
+    let dx = to[0] - from[0]; let dz = to[1] - from[1];
+    const len = Math.hypot(dx, dz);
+    if (!len) return null;
+    dx /= len; dz /= len;
+    // Canonical direction, so the same line groups together either way round.
+    if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dz < 0)) { dx = -dx; dz = -dz; }
+    const nx = -dz; const nz = dx; // canonical normal
+    const c = nx * from[0] + nz * from[1];
+    const k = `${key(dx)},${key(dz)}:${key(c)}`;
+    if (!lines.has(k)) {
+      lines.set(k, {
+        dir: [dx, dz], normal: [nx, nz], c, edges: [], openings: [],
+        pointAt: (u) => [dx * u + nx * c, dz * u + nz * c],
+      });
+    }
     return lines.get(k);
   };
+  const uOf = (line, pt) => line.dir[0] * pt[0] + line.dir[1] * pt[1];
 
   for (const r of config.rooms) {
-    for (const e of roomEdges(r)) {
-      line(e.axis, e.c).edges.push({ a: e.a, b: e.b, inside: e.inside });
+    for (const seg of roomSegments(r)) {
+      const line = lineFor(seg.from, seg.to);
+      if (!line) continue;
+      const ua = uOf(line, seg.from); const ub = uOf(line, seg.to);
+      line.edges.push({
+        a: Math.min(ua, ub), b: Math.max(ua, ub),
+        normal: seg.normal, // into this room
+      });
     }
   }
   for (const o of config.openings) {
-    const alongX = o.from[1] === o.to[1];
-    const k = alongX ? `x:${key(o.from[1])}` : `z:${key(o.from[0])}`;
-    const l = lines.get(k);
-    if (!l) continue; // opening that is not on any wall: ignore
-    const p = alongX ? [o.from[0], o.to[0]] : [o.from[1], o.to[1]];
-    l.openings.push({ ...o, a: Math.min(...p), b: Math.max(...p) });
+    // The opening must lie on a wall line: parallel to it and within 2 cm.
+    let placed = false;
+    for (const line of lines.values()) {
+      const dx = o.to[0] - o.from[0]; const dz = o.to[1] - o.from[1];
+      const len = Math.hypot(dx, dz);
+      if (!len) continue;
+      if (Math.abs((dx * line.dir[1] - dz * line.dir[0]) / len) > 0.02) continue;
+      if (Math.abs(line.normal[0] * o.from[0] + line.normal[1] * o.from[1] - line.c) > 0.02) continue;
+      const ua = uOf(line, o.from); const ub = uOf(line, o.to);
+      line.openings.push({ ...o, a: Math.min(ua, ub), b: Math.max(ua, ub) });
+      placed = true;
+      break;
+    }
+    if (!placed) continue; // opening that is not on any wall: ignore
   }
 
   const segments = [];
-  for (const l of lines.values()) {
-    const pts = [...new Set([...l.edges, ...l.openings].flatMap((e) => [key(e.a), key(e.b)]))]
+  for (const line of lines.values()) {
+    const pts = [...new Set([...line.edges, ...line.openings].flatMap((e) => [key(e.a), key(e.b)]))]
       .sort((p, q) => p - q).map((p) => p / 1000);
     const run = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const mid = (pts[i] + pts[i + 1]) / 2;
-      const covering = l.edges.filter((e) => e.a < mid && mid < e.b);
+      const covering = line.edges.filter((e) => e.a < mid && mid < e.b);
       if (!covering.length) continue;
       const seg = {
-        axis: l.axis, c: l.c, a: pts[i], b: pts[i + 1],
+        dir: line.dir, pointAt: line.pointAt, a: pts[i], b: pts[i + 1],
         kind: covering.length > 1 ? 'interior' : 'exterior',
-        inside: covering[0].inside,
-        opening: l.openings.find((o) => o.a < mid && mid < o.b) || null,
+        normal: covering[0].normal, // into the (first) room behind the wall
+        opening: line.openings.find((o) => o.a < mid && mid < o.b) || null,
       };
       const prev = run[run.length - 1];
       if (prev && Math.abs(prev.b - seg.a) < EPS && prev.kind === seg.kind
-        && prev.inside === seg.inside && prev.opening === seg.opening) prev.b = seg.b;
+        && prev.normal === seg.normal && prev.opening === seg.opening) prev.b = seg.b;
       else run.push(seg);
     }
     // Free ends get a small extension so corners close up.
-    run.forEach((s, i) => {
-      s.freeA = !(run[i - 1] && Math.abs(run[i - 1].b - s.a) < EPS);
-      s.freeB = !(run[i + 1] && Math.abs(run[i + 1].a - s.b) < EPS);
+    run.forEach((seg, i) => {
+      seg.freeA = !(run[i - 1] && Math.abs(run[i - 1].b - seg.a) < EPS);
+      seg.freeB = !(run[i + 1] && Math.abs(run[i + 1].a - seg.b) < EPS);
     });
     segments.push(...run);
   }
@@ -116,13 +148,13 @@ export function buildHouse(config, level = config.levels[0]) {
   });
   const frame = mat('#2c3142', { rough: 0.6 });
 
-  // A wall piece running from a..b along its axis, between heights y0..y1.
+  // A wall piece running from a..b along its line, between heights y0..y1.
   const piece = (s, a, b, y0, y1, t, materials = wallMats, parent = group) => {
     const len = b - a;
-    const geo = s.axis === 'x' ? new THREE.BoxGeometry(len, y1 - y0, t) : new THREE.BoxGeometry(t, y1 - y0, len);
-    const m = new THREE.Mesh(geo, materials);
-    const mid = (a + b) / 2;
-    m.position.set(s.axis === 'x' ? mid : s.c, (y0 + y1) / 2, s.axis === 'x' ? s.c : mid);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, t), materials);
+    const [mx, mz] = s.pointAt((a + b) / 2);
+    m.position.set(mx, (y0 + y1) / 2, mz);
+    m.rotation.y = -Math.atan2(s.dir[1], s.dir[0]);
     m.castShadow = m.receiveShadow = true;
     parent.add(m);
     return m;
@@ -131,7 +163,7 @@ export function buildHouse(config, level = config.levels[0]) {
   // The four sides of the floor, each with its outer walls standing and cut away.
   const sides = new Map();
   const sideOf = (nx, nz) => {
-    const k = `${nx},${nz}`;
+    const k = `${Math.round(nx * 100) / 100},${Math.round(nz * 100) / 100}`;
     if (!sides.has(k)) {
       const side = { nx, nz, tall: new THREE.Group(), curb: new THREE.Group(), near: null, up: 1, decor: [], snow: [] };
       group.add(side.tall, side.curb);
@@ -160,19 +192,17 @@ export function buildHouse(config, level = config.levels[0]) {
   function buildOpening(s, parent, exterior) {
     const o = s.opening;
     if (!o || openingUnits.has(o.id)) return openingUnits.get(o?.id);
-    const alongX = o.from[1] === o.to[1];
-    const axis = alongX ? 'x' : 'z';
-    const c = alongX ? o.from[1] : o.from[0];
-    const a = Math.min(alongX ? o.from[0] : o.from[1], alongX ? o.to[0] : o.to[1]);
-    const b = Math.max(alongX ? o.from[0] : o.from[1], alongX ? o.to[0] : o.to[1]);
+    const a = o.a; const b = o.b;
     const len = b - a;
-    const inside = s.inside;
-    // Local frame: +x runs from the hinge along the leaf/sash, +z points into the room.
-    const base = axis === 'x' ? (inside > 0 ? 0 : Math.PI) : inside * Math.PI / 2;
-    const hingeAtA = axis === 'x' ? inside > 0 : inside < 0;
-    const hingeU = hingeAtA ? a : b;
+    // Local frame: +x runs from the hinge along the leaf/sash, +z points into
+    // the room (the wall segment's inward normal), at whatever angle the
+    // wall runs. The hinge is the end the local +x points away from.
+    const inward = s.normal;
+    const base = Math.atan2(inward[0], inward[1]);
+    const dir = [Math.cos(base), -Math.sin(base)];
+    const hinge = (dir[0] * (o.to[0] - o.from[0]) + dir[1] * (o.to[1] - o.from[1])) >= 0 ? o.from : o.to;
     const pivot = new THREE.Group();
-    pivot.position.set(axis === 'x' ? hingeU : c, 0, axis === 'x' ? c : hingeU);
+    pivot.position.set(hinge[0], 0, hinge[1]);
     pivot.rotation.y = base;
     group.add(pivot);
 
@@ -361,7 +391,7 @@ export function buildHouse(config, level = config.levels[0]) {
     let side = null;
     if (exterior) {
       // Outward normal of an exterior wall points away from its room.
-      side = sideOf(s.axis === 'z' ? -s.inside : 0, s.axis === 'x' ? -s.inside : 0);
+      side = sideOf(-s.normal[0], -s.normal[1]);
       if (type !== 'door') piece(s, a, b, 0, CURB, t, wallMats, side.curb);
       parent = side.tall;
     }
@@ -372,13 +402,16 @@ export function buildHouse(config, level = config.levels[0]) {
     // the inside, where the camera sees them (festive.js). Points along `u` at height `y`, `off`
     // metres in from the wall's middle.
     if (side) {
-      const put = (u, y, off = 0) => (s.axis === 'x' ? side.decor.push(u, y, s.c + off) : side.decor.push(s.c + off, y, u));
+      const put = (u, y, off = 0) => {
+        const [px, pz] = s.pointAt(u);
+        side.decor.push(px + s.normal[0] * off, y, pz + s.normal[1] * off);
+      };
       for (let u = a + 0.08; u < b - 0.04; u += 0.16) put(u, H + 0.06);
       // ...and lays snow along that top, which the lights sit on.
-      side.snow.push({ axis: s.axis, c: s.c, a, b, y: H });
+      side.snow.push({ from: s.pointAt(a), to: s.pointAt(b), y: H });
       if (type === 'window') {
         const { sill, head } = s.opening;
-        const off = s.inside * (t / 2 + 0.02);
+        const off = t / 2 + 0.02;
         const top = Math.min(head, H) - 0.05;
         for (let u = s.a + 0.06; u < s.b - 0.03; u += 0.11) { put(u, top, off); put(u, sill + 0.05, off); }
         for (let y = sill + 0.16; y < top - 0.05; y += 0.11) { put(s.a + 0.06, y, off); put(s.b - 0.06, y, off); }
@@ -435,7 +468,7 @@ export function buildHouse(config, level = config.levels[0]) {
     setOpening,
     openingState,
     openingHits: [...openingUnits.values()].map((u) => u.hit).filter(Boolean),
-    standing(nx, nz) { const side = sides.get(`${nx},${nz}`); return !side || side.up > 0.5; },
+    standing(nx, nz) { const side = sides.get(`${Math.round(nx * 100) / 100},${Math.round(nz * 100) / 100}`); return !side || side.up > 0.5; },
     // The camera looks from (dx, dz), a horizontal unit vector. The first call sets the walls at once.
     view(dx, dz) {
       for (const side of sides.values()) {
