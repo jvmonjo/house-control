@@ -380,6 +380,17 @@ export async function bootAccount(root) {
     ];
   }
 
+  // iOS can hand over a file whose text() fails ("The object can not be
+  // found here") for iCloud/chat attachments; FileReader materialises it.
+  function readFileText(file) {
+    return file.text().catch(() => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(file);
+    }));
+  }
+
   function downloadJson(obj, filename) {
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -411,7 +422,7 @@ export async function bootAccount(root) {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const json = JSON.parse(await file.text());
+          const json = JSON.parse(await readFileText(file));
           const res = await api(`./api/plan${asNew ? '?as=new' : ''}`, { method: 'PUT', body: JSON.stringify(json) });
           setMsg(asNew ? t('Imported as new home “{name}”', { name: res.name || json.name || '' }) : t('Plan imported and applied'));
         } catch (err) {
@@ -477,7 +488,7 @@ export async function bootAccount(root) {
       const file = restoreFile.files?.[0];
       if (!file) { setMsg(t('Choose a backup file'), true); return; }
       try {
-        const backup = JSON.parse(await file.text());
+        const backup = JSON.parse(await readFileText(file));
         const res = await api('./api/admin/backup/restore', {
           method: 'POST',
           body: JSON.stringify({

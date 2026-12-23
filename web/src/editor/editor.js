@@ -2338,7 +2338,16 @@ export async function bootEditor(root) {
     }
     const input = h('input', { type: 'file', accept: 'application/json,.json' });
     input.addEventListener('change', async () => {
-      try { load(JSON.parse(await input.files[0].text())); } catch (e) { toast(t('Could not read the file: {error}', { error: e.message }), true); }
+      try {
+        const file = input.files[0];
+        const text = await file.text().catch(() => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsText(file);
+        }));
+        load(JSON.parse(text));
+      } catch (e) { toast(t('Could not read the file: {error}', { error: e.message }), true); }
     });
     input.click();
   }
