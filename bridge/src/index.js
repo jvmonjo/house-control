@@ -681,6 +681,16 @@ export async function createServer({
           }
           const body = await readJsonBody(req, 5 * 1024 * 1024);
           const config = body?.config && typeof body.config === 'object' ? body.config : body;
+          if (reqUrl.searchParams.get('as') === 'new') {
+            const home = await storage.createHome(config?.name || 'Imported home', config);
+            await storage.setActivePlanId(home.id);
+            await syncPlanLinks(home.id);
+            lastRemoteUpdate = null;
+            broadcast({ event: 'planChanged', data: { plan: home.id, hasCustomPlan: true } });
+            hub.scheduleRefresh();
+            sendJson(res, 200, { ok: true, id: home.id, name: home.name });
+            return;
+          }
           const active = await storage.getActivePlanId();
           const homes = await storage.listHomes();
           const target = homes.some((h) => h.id === active) ? active : 'custom';

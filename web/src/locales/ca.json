@@ -1217,5 +1217,8 @@
   "Rename home…": "Renomena la casa…",
   "Name of the home": "Nom de la casa",
   "Delete home…": "Elimina la casa…",
-  "Delete “{name}” and its floor plan?": "Vols eliminar «{name}» i el seu plànol?"
+  "Delete “{name}” and its floor plan?": "Vols eliminar «{name}» i el seu plànol?",
+  "Import as new home (.json)": "Importa com a casa nova (.json)",
+  "Imported as new home “{name}”": "Importada com a casa nova «{name}»",
+  "Plain JSON plan of the active home, including rooms, furniture, scenes, and linked devices (no credentials). Import replaces the active home, or adds the plan as a new home.": "Plànol JSON de la casa activa, amb habitacions, mobles, escenes i dispositius enllaçats (sense credencials). Importar substitueix la casa activa, o afig el plànol com a casa nova."
 }
