@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStorage } from '../src/storage.js';
 
-const plan = (name) => ({ name, rooms: [{ id: 'living', name: 'Living' }] });
+const plan = (name) => ({ name, rooms: [{ id: 'living', name: 'Living', rect: [0, 0, 4, 3] }] });
 
 async function fresh() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hc-homes-'));

@@ -529,7 +529,18 @@ export async function createServer({
       case 'selectPlan': {
         if (payload.plan && principal?.permissions?.planWrite
           && (DEMO_PLANS.has(payload.plan) || canAccessHome(principal, payload.plan))) {
-          await storage.setActivePlanId(payload.plan);
+          try {
+            // Throws on an invalid plan: the previous home stays active.
+            await storage.setActivePlanId(payload.plan);
+          } catch (err) {
+            if (ws.readyState === 1) {
+              ws.send(JSON.stringify({
+                event: 'planError',
+                data: { plan: payload.plan, error: String(err?.message || err) },
+              }));
+            }
+            break;
+          }
           await syncPlanLinks(payload.plan);
           lastRemoteUpdate = null;
           broadcast({ event: 'planChanged', data: { plan: payload.plan, hasCustomPlan: await storage.hasCustomPlan() } }, ws);
@@ -1018,6 +1029,9 @@ export async function createServer({
           plan: loaded.id,
           hasCustomPlan: loaded.hasCustomPlan,
           homes: allowedHomes,
+          ...(loaded.invalidPlan && canAccessHome(principal, loaded.invalidPlan.id)
+            ? { invalidPlan: loaded.invalidPlan }
+            : {}),
           config: loaded.config,
           services: principal.permissions.servicesManage ? servicesInfo : sanitizeServicesInfo(servicesInfo),
         };

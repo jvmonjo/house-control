@@ -771,12 +771,12 @@ test('bridge integration: Aqara/go2rtc RBAC, RTSP proxy/snapshot, go2rtc HLS/MP4
           type: 'savePlan',
           config: {
             name: 'Test Home',
-            rooms: [{ id: 'r1', name: 'Room', x: 0, z: 0, w: 4, d: 4 }],
+            rooms: [{ id: 'r1', name: 'Room', rect: [0, 0, 4, 4] }],
             lights: [],
             acs: [],
             cameras: [
-              { id: 'cam_aqara_rtsp', name: 'G5 Pro', room: 'r1', link: { service: 'aqara', id: 'lumi.cam1' }, stream: { url: 'rtsp://u:p@192.168.1.20:8554/live' } },
-              { id: 'cam_g2', name: 'G3', room: 'r1', link: { service: 'go2rtc', id: 'g3_cam' } },
+              { id: 'cam_aqara_rtsp', name: 'G5 Pro', room: 'r1', pos: [0, 0], wall: 'north', link: { service: 'aqara', id: 'lumi.cam1' }, stream: { url: 'rtsp://u:p@192.168.1.20:8554/live' } },
+              { id: 'cam_g2', name: 'G3', room: 'r1', pos: [4, 0], wall: 'north', link: { service: 'go2rtc', id: 'g3_cam' } },
             ],
           },
         });

@@ -1206,6 +1206,9 @@ html.bridge .card.relayout .sheet:not(.hidden) {
 }
 .fatal h1 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
 .fatal code { display: block; margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: #ffb4a8; white-space: pre-wrap; font: 12px ui-monospace, 'SF Mono', monospace; }
+.fatal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.fatal-btn { min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line, rgba(255, 255, 255, 0.18)); background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.fatal-btn.danger { color: #ff99a3; border-color: rgba(255, 99, 105, 0.35); background: rgba(255, 82, 99, 0.16); }
 
 .card.booting .stage canvas { opacity: 0; }
 .stage canvas { transition: opacity 500ms ease; }

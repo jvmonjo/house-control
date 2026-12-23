@@ -955,5 +955,6 @@
   "Your private link": "Tu enlace privado",
   "Zoom in": "Acercar",
   "Zoom in (⌘+ or pinch)": "Acercar (⌘+ o pellizcar)",
-  "Zoom out": "Alejar"
+  "Zoom out": "Alejar",
+  "“{name}” could not be opened: {error}": "«{name}» no se ha podido abrir: {error}"
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decryptJson, encryptJson, resolveMasterKey } from './crypto.js';
+import { validatePlan, planError } from './plan-validate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEMO_PLANS = new Set(['home', 'studio', 'house']);
@@ -102,7 +103,7 @@ export function createStorage({
     const settings = await getSettings();
     const homes = Array.isArray(settings.homes) ? settings.homes.filter((h) => h && h.id) : [];
     if (!homes.some((h) => h.id === 'custom') && (await hasCustomPlan())) {
-      const custom = await readJson(planPath);
+      const custom = await readJson(planPath).catch(() => null);
       homes.unshift({ id: 'custom', name: custom?.name || 'My home' });
     }
     const out = [];
@@ -122,9 +123,7 @@ export function createStorage({
   async function createHome(name, config) {
     const clean = String(name || '').trim();
     if (!clean) throw new Error('Home name required');
-    if (!config || typeof config !== 'object' || !Array.isArray(config.rooms) || config.rooms.length === 0) {
-      throw new Error('Plan must be a JSON object with at least one room');
-    }
+    validatePlan(config);
     await ensureDirs();
     const homes = await listHomes();
     let id = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -146,7 +145,7 @@ export function createStorage({
     if (!home) throw new Error(`Unknown home "${id}"`);
     home.name = clean;
     await saveHomes(homes);
-    const config = await readJson(homePlanPath(id));
+    const config = await readJson(homePlanPath(id)).catch(() => null);
     if (config) await writeJsonAtomic(homePlanPath(id), { ...config, name: clean });
     return home;
   }
@@ -181,6 +180,9 @@ export function createStorage({
     if (!DEMO_PLANS.has(id) && !homes.some((h) => h.id === id)) {
       throw new Error(`Unknown plan "${id}"`);
     }
+    // Never activate a plan the app cannot open: it would lock every
+    // client onto the error screen. The previous home stays active.
+    if (!DEMO_PLANS.has(id)) validatePlan(await readJson(homePlanPath(id)));
     await ensureDirs();
     const settings = await getSettings();
     settings.plan = id;
@@ -202,22 +204,50 @@ export function createStorage({
 
   async function loadPlan(requestedId) {
     const homes = await listHomes();
-    let planId = requestedId || (await getActivePlanId());
-    if (!DEMO_PLANS.has(planId) && !homes.some((h) => h.id === planId)) {
-      planId = homes[0]?.id || 'home';
+    const activeId = await getActivePlanId();
+    const wanted = requestedId || activeId;
+    // Try the wanted home first, then the previously active one, then the
+    // rest: an invalid plan (bad import, hand-edited file) must never lock
+    // the app onto an error screen when another home opens fine.
+    const candidates = [...new Set([wanted, activeId, ...homes.map((h) => h.id)])]
+      .filter((id) => DEMO_PLANS.has(id) || homes.some((h) => h.id === id));
+    let invalidPlan = null;
+    for (const planId of candidates) {
+      try {
+        const config = DEMO_PLANS.has(planId)
+          ? await loadDemoPlan(planId)
+          : await readJson(homePlanPath(planId));
+        validatePlan(config);
+        const fellBack = planId !== wanted;
+        if (fellBack && activeId === wanted && !DEMO_PLANS.has(planId)) {
+          // The active home is broken: make the fallback the active one so
+          // the next boot is clean. The broken home stays listed, to fix
+          // or delete from the menu.
+          await setActivePlanId(planId).catch(() => {});
+        }
+        return {
+          id: planId,
+          config,
+          hasCustomPlan: homes.length > 0,
+          homes,
+          ...(invalidPlan ? { invalidPlan } : {}),
+        };
+      } catch (err) {
+        if (!invalidPlan) {
+          invalidPlan = {
+            id: planId,
+            name: homes.find((h) => h.id === planId)?.name || planId,
+            error: String(err?.message || err),
+          };
+        }
+      }
     }
-    if (DEMO_PLANS.has(planId)) {
-      const config = await loadDemoPlan(planId);
-      return { id: planId, config, hasCustomPlan: homes.length > 0, homes };
-    }
-    const config = await readJson(homePlanPath(planId));
-    return { id: planId, config, hasCustomPlan: true, homes };
+    const config = await loadDemoPlan('home');
+    return { id: 'home', config, hasCustomPlan: homes.length > 0, homes, invalidPlan };
   }
 
   async function saveHomePlan(id, config) {
-    if (!config || typeof config !== 'object' || !Array.isArray(config.rooms) || config.rooms.length === 0) {
-      throw new Error('Plan must be a JSON object with at least one room');
-    }
+    validatePlan(config);
     const homes = await listHomes();
     if (!homes.some((h) => h.id === id)) throw new Error(`Unknown home "${id}"`);
     await ensureDirs();
@@ -226,9 +256,7 @@ export function createStorage({
   }
 
   async function saveCustomPlan(config) {
-    if (!config || typeof config !== 'object' || !Array.isArray(config.rooms) || config.rooms.length === 0) {
-      throw new Error('Plan must be a JSON object with at least one room');
-    }
+    validatePlan(config);
     await ensureDirs();
     await writeJsonAtomic(planPath, config);
     const homes = await listHomes();
@@ -337,7 +365,7 @@ export function createStorage({
     if (restorePlan && Array.isArray(bundle.homes) && bundle.homes.length) {
       const homes = [];
       for (const h of bundle.homes) {
-        if (!h?.id || !h.config?.rooms?.length) continue;
+        if (!h?.id || planError(h.config)) continue;
         await writeJsonAtomic(homePlanPath(h.id), h.config);
         homes.push({ id: h.id, name: h.name || h.config.name || h.id });
       }
@@ -346,7 +374,7 @@ export function createStorage({
         if (bundle.settings?.plan) await setActivePlanId(bundle.settings.plan).catch(() => {});
         restored.plan = true;
       }
-    } else if (restorePlan && bundle.plan && typeof bundle.plan === 'object' && Array.isArray(bundle.plan.rooms) && bundle.plan.rooms.length > 0) {
+    } else if (restorePlan && bundle.plan && !planError(bundle.plan)) {
       await saveCustomPlan(bundle.plan);
       if (bundle.settings?.plan && (bundle.settings.plan === 'custom' || DEMO_PLANS.has(bundle.settings.plan))) {
         await setActivePlanId(bundle.settings.plan).catch(() => {});

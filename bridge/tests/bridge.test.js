@@ -569,7 +569,7 @@ test('backup & plan API: passphrase round-trip, GET/PUT /api/plan RBAC, and cros
 
       const newPlan = {
         name: 'Migrated Flat',
-        rooms: [{ id: 'living', name: 'Living', x: 0, z: 0, w: 6, d: 5 }],
+        rooms: [{ id: 'living', name: 'Living', rect: [0, 0, 6, 5] }],
         lights: [{ id: 'l1', name: 'Lamp', room: 'living', type: 'ceiling', pos: [3, 2], link: { service: 'homeassistant', id: 'light.living' } }],
       };
 
