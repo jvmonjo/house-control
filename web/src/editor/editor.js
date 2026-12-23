@@ -1896,17 +1896,19 @@ export async function bootEditor(root) {
       if (isPhone) nodes.push(h('p.note', t('Tap a room, a lamp or anything else on the plan.')));
     } else if (kind === 'room') {
       const isPoly = isPolyRoom(item);
-      const isComposite = isPoly || (Array.isArray(item.rects) && item.rects.length > 1);
-      const activePart = isComposite ? clamp(sel.part ?? 0, 0, item.rects.length - 1) : null;
+      // A poly room has no rects: only a merged rect room has parts to edit.
+      const isParts = !isPoly && Array.isArray(item.rects) && item.rects.length > 1;
+      const isComposite = isPoly || isParts;
+      const activePart = isParts ? clamp(sel.part ?? 0, 0, item.rects.length - 1) : null;
       const neighbors = contiguousNeighbors(sel.index);
       head(item.name || item.id, isComposite
         ? `${t('id: {id}', { id: item.id })} · ${t('Total area: {area} m²', { area: formatNumber(roomArea(item)) })}`
         : t('id: {id}', { id: item.id }));
       const list = levelList();
       const bindRect = (lbl, idx) => bind(lbl, number(0.1), {
-        get: () => (isComposite ? item.rects[activePart][idx] : item.rect[idx]),
+        get: () => (isParts ? item.rects[activePart][idx] : item.rect[idx]),
         set: (v) => {
-          if (isComposite) {
+          if (isParts) {
             item.rects[activePart][idx] = idx >= 2 ? Math.max(MIN_ROOM, v) : v;
             item.rect = rectBounds(item.rects);
           } else {
@@ -1934,7 +1936,7 @@ export async function bootEditor(root) {
       isPoly ? section(t('Irregular room'),
         h('p.note', t('This room has an irregular shape ({n} points, {area} m²). Drag it to move it whole; editing its points comes in a later phase.', { n: item.poly.length, area: formatNumber(roomArea(item)) })))
       : section(t('Position & size, m'),
-        isComposite ? h('div.part-tabs', item.rects.map((_, pi) => h(`button.btn${pi === activePart ? '.active' : ''}`, {
+        isParts ? h('div.part-tabs', item.rects.map((_, pi) => h(`button.btn${pi === activePart ? '.active' : ''}`, {
           onclick: () => { sel = { kind: 'room', index: sel.index, part: pi }; renderPlan(); renderInspector(); },
         }, t('Part {n}', { n: pi + 1 })))) : null,
         row(bindRect('X', 0), bindRect('Z', 1)),
