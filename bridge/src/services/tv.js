@@ -235,13 +235,18 @@ export function createTVService({
 
   function getCastHelper(record) {
     if (!lanAvailable()) return null;
-    if (record.kind === 'cast' || !record.castHost) return null;
+    if (record.kind === 'cast') return null;
+    // A Chromecast with Google TV answers Cast on the same address as
+    // Android TV; records paired before castHost was remembered still get
+    // the enrichment (the app actually on screen, e.g. Plex).
+    const host = record.castHost || (record.kind === 'androidtv' ? record.host : null);
+    if (!host) return null;
     if (castHelpers.has(record.id)) return castHelpers.get(record.id);
     const helper = createCastDriver({
       id: `${record.id}-cast`,
       name: record.name,
       kind: 'cast',
-      host: record.castHost,
+      host,
     });
     castHelpers.set(record.id, helper);
     return helper;
