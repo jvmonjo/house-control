@@ -63,19 +63,29 @@ function doorLines(width, height, y, z, count, material) {
 }
 
 
+// Total depth of a chaise sofa, back of the seat to the end of the chaise.
+// The editor footprint declares the same depth, centred on the piece, so the
+// model must fill it exactly: seat pushed back, chaise reaching the front edge.
+const CHAISE_DEPTH = 1.9;
+
 // A sofa with a chaise longue extending towards the viewer on one side.
 function chaiseSofa(width, color, side) {
-  const g = seating(width, 0.95, color, width > 2.4 ? 3 : 2);
+  const seatDepth = 0.95;
+  const seat = seating(width, seatDepth, color, width > 2.4 ? 3 : 2);
+  seat.position.z = -(CHAISE_DEPTH - seatDepth) / 2;
+  const g = group(seat);
   const fabric = mat(color, { rough: 1 });
   const dark = mat(darker(color, 0.82), { rough: 1 });
   const cw = 0.78;
   const x = side * (width / 2 - 0.2 - cw / 2);
+  const ext = CHAISE_DEPTH - seatDepth;
+  const extZ = ext / 2;
   g.add(
-    at(box(cw, 0.2, 0.72, dark, { r: 0.05 }), x, 0.1, 0.83),
-    at(box(cw - 0.04, 0.17, 0.68, fabric, { r: 0.06 }), x, 0.3, 0.83),
-    ...legs(cw, 0.72, 0.1, mat(BLACK, { rough: 0.5 }), 0.08).map((l) => { l.position.x += x; l.position.z += 0.83; return l; }),
+    at(box(cw, 0.2, ext, dark, { r: 0.05 }), x, 0.1, extZ),
+    at(box(cw - 0.04, 0.17, ext - 0.04, fabric, { r: 0.06 }), x, 0.3, extZ),
+    ...legs(cw, ext, 0.1, mat(BLACK, { rough: 0.5 }), 0.08).map((l) => { l.position.x += x; l.position.z += extZ; return l; }),
   );
-  const pillow = at(box(0.36, 0.36, 0.12, mat('#d9b98a', { rough: 1 }), { r: 0.05 }), -side * (width / 2 - 0.42), 0.46, -0.1);
+  const pillow = at(box(0.36, 0.36, 0.12, mat('#d9b98a', { rough: 1 }), { r: 0.05 }), -side * (width / 2 - 0.42), 0.46, seat.position.z - 0.1);
   pillow.rotation.set(-0.25, -side * 0.3, -side * 0.1);
   g.add(pillow);
   return g;
@@ -732,7 +742,7 @@ export function footprint(item) {
     case 'wardrobe': return [w || 1.6, 0.6];
     case 'bookshelf': return [w || 1, 0.32];
     case 'sofaChaiseLeft':
-    case 'sofaChaiseRight': return [w || 2.6, 1.9];
+    case 'sofaChaiseRight': return [w || 2.6, CHAISE_DEPTH];
     case 'shower': return [w || 0.9, 0.9];
     case 'washer':
     case 'dryer':
