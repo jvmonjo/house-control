@@ -234,6 +234,7 @@ export function normalize(raw) {
   const roomIds = new Set(rooms.map((r) => r.id));
   const roomLevel = new Map(rooms.map((r) => [r.id, r.level]));
 
+  const openingIds = new Set();
   const openings = (raw.openings || []).map((o, i) => {
     need(isPoint(o.from) && isPoint(o.to), t('Opening #{n} needs "from" and "to" points', { n: i + 1 }));
     need(Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) > 0.05, t('Opening #{n} is too short', { n: i + 1 }));
@@ -258,8 +259,13 @@ export function normalize(raw) {
     const room = roomIds.has(o.room) ? o.room : touching[0]?.id || rooms.find((r) => r.level === level)?.id;
     const linkOf = (v) => (v && typeof v.service === 'string' && typeof v.id === 'string' && v.id
       ? { service: v.service, id: v.id } : null);
+    // Duplicate opening ids (the editor once minted them) would collide in
+    // state and rendering: keep the first, suffix the rest.
+    let id = o.id || `opening-${i + 1}`;
+    if (openingIds.has(id)) { let n = 2; while (openingIds.has(`${id}-${n}`)) n += 1; id = `${id}-${n}`; }
+    openingIds.add(id);
     return {
-      id: o.id || `opening-${i + 1}`,
+      id,
       name: o.name || null,
       type, from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level, room,
       // A railing stands in place of the wall (a terrace edge, say): black
