@@ -99,10 +99,12 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .p-label { font-size: 0.3px; font-weight: 650; fill: rgba(255, 255, 255, 0.86); }
 .p-dim { font-size: 0.2px; fill: rgba(255, 255, 255, 0.4); }
 
-.p-furn rect { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 255, 255, 0.3); stroke-width: 0.025; cursor: move; }
+.p-furn rect, .p-furn circle, .p-furn ellipse { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 255, 255, 0.3); stroke-width: 0.025; cursor: move; }
+.p-furn .inner { fill: none; stroke: rgba(255, 255, 255, 0.22); pointer-events: none; }
 .p-furn .front { stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.05; stroke-linecap: round; fill: none; pointer-events: none; }
-.p-furn:hover rect { fill: rgba(255, 255, 255, 0.14); }
-.p-furn.sel rect { fill: rgba(90, 150, 255, 0.28); stroke: #6aa6ff; stroke-width: 0.05; }
+.p-furn:hover rect, .p-furn:hover circle, .p-furn:hover ellipse { fill: rgba(255, 255, 255, 0.14); }
+.p-furn.sel rect, .p-furn.sel circle, .p-furn.sel ellipse { fill: rgba(90, 150, 255, 0.28); stroke: #6aa6ff; stroke-width: 0.05; }
+.p-furn.sel .inner { fill: none; }
 
 .p-open { stroke-width: 0.2; stroke-linecap: butt; cursor: move; }
 .p-open.door { stroke: #e9a45a; }
