@@ -1911,6 +1911,39 @@ export async function bootEditor(root) {
   });
   const optNum = (v) => (v === '' ? '' : Number.isNaN(Number(v)) ? undefined : Number(v));
 
+  // A colour field: the native picker (wheel on iOS/macOS) beside the hex
+  // text, kept in sync both ways. Empty hex = no colour (the piece keeps
+  // its default); the picker then just seeds from a neutral grey until used.
+  const HEX_RE = /^#?[0-9a-f]{6}$/i;
+  const normHex = (v) => (HEX_RE.test(String(v).trim()) ? `#${String(v).trim().replace(/^#/, '').toLowerCase()}` : null);
+  function colorField(label, item) {
+    const picker = h('input.color-picker', { type: 'color', 'aria-label': t('Pick a colour') });
+    const hex = h('input', { type: 'text', spellcheck: 'false', placeholder: '#rrggbb', 'aria-label': label });
+    const clear = h('button.btn.color-clear', { type: 'button', title: t('Clear'), 'aria-label': t('Clear') }, icon('close', 13, 2.2));
+    const sync = () => {
+      const cur = normHex(item.color || '');
+      picker.value = cur || '#8a8f98';
+      if (document.activeElement !== hex) hex.value = cur || '';
+      clear.hidden = !cur;
+    };
+    const apply = (v) => {
+      snapshot(label + sel.kind + sel.index);
+      if (v) item.color = v; else delete item.color;
+      touch({});
+      sync();
+    };
+    picker.addEventListener('input', () => apply(normHex(picker.value)));
+    hex.addEventListener('input', () => {
+      if (hex.value.trim() === '') { apply(null); return; }
+      const v = normHex(hex.value);
+      if (v) apply(v);
+    });
+    hex.addEventListener('change', sync);
+    clear.addEventListener('click', () => { hex.value = ''; apply(null); });
+    sync();
+    return h('label.field', h('span', label), h('div.color-field', picker, hex, clear));
+  }
+
   const row = (...fields) => h('div.fields', fields);
   const section = (title, ...nodes) => h('section.block', h('h3', title), nodes);
   // A button that asks once more before it does something big.
@@ -2322,7 +2355,7 @@ export async function bootEditor(root) {
         row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
         row(bind(t('Rotation, °'), number(15), { ...prop(item, 'rot', 0), parse: parseNum }),
           bind(item.type === 'bathtub' ? t('Length, m') : t('Width, m'), number(0.1), { ...optional(item, 'width'), parse: optNum })),
-        stairs ? bind(t('Length, m'), number(0.1), { ...optional(item, 'depth'), parse: optNum }) : bind(t('Colour (hex, optional)'), text(), optional(item, 'color')),
+        stairs ? bind(t('Length, m'), number(0.1), { ...optional(item, 'depth'), parse: optNum }) : colorField(t('Colour (hex, optional)'), item),
         h('div.fields',
           h('button.btn', { onclick: () => rotate(90) }, icon('rotateCw', 14, 2.2), t('Turn 90°')),
           h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate'))),

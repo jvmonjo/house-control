@@ -260,6 +260,13 @@ dl.keys dd { margin: 0; color: var(--muted); }
 .checks .field { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 9px; margin-bottom: 6px; }
 .checks .field > span { margin: 0; font-size: 13px; color: var(--text); }
 .checks input { width: 16px; height: 16px; accent-color: #3d8bff; }
+.color-field { display: flex; gap: 6px; align-items: stretch; }
+.color-field input[type='text'] { flex: 1; min-width: 0; }
+.field input.color-picker { flex: none; width: 44px; height: 32px; padding: 2px; cursor: pointer; }
+.field input.color-picker::-webkit-color-swatch-wrapper { padding: 2px; }
+.field input.color-picker::-webkit-color-swatch { border: none; border-radius: 6px; }
+.field input.color-picker::-moz-color-swatch { border: none; border-radius: 6px; }
+.color-clear { flex: none; padding: 0 8px; }
 .note { margin: 6px 2px 0; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
 .note.bad { color: #ffb4a8; }
 .steps { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.55; color: var(--muted); }
