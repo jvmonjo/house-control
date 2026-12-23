@@ -1268,6 +1268,11 @@ export async function bootEditor(root) {
       } else if (l.outlet) {
         g.append(sv('circle', { r: 0.34, class: 'halo' }), sv('rect', { x: -0.17, y: -0.17, width: 0.34, height: 0.34, rx: 0.07 }),
           sv('circle', { cx: -0.065, cy: 0, r: 0.035, class: 'pin' }), sv('circle', { cx: 0.065, cy: 0, r: 0.035, class: 'pin' }));
+      } else if (l.type === 'spots') {
+        // The 3D fixture is a 0.95 m bar with three heads; draw the same bar
+        // on the plan so its rotation (already applied above) is visible.
+        g.append(sv('rect', { x: -0.475, y: -0.06, width: 0.95, height: 0.12, rx: 0.06, class: 'bar' }),
+          ...[-0.32, 0, 0.32].map((x) => sv('circle', { cx: x, cy: 0, r: 0.09, class: 'head' })));
       } else if (l.type === 'strip') {
         const len = l.length || 1;
         g.append(sv('rect', { x: -len / 2, y: -0.07, width: len, height: 0.14, rx: 0.07 }));
@@ -1982,6 +1987,9 @@ export async function bootEditor(root) {
         row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
         row(bind(t('Height (auto if empty)'), number(), { ...optional(item, 'y'), parse: optNum }),
           bind(t('Rotation, °'), number(15), { ...prop(item, 'rot', 0), parse: parseNum })),
+        ['strip', 'spots'].includes(item.type)
+          ? h('div.fields', h('button.btn', { onclick: () => rotate(90) }, icon('rotateCw', 14, 2.2), t('Turn 90°')))
+          : null,
         item.type === 'strip' ? bind(t('Strip length, m'), number(0.1), { ...prop(item, 'length', 1), parse: parseNum }) : null),
       section(t('What it can do'),
         h('div.checks',
@@ -2729,7 +2737,7 @@ export async function bootEditor(root) {
       },
       headActions() {
         const nodes = [];
-        if (sel.kind === 'furniture' || (sel.kind === 'light' && doc.lights[sel.index]?.type === 'strip')) {
+        if (sel.kind === 'furniture' || (sel.kind === 'light' && ['strip', 'spots'].includes(doc.lights[sel.index]?.type))) {
           nodes.push(h('button.p-icon', { 'aria-label': t('Turn 90°'), onclick: () => { haptic('light'); rotate(90); } }, icon('rotateCw', 18, 2)));
         }
         if (sel.index != null) {

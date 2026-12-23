@@ -130,6 +130,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .p-light.outlet rect { fill: #e6e8ee; }
 .p-light.outlet .halo { fill: rgba(230, 232, 238, 0.14); }
 .p-light .pin, .p-light.linked .pin, .p-light.sel .pin { fill: #0a0e1a; stroke: none; }
+.p-light.spots .bar { fill: #2a2f3a; }
 
 .p-handle { fill: #6aa6ff; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
 .p-handle.nw, .p-handle.se, .grab.nw, .grab.se { cursor: nwse-resize; }
