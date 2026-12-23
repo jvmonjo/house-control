@@ -593,6 +593,7 @@
   "Leave as is": "Sense canvis",
   "Left": "Esquerra",
   "Length, m": "Longitud, m",
+  "Length is the long side of the tub; empty is 1.7 m. Turn it 90° to run it along a side wall.": "La llargada és el costat llarg de la banyera; buida són 1,7 m. Gira-la 90° per posar-la al llarg d’una paret lateral.",
   "Let ChatGPT, Claude or any AI assistant see and run your home — through a private link that lives only as long as you want it to.": "Permet que ChatGPT, Claude o qualsevol assistent d'IA vegi i controli casa teva — mitjançant un enllaç privat que només dura el temps que tu vulguis.",
   "Light": "Llum",
   "Light \"{id}\" has unknown type \"{type}\" (use {types})": "El llum \"{id}\" té un tipus desconegut: \"{type}\" (fes servir {types})",
