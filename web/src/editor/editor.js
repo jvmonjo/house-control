@@ -2111,7 +2111,10 @@ export async function bootEditor(root) {
           }),
           item.smart ? bind(t('Name'), text(), prop(item, 'name', '')) : null,
           item.smart ? bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }) : null,
-          bind(t('Height above floor, m'), number(0.05), { ...optional(item, 'y'), parse: optNum }),
+          bind(t('Height above floor, m'), number(0.05), {
+            get: () => item.y ?? ({ microwave: 0.9, coffeeMaker: 0.9, waterHeater: 1.25 }[item.type] ?? ''),
+            set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
+          }),
           h('p.note', t('On a kitchen counter the height is about 0.9 m; a water heater hangs at about 1.25 m. Link a real switch below, or leave it simulated.'))));
         if (item.smart) nodes.push(links.deviceSection(item, 'light', linkHooks));
       }
