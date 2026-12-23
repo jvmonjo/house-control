@@ -7,7 +7,8 @@ import { readFile } from 'node:fs/promises';
 // colour in the panel (which already had the pad and swatches).
 test('editor furniture colour has a native picker synced with the hex', async () => {
   const src = await readFile(new URL('../../web/src/editor/editor.js', import.meta.url), 'utf8');
-  assert.match(src, /function colorField\(label, item\)/);
+  assert.match(src, /function colorField\(label, item, key = 'color'/);
+  assert.match(src, /colorField\(t\('Floor colour \(hex, optional\)'\), item, 'floorColor'/);
   assert.match(src, /h\('input\.color-picker', \{ type: 'color'/);
   assert.match(src, /picker\.addEventListener\('input', \(\) => apply\(normHex\(picker\.value\)\)\)/);
   assert.match(src, /colorField\(t\('Colour \(hex, optional\)'\), item\)/);

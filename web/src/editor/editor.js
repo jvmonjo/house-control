@@ -1149,7 +1149,7 @@ export async function bootEditor(root) {
       const isComposite = isPolyRoom(r) || (Array.isArray(r.rects) && r.rects.length > 1);
       const mergeTarget = mergeFrom !== null && i !== mergeFrom && doc.rooms[mergeFrom] && roomsAreContiguous(doc.rooms[mergeFrom], r);
       const cls = `p-room${isRoomSelected(i) ? ' sel' : ''}${mergeTarget ? ' merge-target' : ''}`;
-      const fill = FLOOR_FILL[r.floor] || FLOOR_FILL.oak;
+      const fill = /^#[0-9a-f]{6}$/i.test(r.floorColor || '') ? r.floorColor : (FLOOR_FILL[r.floor] || FLOOR_FILL.oak);
       const [lx, lz] = roomLabelPoint(r);
       const dimText = isComposite ? t('{area} m²', { area: formatNumber(roomArea(r)) }) : `${fix(r.rect[2])} × ${fix(r.rect[3])}`;
       const shape = isComposite
@@ -1918,21 +1918,21 @@ export async function bootEditor(root) {
   // its default); the picker then just seeds from a neutral grey until used.
   const HEX_RE = /^#?[0-9a-f]{6}$/i;
   const normHex = (v) => (HEX_RE.test(String(v).trim()) ? `#${String(v).trim().replace(/^#/, '').toLowerCase()}` : null);
-  function colorField(label, item) {
+  function colorField(label, item, key = 'color', seed = '#8a8f98') {
     const picker = h('input.color-picker', { type: 'color', 'aria-label': t('Pick a colour') });
     const hex = h('input', { type: 'text', spellcheck: 'false', placeholder: '#rrggbb', 'aria-label': label });
     const clear = h('button.btn.color-clear', { type: 'button', title: t('Clear'), 'aria-label': t('Clear') }, icon('close', 13, 2.2));
     const sync = () => {
-      const cur = normHex(item.color || '');
+      const cur = normHex(item[key] || '');
       // Never write back into the picker while its native wheel is open:
       // iOS treats that (and removing the element) as a dismissal.
-      if (document.activeElement !== picker && picker.value !== (cur || '#8a8f98')) picker.value = cur || '#8a8f98';
+      if (document.activeElement !== picker && picker.value !== (cur || seed)) picker.value = cur || seed;
       if (document.activeElement !== hex) hex.value = cur || '';
       clear.hidden = !cur;
     };
     const apply = (v) => {
       snapshot(label + sel.kind + sel.index);
-      if (v) item.color = v; else delete item.color;
+      if (v) item[key] = v; else delete item[key];
       // No inspector redraw: rebuilding it would remove the picker element
       // mid-drag and iOS closes the native wheel at the first input event.
       // The plan, sidebar and 3D preview still update live; sync() above
@@ -2154,6 +2154,7 @@ export async function bootEditor(root) {
       nodes.push(section(t('Room'),
         bind(t('Name'), text(), prop(item, 'name', '')),
         row(bind(t('Flooring'), choice(labelled(FLOOR_KINDS, FLOOR_LABEL)), { ...prop(item, 'floor', 'oak'), event: 'change' }),
+          colorField(t('Floor colour (hex, optional)'), item, 'floorColor', { oak: '#c7a47c', walnut: '#94705a', tile: '#d5dade', stone: '#a2a7ae' }[item.floor] || '#d5dade'),
           list.length > 1 ? bind(t('On floor'), choice(list.map((l) => [l.id, l.name])), {
             get: () => item.level ?? firstLevel(), set: (v) => moveRoomToLevel(sel.index, v), event: 'change',
           }) : null),

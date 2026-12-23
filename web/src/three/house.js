@@ -132,7 +132,7 @@ export function buildHouse(config, level = config.levels[0]) {
   }
 
   for (const room of rooms) {
-    const floor = floorMesh(room, room.floor);
+    const floor = floorMesh(room, room.floor, room.floorColor);
     floor.userData = { kind: 'room', id: room.id };
     floors.push(floor);
     group.add(floor);
