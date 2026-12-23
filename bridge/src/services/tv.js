@@ -375,7 +375,10 @@ export function createTVService({
     return found.map((tv) => ({
       ...tv,
       title: kindTitle(tv.kind),
-      paired: records.some((r) => sameTVDevice(r, tv)),
+      // One physical TV can host several systems (webOS + Chromecast +
+      // Apple TV): only the same protocol at the same address counts as
+      // paired, the others stay on offer.
+      paired: records.some((r) => r.host === tv.host && r.kind === tv.kind),
     }));
   }
 
