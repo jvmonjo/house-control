@@ -127,7 +127,7 @@ export function createHub({
       // present on its own; an opening with none is simulated and unlinked.
       // `blinds: 0|1|2` says how many covers count; legacy `blind: true` is 1.
       for (const item of Array.isArray(plan.openings) ? plan.openings : []) {
-        if (!item?.id || item.type === 'open') continue; // open passages have no state
+        if (!item?.id || item.type === 'open' || item.type === 'railing') continue; // passages and railings have no state
         const sensorOf = (link) => (link?.service && link?.id
           ? { service: link.service, id: link.id }
           : null);

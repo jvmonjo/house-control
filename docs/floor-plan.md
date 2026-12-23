@@ -128,9 +128,10 @@ A gap in a wall, given by its two end points on that wall. On a polygonal room i
 
 | Field | Meaning |
 | --- | --- |
-| `type` | `door`, `window`, or `open` (a doorway without a door, or a missing piece of wall) |
+| `type` | `door`, `window`, `open` (a doorway without a door, or a missing piece of wall), or `railing` (a metal railing in place of that stretch of wall — a terrace or balcony edge) |
 | `from`, `to` | `[x, z]` end points |
 | `sill`, `head` | Bottom and top of a window. Defaults `0.85` and `2.1` |
+| `height`, `color` | A railing's height (default `1.05`) and colour (default black metal) |
 | `level` | Its floor, on a home with [several](#levels-floors) |
 
 ## `furniture`

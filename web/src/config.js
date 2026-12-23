@@ -247,6 +247,8 @@ export function normalize(raw) {
       need(onWall, t('Opening #{n} must lie on a wall', { n: i + 1 }));
     }
     const type = o.type || 'door';
+    need(['door', 'window', 'open', 'railing'].includes(type),
+      t('Opening #{n} has unknown type "{type}"', { n: i + 1, type }));
     // The room an opening belongs to (its tile lives there): the plan may say, else
     // the first room on its floor whose walls it touches.
     const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
@@ -260,6 +262,12 @@ export function normalize(raw) {
       id: o.id || `opening-${i + 1}`,
       name: o.name || null,
       type, from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level, room,
+      // A railing stands in place of the wall (a terrace edge, say): black
+      // metal bars by default, `height` and `color` to taste. No state.
+      ...(type === 'railing' ? {
+        height: clampNum(o.height, 0.5, 1.6, 1.05),
+        color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color.toLowerCase() : null,
+      } : {}),
       // A door/window may carry a contact sensor (`link`, read-only state). A
       // window is single or double (`panes: 1|2`) and carries no blind, one
       // blind over its whole width, or two half-width blinds (`blinds: 0|1|2`,
@@ -269,10 +277,10 @@ export function normalize(raw) {
       blinds: type !== 'window' ? 0
         : o.blinds === 2 ? 2
         : o.blinds === 1 || o.blind === true ? 1 : 0,
-      link: linkOf(o.link),
+      link: type === 'door' || type === 'window' ? linkOf(o.link) : null,
       link2: type === 'window' && o.panes === 2 ? linkOf(o.link2) : null,
-      blindLink: linkOf(o.blindLink),
-      blindLink2: linkOf(o.blindLink2),
+      blindLink: type === 'window' ? linkOf(o.blindLink) : null,
+      blindLink2: type === 'window' ? linkOf(o.blindLink2) : null,
       open: o.open === true,
       blindPos: Number.isFinite(o.blindPos) ? Math.min(1, Math.max(0, o.blindPos)) : 0,
       blindPos2: Number.isFinite(o.blindPos2) ? Math.min(1, Math.max(0, o.blindPos2)) : 0,

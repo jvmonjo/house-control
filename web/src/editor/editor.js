@@ -50,7 +50,7 @@ const REGIONS = [
 const LIGHT_LABEL = { ceiling: t('Ceiling light'), pendant: t('Pendant'), spots: t('Spots'), floor: t('Floor lamp'), table: t('Table lamp'), strip: t('Light strip') };
 const WALL_LABEL = { north: t('North wall'), east: t('East wall'), south: t('South wall'), west: t('West wall') };
 const FLOOR_LABEL = { oak: t('Oak'), walnut: t('Walnut'), tile: t('Tiles'), stone: t('Stone') };
-const OPENING_LABEL = { door: t('Door'), open: t('Open passage'), window: t('Window') };
+const OPENING_LABEL = { door: t('Door'), open: t('Open passage'), window: t('Window'), railing: t('Railing') };
 const FURNITURE_LABEL = {
   rug: t('Rug'), sofa: t('Sofa'), armchair: t('Armchair'), coffeeTable: t('Coffee table'), tv: t('TV'), sideboard: t('Sideboard'),
   diningSet: t('Dining table'), island: t('Kitchen island'), kitchen: t('Kitchen units'), fridge: t('Fridge'), bed: t('Bed'),
@@ -546,6 +546,7 @@ export async function bootEditor(root) {
       ['tv', 'tv', t('TV'), () => add('tv'), t('Add a TV')],
       ['door', 'opening', t('Door'), () => add('opening', { type: 'door' }), t('Add a door')],
       ['window', 'window', t('Window'), () => add('opening', { type: 'window' }), t('Add a window')],
+      ['railing', 'railing', t('Railing'), () => add('opening', { type: 'railing' }), t('Add a railing')],
       ['stairs', 'stairs', t('Stairs'), () => add('furniture', { type: 'stairs' }), t('Add stairs')],
       ['furniture', 'furniture', t('Furniture'), () => add('furniture'), t('Add furniture')],
     ];
@@ -820,12 +821,13 @@ export async function bootEditor(root) {
     } else if (kind === 'opening') {
       if (!room) return toast(t('Add a room first'), true);
       // A door on the near (south) wall; a window on the far (north) one, where the 3D model shows it.
-      const half = type === 'window' ? 0.6 : 0.45;
+      const half = type === 'window' ? 0.6 : type === 'railing' ? 0.9 : 0.45;
       const z = type === 'window' ? room.rect[1] : room.rect[1] + room.rect[3];
       list.push(stamp({
-        id: uniqueId(`${room.id}.${type === 'window' ? 'window' : 'door'}`),
-        name: type === 'window' ? t('Window') : t('Door'), room: room.id,
+        id: uniqueId(`${room.id}.${type === 'window' ? 'window' : type === 'railing' ? 'railing' : 'door'}`),
+        name: label(OPENING_LABEL, type || 'door'), room: room.id,
         type: type || 'door', from: [fix(center[0] - half), fix(z)], to: [fix(center[0] + half), fix(z)],
+        ...(type === 'railing' ? { height: 1.05 } : {}),
       }));
     } else if (kind === 'scene') {
       list.push({ id: uniqueId('scene'), name: t('New scene'), icon: 'sparkles', lights: { '*': { on: false } } });
@@ -2446,17 +2448,20 @@ export async function bootEditor(root) {
         if (item.smart) nodes.push(links.deviceSection(item, 'light', linkHooks));
       }
     } else if (kind === 'opening') {
-      if (!item.id && item.type !== 'open') item.id = uniqueId(item.type === 'window' ? 'window' : 'door');
-      head(item.name || label(OPENING_LABEL, item.type || 'door'), t('A gap or a window in a wall'));
+      if (!item.id && item.type !== 'open') item.id = uniqueId(item.type === 'window' ? 'window' : item.type === 'railing' ? 'railing' : 'door');
+      head(item.name || label(OPENING_LABEL, item.type || 'door'),
+        item.type === 'railing' ? t('A railing in place of the wall') : t('A gap or a window in a wall'));
       nodes.push(section(t('Opening'),
         item.type !== 'open' ? bind(t('Name'), text(), prop(item, 'name', '')) : null,
-        row(bind(t('Type'), choice(labelled(['door', 'open', 'window'], OPENING_LABEL)), { ...prop(item, 'type', 'door'), event: 'change' }),
+        row(bind(t('Type'), choice(labelled(['door', 'open', 'window', 'railing'], OPENING_LABEL)), { ...prop(item, 'type', 'door'), event: 'change' }),
           item.type !== 'open'
             ? bind(t('Room'), choice([['', t('Automatic')], ...doc.rooms.map((r) => [r.id, r.name || r.id])]),
               { get: () => item.room || '', set: (v) => { if (v) item.room = v; else delete item.room; }, event: 'change' })
             : null),
         row(bind(t('From X'), number(), { ...at(item, 'from', 0), parse: parseNum }), bind(t('From Z'), number(), { ...at(item, 'from', 1), parse: parseNum })),
         row(bind(t('To X'), number(), { ...at(item, 'to', 0), parse: parseNum }), bind(t('To Z'), number(), { ...at(item, 'to', 1), parse: parseNum })),
+        item.type === 'railing' ? row(bind(t('Height, m'), number(0.05), { ...prop(item, 'height', 1.05), parse: parseNum }),
+          colorField(t('Colour (hex, optional)'), item)) : null,
         item.type === 'window' ? row(bind(t('Sill, m'), number(), { ...prop(item, 'sill', 0.85), parse: parseNum }),
           bind(t('Head, m'), number(), { ...prop(item, 'head', 2.1), parse: parseNum })) : null,
         item.type === 'window' ? row(
@@ -2479,7 +2484,7 @@ export async function bootEditor(root) {
           ? t('Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it. Drag the dots at its ends to make it wider.')
           : t('Drag it along a wall. To turn it, drag it onto a wall that runs the other way: it snaps to that wall and turns with it (hold ⌥ not to snap). Drag the dots at its ends to make it wider.')} ${
           t('Windows only show on the far walls; the walls facing the camera are cut away.')}`)),
-        item.type !== 'open' ? links.openingSection(item, linkHooks) : null);
+        item.type === 'door' || item.type === 'window' ? links.openingSection(item, linkHooks) : null);
     } else if (kind === 'scene') {
       head(item.name || item.id, t('id: {id}', { id: item.id }));
       item.lights ||= {};

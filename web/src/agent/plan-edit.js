@@ -239,11 +239,15 @@ export function applyOperations(raw, operations) {
       }
       case 'add_opening': {
         const type = op.type || 'door';
-        if (!['door', 'window', 'open'].includes(type)) fail(`${where}: "type" must be door, window or open`);
+        if (!['door', 'window', 'open', 'railing'].includes(type)) fail(`${where}: "type" must be door, window, open or railing`);
         if (!isPoint(op.from) || !isPoint(op.to)) fail(`${where}: "from" and "to" must be [x, z] points on a wall`);
         const o = { type, from: op.from.map(round), to: op.to.map(round) };
         if (op.level != null) o.level = String(op.level);
         if (type === 'window') { if (isNum(op.sill)) o.sill = op.sill; if (isNum(op.head)) o.head = op.head; }
+        if (type === 'railing') {
+          if (isNum(op.height)) o.height = op.height;
+          if (typeof op.color === 'string' && /^#[0-9a-f]{6}$/i.test(op.color)) o.color = op.color.toLowerCase();
+        }
         plan.openings.push(o);
         changes.push(`added a ${type}`);
         break;

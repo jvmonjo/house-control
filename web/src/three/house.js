@@ -380,6 +380,39 @@ export function buildHouse(config, level = config.levels[0]) {
     };
   }
 
+  // A railing in place of a stretch of wall: a wide top rail to lean on,
+  // a low bottom rail and close vertical bars between, black metal unless
+  // the plan says another colour. Built once per opening, in the house
+  // group, so it never sinks with a cut-away wall.
+  const railingsBuilt = new Set();
+  function buildRailing(o) {
+    if (railingsBuilt.has(o.id)) return;
+    railingsBuilt.add(o.id);
+    const dx = o.to[0] - o.from[0]; const dz = o.to[1] - o.from[1];
+    const len = Math.hypot(dx, dz);
+    if (!len) return;
+    const hgt = o.height ?? 1.05;
+    const metal = mat(o.color || '#1c1f26', { rough: 0.45, metal: 0.65 });
+    const g = new THREE.Group();
+    g.position.set(o.from[0], 0, o.from[1]);
+    g.rotation.y = -Math.atan2(dz, dx);
+    group.add(g);
+    const bar = (w, h, d, x, y) => {
+      const m = box(w, h, d, metal, { r: 0.006 });
+      at(m, x, y, 0);
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    };
+    bar(len, 0.055, 0.1, len / 2, hgt - 0.055);        // top rail
+    bar(len, 0.045, 0.05, len / 2, 0.07);              // bottom rail
+    bar(0.065, hgt, 0.065, 0.033, 0);                  // end posts
+    bar(0.065, hgt, 0.065, len - 0.033, 0);
+    const gaps = Math.max(1, Math.round(len / 0.115));
+    for (let i = 1; i < gaps; i++) {
+      bar(0.024, hgt - 0.17, 0.024, (len * i) / gaps, 0.115);
+    }
+  }
+
   for (const s of wallSegments({ rooms, openings })) {
     const exterior = s.kind === 'exterior';
     const t = exterior ? EXT_T : INT_T;
@@ -392,11 +425,12 @@ export function buildHouse(config, level = config.levels[0]) {
     if (exterior) {
       // Outward normal of an exterior wall points away from its room.
       side = sideOf(-s.normal[0], -s.normal[1]);
-      if (type !== 'door') piece(s, a, b, 0, CURB, t, wallMats, side.curb);
+      if (type !== 'door' && type !== 'railing') piece(s, a, b, 0, CURB, t, wallMats, side.curb);
       parent = side.tall;
     }
     if (type === 'door') { buildOpening(s, parent, exterior); continue; }
     if (type === 'open') continue;
+    if (type === 'railing') { buildRailing(s.opening); continue; }
 
     // Christmas mode hangs lights along the top of every outer wall and round its windows, on
     // the inside, where the camera sees them (festive.js). Points along `u` at height `y`, `off`

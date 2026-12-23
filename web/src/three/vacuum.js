@@ -56,7 +56,7 @@ function doorways(config, level) {
   const rooms = config.rooms.filter((r) => r.level === level);
   const out = [];
   for (const o of config.openings) {
-    if (o.level !== level || o.type === 'window') continue;
+    if (o.level !== level || o.type === 'window' || o.type === 'railing') continue;
     const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
     const dx = o.to[0] - o.from[0]; const dz = o.to[1] - o.from[1];
     const len = Math.hypot(dx, dz) || 1;
