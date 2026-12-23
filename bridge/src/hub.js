@@ -102,8 +102,15 @@ export function createHub({
             directCameras.set(item.id, item.stream.url.trim());
           }
           if (item.link?.service && item.link?.id) {
-            links.set(item.id, { kind, service: item.link.service, id: item.link.id, sensor });
-            if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
+            // A TV can link several systems on the same set (webOS +
+            // Chromecast + Apple TV): item.links lists them, link is first.
+            const systems = kind === 'tv' && Array.isArray(item.links)
+              ? item.links.filter((l) => l?.service && l?.id).map((l) => ({ service: l.service, id: l.id }))
+              : null;
+            links.set(item.id, { kind, service: item.link.service, id: item.link.id, sensor, systems: systems?.length ? systems : null });
+            for (const sys of systems?.length ? systems : [item.link]) {
+              if (watchByService[sys.service]) watchByService[sys.service].add(sys.id);
+            }
           } else if (sensor && kind === 'ac') {
             links.set(item.id, { kind: 'ac', service: '', id: '', sensor });
           }
@@ -223,9 +230,28 @@ export function createHub({
 
     for (const [appId, link] of links.entries()) {
       const reading = link.service ? readings[link.service]?.[link.id] : null;
-      if (link.kind === 'tv' && reading) {
-        out.tvs[appId] = { ...(reading.tv || {}), online: reading.online !== false };
-        if (reading.tvFeatures) out.tvFeatures[appId] = reading.tvFeatures;
+      if (link.kind === 'tv' && (reading || link.systems)) {
+        const parts = (link.systems || [{ service: link.service, id: link.id }])
+          .map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
+        if (parts.length) {
+          // The system actually playing wins; then any that is on.
+          const best = parts.find((r) => r.tv?.playing === 'playing')
+            || parts.find((r) => r.tv?.on) || parts[0];
+          link.activeSystem = (link.systems || [])[parts.indexOf(best)] || null;
+          out.tvs[appId] = {
+            ...(best.tv || {}),
+            on: parts.some((r) => r.tv?.on),
+            online: parts.some((r) => r.online !== false),
+          };
+          const feats = parts.map((r) => r.tvFeatures).filter(Boolean);
+          if (feats.length) {
+            const base = { ...(best.tvFeatures || feats[0]) };
+            const apps = new Map();
+            for (const f of feats) for (const a of f.apps || []) apps.set(a.id, a);
+            if (apps.size) base.apps = [...apps.values()];
+            out.tvFeatures[appId] = base;
+          }
+        }
       } else if (link.kind === 'camera' && reading) {
         out.cameras[appId] = reading.camera || { online: reading.online !== false };
         if (reading.cameraFeatures) out.cameraFeatures[appId] = reading.cameraFeatures;
@@ -335,6 +361,12 @@ export function createHub({
               neededByService.get(sensor.service).add(sensor.id);
             }
           }
+          for (const sys of link.systems || []) {
+            if (serviceMap[sys.service]?.isConnected()) {
+              if (!neededByService.has(sys.service)) neededByService.set(sys.service, new Set());
+              neededByService.get(sys.service).add(sys.id);
+            }
+          }
           for (const blind of link.blinds || []) {
             if (blind && serviceMap[blind.service]?.isConnected()) {
               if (!neededByService.has(blind.service)) neededByService.set(blind.service, new Set());
@@ -372,7 +404,7 @@ export function createHub({
 
   async function command(message) {
     const appId = message?.id;
-    const link = appId ? links.get(appId) : null;
+    let link = appId ? links.get(appId) : null;
 
     // Blinds are the one part of an opening the UI drives; doors and windows
     // are state-only, so a blind command goes to the cover link, if any.
@@ -398,6 +430,10 @@ export function createHub({
       return run;
     }
     if (!link || !link.id) return { ok: true }; // simulated device
+    if (link.kind === 'tv' && link.systems?.length) {
+      const target = link.activeSystem || link.systems[0];
+      link = { ...link, service: target.service, id: target.id };
+    }
     const svc = serviceMap[link.service];
     if (!svc || !svc.isConnected()) {
       return { error: `${svc?.title || link.service} is not connected` };

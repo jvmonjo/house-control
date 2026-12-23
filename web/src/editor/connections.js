@@ -1270,8 +1270,37 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     return out;
   }
 
+  /** A TV's real systems: one set can host several (webOS + Chromecast +
+   *  Apple TV), so every linked system is a checkbox, not a single choice. */
+  function tvSection(item, { snapshot, changed }) {
+    if (!anyConnected()) return deviceSection(item, 'tv', { snapshot, changed });
+    if (!state.devices && !state.loading) setTimeout(() => load({ quiet: true }), 0);
+    const current = new Set((item.links?.length ? item.links : item.link ? [item.link] : [])
+      .map((l) => `${l.service}|${l.id}`));
+    const rows = [];
+    for (const id of offered()) {
+      for (const d of devicesOf(id).filter((x) => x.kind === 'tv' || x.also?.includes('tv'))) {
+        const value = `${d.service}|${d.id}`;
+        const box = h('input', { type: 'checkbox' });
+        box.checked = current.has(value);
+        box.addEventListener('change', () => {
+          snapshot();
+          if (box.checked) current.add(value); else current.delete(value);
+          const links = [...current].map((v) => { const [service, did] = v.split('|'); return { service, id: did }; });
+          if (links.length) { item.links = links; item.link = links[0]; }
+          else { delete item.links; delete item.link; }
+          changed();
+        });
+        rows.push(h('label.check', box, h('span', `${optionLabel(d)} · ${SERVICES[id].name}`)));
+      }
+    }
+    return section(t('Real devices'),
+      rows.length ? rows : h('p.note', state.loading ? t('Loading your devices…') : t('Not linked — demo TV')),
+      h('p.note', t('One TV can host several systems (webOS, Chromecast, Apple TV…). Link them all: the one playing is the one shown and controlled.')));
+  }
+
   return {
-    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, inlinePicker, irKeysSection, sensorSection, cameraSection, openingSection, usedMap,
+    state, load, refreshInfo, sidebarRow, overview, detail, tile, deviceSection, tvSection, inlinePicker, irKeysSection, sensorSection, cameraSection, openingSection, usedMap,
     connected, anyConnected, stopPairing,
     title: (id) => SERVICES[id]?.name,
     blurb: (id) => LOOK[id]?.blurb,

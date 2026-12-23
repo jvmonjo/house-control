@@ -2345,7 +2345,7 @@ export async function bootEditor(root) {
       section(t('Position, m'),
         row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
         h('div.fields', h('button.btn', { onclick: () => rotate(90) }, icon('rotateCw', 14, 2.2), t('Turn 90°')))),
-      links.deviceSection(item, 'tv', linkHooks), links.irKeysSection(item, linkHooks));
+      links.tvSection(item, linkHooks), links.irKeysSection(item, linkHooks));
     } else if (kind === 'furniture') {
       const stairs = item.type === 'stairs';
       head(label(FURNITURE_LABEL, item.type), stairs ? t('Up to the floor above') : t('Decoration only'));
