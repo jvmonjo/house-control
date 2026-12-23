@@ -42,9 +42,39 @@ function safeAreaTop() {
 
 function fatal(title, error) {
   console.error(error);
+  // Never a dead end: offer every other home (and the demos) right here,
+  // plus deleting the broken one, so a bad plan cannot lock the app.
+  const boot = window.__HOUSE_BOOT__;
+  const homes = boot?.homes || [];
+  const current = boot?.plan;
+  const actions = [];
+  for (const home of homes.filter((home) => home.id !== current)) {
+    actions.push(h('button.fatal-btn', {
+      onclick: () => post('selectPlan', { plan: home.id }),
+    }, home.name));
+  }
+  for (const demo of DEMO_PLANS) {
+    actions.push(h('button.fatal-btn', {
+      onclick: () => {
+        if (isNativeShell || isBridge) post('selectPlan', { plan: demo.id });
+        else location.search = `?plan=${demo.id}`;
+      },
+    }, demo.name));
+  }
+  const broken = homes.find((home) => home.id === current);
+  if (isBridge && bridgePermissions?.planWrite && broken && homes.length > 1) {
+    actions.push(h('button.fatal-btn.danger', {
+      onclick: async () => {
+        if (!window.confirm(t('Delete “{name}” and its floor plan?', { name: broken.name }))) return;
+        await call('homes.delete', { id: broken.id }).catch(() => {});
+        location.reload();
+      },
+    }, t('Delete home…')));
+  }
   app.replaceChildren(h('div.fatal', h('h1', title),
     t('The floor plan could not be loaded. Fix the file and reload, or pick another plan from the menu bar icon.'),
-    h('code', String(error?.message || error))));
+    h('code', String(error?.message || error)),
+    actions.length ? h('div.fatal-actions', actions) : null));
   post('ready', { error: String(error?.message || error) });
 }
 
@@ -248,6 +278,16 @@ async function boot() {
       panel.toast(t('Floor plan updated'));
       setTimeout(() => location.reload(), 600);
     };
+    incoming.planError = (data) => {
+      panel.toast(t('“{name}” could not be opened: {error}', {
+        name: (window.__HOUSE_BOOT__?.homes || []).find((home) => home.id === data?.plan)?.name || data?.plan || '',
+        error: data?.error || '',
+      }));
+    };
+    const invalid = window.__HOUSE_BOOT__?.invalidPlan;
+    if (invalid) {
+      panel.toast(t('“{name}” could not be opened: {error}', { name: invalid.name, error: invalid.error }));
+    }
   }
 
   function planMenu(anchor) {

@@ -1254,5 +1254,6 @@
   "Bean-to-cup coffee machine": "Cafetera superautomàtica",
   "Chairs": "Cadires",
   "Stools": "Tamborets",
-  "Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.": "L’amplada segueix els seients: uns 0,6 m cadascun. Ajusta-la després si la teua taula és diferent."
+  "Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.": "L’amplada segueix els seients: uns 0,6 m cadascun. Ajusta-la després si la teua taula és diferent.",
+  "“{name}” could not be opened: {error}": "«{name}» no s’ha pogut obrir: {error}"
 }
