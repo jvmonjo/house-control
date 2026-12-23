@@ -405,24 +405,23 @@ export async function bootAccount(root) {
       },
     }, t('Export plan (.json)'));
 
-    const importPlanBtn = h('button.btn', {
-      type: 'button',
-      onclick: () => {
-        const input = h('input', { type: 'file', accept: 'application/json,.json' });
-        input.addEventListener('change', async () => {
-          const file = input.files?.[0];
-          if (!file) return;
-          try {
-            const json = JSON.parse(await file.text());
-            await api('./api/plan', { method: 'PUT', body: JSON.stringify(json) });
-            setMsg(t('Plan imported and applied'));
-          } catch (err) {
-            setMsg(err.message, true);
-          }
-        });
-        input.click();
-      },
-    }, t('Import plan (.json)'));
+    const importPlan = (asNew) => () => {
+      const input = h('input', { type: 'file', accept: 'application/json,.json' });
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const json = JSON.parse(await file.text());
+          const res = await api(`./api/plan${asNew ? '?as=new' : ''}`, { method: 'PUT', body: JSON.stringify(json) });
+          setMsg(asNew ? t('Imported as new home “{name}”', { name: res.name || json.name || '' }) : t('Plan imported and applied'));
+        } catch (err) {
+          setMsg(err.message, true);
+        }
+      });
+      input.click();
+    };
+    const importPlanBtn = h('button.btn', { type: 'button', onclick: importPlan(false) }, t('Import plan (.json)'));
+    const importNewHomeBtn = h('button.btn', { type: 'button', onclick: importPlan(true) }, t('Import as new home (.json)'));
 
     const incPlan = h('input', { type: 'checkbox', id: 'bk-inc-plan', checked: true });
     const incSecrets = h('input', { type: 'checkbox', id: 'bk-inc-secrets', checked: true });
@@ -506,8 +505,8 @@ export async function bootAccount(root) {
     return [
       h('section.acc-section.acc-wide',
         h('h3', t('Plan file & devices')),
-        h('p.acc-muted', t('Plain JSON plan including rooms, furniture, scenes, and linked devices (no credentials).')),
-        h('div.acc-actions', exportPlanBtn, importPlanBtn),
+        h('p.acc-muted', t('Plain JSON plan of the active home, including rooms, furniture, scenes, and linked devices (no credentials). Import replaces the active home, or adds the plan as a new home.')),
+        h('div.acc-actions', exportPlanBtn, importPlanBtn, importNewHomeBtn),
       ),
       h('section.acc-section', exportForm),
       h('section.acc-section', restoreForm),

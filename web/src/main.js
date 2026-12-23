@@ -6,7 +6,7 @@ import { createAgent } from './agent/tools.js';
 import { h, openMenu } from './ui/dom.js';
 import { phoneLayout, bridgeDesktopLayout, sameLayout } from './ui/layout.js';
 import { icon } from './ui/icons.js';
-import { isNativeShell, isBridge, bridgePermissions, isPhone, isPad, post, incoming, haptic } from './bridge.js';
+import { isNativeShell, isBridge, bridgePermissions, isPhone, isPad, post, call, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
 import { t } from './i18n.js';
 
@@ -261,13 +261,45 @@ async function boot() {
         else location.search = `?plan=${p.id}`;
       },
     }));
-    if (window.__HOUSE_BOOT__?.hasCustomPlan) {
+    const homes = window.__HOUSE_BOOT__?.homes || [];
+    for (const home of [...homes].reverse()) {
       items.unshift({
-        label: t('My home'),
-        selected: current === 'custom',
-        icon: current === 'custom' ? icon('check', 16, 2.4) : null,
-        action: () => post('selectPlan', { plan: 'custom' }),
+        label: home.name,
+        selected: current === home.id,
+        icon: current === home.id ? icon('check', 16, 2.4) : null,
+        action: () => post('selectPlan', { plan: home.id }),
       });
+    }
+    if (isBridge && bridgePermissions?.planWrite) {
+      const currentHome = homes.find((h) => h.id === current);
+      items.push('-', {
+        label: t('New home…'),
+        action: async () => {
+          const name = window.prompt(t('Name of the new home'));
+          if (name?.trim()) await call('homes.create', { name: name.trim() }).catch((e) => panel.toast(e.message));
+        },
+      });
+      if (currentHome) {
+        items.push({
+          label: t('Rename home…'),
+          action: async () => {
+            const name = window.prompt(t('Name of the home'), currentHome.name);
+            if (name?.trim() && name.trim() !== currentHome.name) {
+              await call('homes.rename', { id: currentHome.id, name: name.trim() }).catch((e) => panel.toast(e.message));
+            }
+          },
+        });
+        if (homes.length > 1) {
+          items.push({
+            label: t('Delete home…'),
+            action: async () => {
+              if (window.confirm(t('Delete “{name}” and its floor plan?', { name: currentHome.name }))) {
+                await call('homes.delete', { id: currentHome.id }).catch((e) => panel.toast(e.message));
+              }
+            },
+          });
+        }
+      }
     }
     if (isNativeShell) {
       items.push('-',
