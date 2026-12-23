@@ -229,7 +229,7 @@ const builders = {
   },
 
   // A run of kitchen units. `upper: false` drops the wall cabinets.
-  // `appliances: [{ type: 'oven'|'hob'|'washer'|'dishwasher', at }]` slots
+  // `appliances: [{ type: 'oven'|'hob'|'sink'|'washer'|'dishwasher', at, hood? }]` (hood over the hob unless hood:false) slots
   // built-in appliances into the run, `at` being metres from its left end.
   kitchen({ width = 3, upper = true, appliances = [] }) {
     const front = mat('#e4e1da', { rough: 0.6 });
@@ -239,9 +239,6 @@ const builders = {
       at(box(width, 0.86, 0.6, front, { r: 0.008 }), 0, 0, 0),
       ...doorLines(width, 0.78, 0.06, 0.3, n, seam),
       at(box(width + 0.02, 0.04, 0.63, mat('#33363d', { rough: 0.35 }), { r: 0.008 }), 0, 0.86, 0.005),
-      at(box(0.58, 0.012, 0.5, mat('#0c0d10', { rough: 0.15 }), { r: 0 }), -width / 4, 0.9, 0),
-      at(box(0.5, 0.012, 0.38, mat(METAL, { rough: 0.3, metal: 0.9 }), { r: 0 }), width / 4, 0.9, 0.02),
-      at(cyl(0.015, 0.015, 0.24, mat(METAL, { rough: 0.25, metal: 0.9 }), 10), width / 4, 0.9, -0.22),
     );
     for (const slot of Array.isArray(appliances) ? appliances : []) {
       const x = -width / 2 + (Number(slot.at) || 0) + 0.3;
@@ -250,6 +247,25 @@ const builders = {
         for (const [dx, dz, r] of [[-0.14, -0.13, 0.09], [0.15, -0.12, 0.07], [-0.13, 0.14, 0.07], [0.14, 0.13, 0.11]]) {
           g.add(at(cyl(r, r, 0.004, mat('#2c2f36', { rough: 0.4 }), 24), x + dx, 0.915, dz));
         }
+        if (slot.hood !== false) {
+          g.add(
+            at(box(0.7, 0.07, 0.46, mat('#2f3239', { rough: 0.35, metal: 0.5 }), { r: 0.012 }), x, 1.52, -0.05),
+            at(box(0.34, 0.62, 0.3, mat('#3a3d45', { rough: 0.4, metal: 0.5 }), { r: 0.012 }), x, 1.59, -0.12),
+            at(box(0.6, 0.015, 0.36, mat('#171a20', { rough: 0.3, emissive: '#f2d492', emissiveIntensity: 0.35 }), { r: 0.004 }), x, 1.505, -0.03),
+          );
+        }
+      } else if (slot.type === 'sink') {
+        const steel = mat(METAL, { rough: 0.28, metal: 0.9 });
+        const faucet = at(cyl(0.014, 0.014, 0.26, steel, 10), x, 0.9, -0.22);
+        const spout = at(cyl(0.011, 0.011, 0.2, steel, 10), x, 1.15, -0.13);
+        spout.rotation.x = Math.PI / 2;
+        g.add(
+          at(box(0.56, 0.03, 0.44, steel, { r: 0.01 }), x, 0.885, 0.02),
+          at(box(0.48, 0.16, 0.36, mat('#7c8088', { rough: 0.35, metal: 0.85 }), { r: 0.02 }), x, 0.72, 0.02),
+          at(cyl(0.035, 0.035, 0.008, mat('#4a4d55', { metal: 0.8, rough: 0.3 }), 16), x, 0.9, 0.02),
+          faucet, spout,
+          at(box(0.1, 0.014, 0.025, steel, { r: 0.006 }), x + 0.07, 1.02, -0.22),
+        );
       } else if (slot.type === 'oven') {
         g.add(
           at(box(0.58, 0.58, 0.02, mat('#22252c', { rough: 0.3, metal: 0.4 }), { r: 0.01 }), x, 0.08, 0.3),
@@ -268,7 +284,6 @@ const builders = {
       g.add(
         at(box(width, 0.72, 0.35, front, { r: 0.008 }), 0, 1.48, -0.125),
         ...doorLines(width, 0.66, 1.51, 0.05, n, seam),
-        at(box(0.7, 0.1, 0.42, mat('#2f3239', { rough: 0.4, metal: 0.4 }), { r: 0.008 }), -width / 4, 1.42, -0.09),
       );
     }
     return g;

@@ -1247,5 +1247,7 @@
   "Smart appliance": "Electrodomèstic intel·ligent",
   "Smart (switchable)": "Intel·ligent (commutable)",
   "Height above floor, m": "Alçada sobre el terra, m",
-  "On a kitchen counter the height is about 0.9 m; a water heater hangs at about 1.25 m. Link a real switch below, or leave it simulated.": "Sobre el banc de cuina l’alçada és uns 0,9 m; un termo penja a uns 1,25 m. Enllaça un interruptor real a sota, o deixa’l simulat."
+  "On a kitchen counter the height is about 0.9 m; a water heater hangs at about 1.25 m. Link a real switch below, or leave it simulated.": "Sobre el banc de cuina l’alçada és uns 0,9 m; un termo penja a uns 1,25 m. Enllaça un interruptor real a sota, o deixa’l simulat.",
+  "Sink": "Pica",
+  "Extractor hood over the hob": "Campana extractora sobre la vitro"
 }

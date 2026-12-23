@@ -38,7 +38,7 @@
     { "type": "plant",       "pos": [9.95, 7.75], "height": 1.1 },
     { "type": "island",      "pos": [8.5, 3.75], "width": 2.2, "stools": 3 },
 
-    { "type": "kitchen",     "pos": [8.05, 0.41], "width": 3.1, "upper": true },
+    { "type": "kitchen",     "pos": [8.05, 0.41], "width": 3.1, "upper": true, "appliances": [{ "type": "hob", "at": 0.45 }, { "type": "oven", "at": 0.45 }, { "type": "sink", "at": 2.1 }] },
     { "type": "fridge",      "pos": [10.02, 0.45] },
 
     { "type": "rug",         "pos": [2.1, 2.3],  "size": [2.6, 1.6], "color": "#6a5a52" },

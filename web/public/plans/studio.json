@@ -27,7 +27,7 @@
     { "type": "coffeeTable", "pos": [2.2, 3.1] },
     { "type": "desk",        "pos": [4.9, 0.5],  "width": 1.4 },
     { "type": "bookshelf",   "pos": [0.28, 4.2], "rot": 90, "width": 0.9, "height": 1.9 },
-    { "type": "kitchen",     "pos": [4.6, 4.38], "rot": 180, "width": 2.4, "upper": false },
+    { "type": "kitchen",     "pos": [4.6, 4.38], "rot": 180, "width": 2.4, "upper": false, "appliances": [{ "type": "hob", "at": 0.3 }, { "type": "sink", "at": 1.5 }] },
     { "type": "plant",       "pos": [5.75, 2.4], "height": 1.3 },
     { "type": "vanity",      "pos": [7.3, 0.38], "width": 0.9 },
     { "type": "toilet",      "pos": [6.6, 1.7],  "rot": 90 },
