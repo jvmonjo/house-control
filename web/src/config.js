@@ -369,6 +369,19 @@ export function normalize(raw) {
     return f.type === 'stairs' && f.height == null ? { ...f, level, height: H + SLAB } : { ...f, level };
   });
 
+  // Smart appliances: furniture marked smart with an id (microwave, coffee
+  // maker, water heater). Linked to a real switch, or simulated.
+  const appliances = furniture
+    .filter((f) => f.smart === true && f.id)
+    .map((f) => ({
+      id: f.id,
+      name: f.name || f.id,
+      type: f.type,
+      room: roomIds.has(f.room) ? f.room : rooms[0]?.id,
+      link: f.link?.service && f.link?.id ? f.link : null,
+      level: f.level,
+    }));
+
   const box = (rs) => ({
     minX: Math.min(...rs.map((r) => r.x)),
     minZ: Math.min(...rs.map((r) => r.z)),
@@ -392,6 +405,7 @@ export function normalize(raw) {
     rooms,
     openings,
     furniture,
+    appliances,
     lights,
     acs,
     cameras,

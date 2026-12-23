@@ -5,7 +5,7 @@ import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createAuth } from './auth.js';
+import { createAuth, canAccessHome, filterHomes } from './auth.js';
 import { decryptWithPassphrase, encryptWithPassphrase } from './crypto.js';
 import { createStorage } from './storage.js';
 import { createHub } from './hub.js';
@@ -292,6 +292,20 @@ export async function createServer({
 
   await syncPlanLinks();
 
+  // Per-user home access. NOTE: the active home is still global (one for
+  // the whole bridge, shared by every client); these checks only gate who
+  // may see, open, export or manage each home, they do not give each user
+  // their own active home. Demo plans are open to everyone.
+  const DEMO_PLANS = new Set(['home', 'studio', 'house']);
+  function requireHomeAccess(principal, homeId) {
+    if (DEMO_PLANS.has(homeId)) return;
+    if (!canAccessHome(principal, homeId)) {
+      const err = new Error('Forbidden: no access to this home');
+      err.status = 403;
+      throw err;
+    }
+  }
+
   function requirePerm(principal, perm, message = 'Forbidden') {
     if (!principal?.permissions?.[perm]) {
       const err = new Error(message);
@@ -426,6 +440,7 @@ export async function createServer({
         const active = await storage.getActivePlanId();
         const homes = await storage.listHomes();
         const target = homes.some((h) => h.id === active) ? active : 'custom';
+        requireHomeAccess(principal, target);
         const res = target === 'custom'
           ? await storage.saveCustomPlan(payload.config)
           : await storage.saveHomePlan(target, payload.config);
@@ -450,12 +465,14 @@ export async function createServer({
       }
       case 'homes.rename': {
         requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
+        requireHomeAccess(principal, payload.id);
         const home = await storage.renameHome(payload.id, payload.name);
         broadcast({ event: 'planChanged', data: { plan: await storage.getActivePlanId(), hasCustomPlan: true } });
         return home;
       }
       case 'homes.delete': {
         requirePerm(principal, 'planWrite', 'Forbidden: admin role required');
+        requireHomeAccess(principal, payload.id);
         const homes = await storage.deleteHome(payload.id);
         const active = await storage.getActivePlanId();
         await syncPlanLinks(active);
@@ -510,7 +527,8 @@ export async function createServer({
         break;
       }
       case 'selectPlan': {
-        if (payload.plan && principal?.permissions?.planWrite) {
+        if (payload.plan && principal?.permissions?.planWrite
+          && (DEMO_PLANS.has(payload.plan) || canAccessHome(principal, payload.plan))) {
           await storage.setActivePlanId(payload.plan);
           await syncPlanLinks(payload.plan);
           lastRemoteUpdate = null;
@@ -655,6 +673,16 @@ export async function createServer({
       return;
     }
 
+    if (pathname === '/api/homes' && req.method === 'GET') {
+      const principal = auth.authenticate(req);
+      if (!principal) {
+        sendJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      sendJson(res, 200, { homes: filterHomes(principal, await storage.listHomes()) });
+      return;
+    }
+
     // Authenticated floor plan export / import endpoints
     if (pathname === '/api/plan') {
       const principal = auth.authenticate(req);
@@ -665,7 +693,9 @@ export async function createServer({
       try {
         if (req.method === 'GET') {
           const requestedPlan = reqUrl.searchParams.get('plan') || undefined;
+          if (requestedPlan) requireHomeAccess(principal, requestedPlan);
           const loaded = await storage.loadPlan(requestedPlan);
+          requireHomeAccess(principal, loaded.id);
           const extra = {};
           if (reqUrl.searchParams.get('download') === '1') {
             const slug = String(loaded.config?.name || 'home').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home';
@@ -694,6 +724,7 @@ export async function createServer({
           const active = await storage.getActivePlanId();
           const homes = await storage.listHomes();
           const target = homes.some((h) => h.id === active) ? active : 'custom';
+          requireHomeAccess(principal, target);
           const saved = target === 'custom'
             ? await storage.saveCustomPlan(config)
             : await storage.saveHomePlan(target, config);
@@ -969,7 +1000,13 @@ export async function createServer({
           return;
         }
         const requestedPlan = reqUrl.searchParams.get('plan') || undefined;
-        const loaded = await storage.loadPlan(requestedPlan);
+        let loaded = await storage.loadPlan(requestedPlan);
+        const allowedHomes = filterHomes(principal, loaded.homes || []);
+        if (!DEMO_PLANS.has(loaded.id) && !canAccessHome(principal, loaded.id)) {
+          // The global active home is not theirs: open their first allowed
+          // home instead (or a demo) rather than leaking its plan.
+          loaded = await storage.loadPlan(allowedHomes[0]?.id || 'home');
+        }
         const servicesInfo = hub.servicesInfo();
         boot = {
           bridge: true,
@@ -980,7 +1017,7 @@ export async function createServer({
           permissions: principal.permissions,
           plan: loaded.id,
           hasCustomPlan: loaded.hasCustomPlan,
-          homes: loaded.homes || [],
+          homes: allowedHomes,
           config: loaded.config,
           services: principal.permissions.servicesManage ? servicesInfo : sanitizeServicesInfo(servicesInfo),
         };

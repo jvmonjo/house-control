@@ -111,6 +111,16 @@ export function createHub({
         }
       }
 
+      // Smart appliances are furniture (microwave, coffee maker, water
+      // heater) with an id and a switch link; unlinked ones are simulated.
+      for (const item of Array.isArray(plan.furniture) ? plan.furniture : []) {
+        if (!item?.id || item.smart !== true) continue;
+        if (item.link?.service && item.link?.id) {
+          links.set(item.id, { kind: 'appliance', service: item.link.service, id: item.link.id, sensor: null });
+          if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
+        }
+      }
+
       // Openings carry contact sensor links that only report the door/window
       // state — one, or two on a double window (link = left, link2 = right) —
       // plus up to two cover links driving its blinds. Any of them may be
@@ -208,6 +218,7 @@ export function createHub({
       tvs: {},
       tvFeatures: {},
       openings: {},
+      appliances: {},
     };
 
     for (const [appId, link] of links.entries()) {
@@ -221,6 +232,12 @@ export function createHub({
       } else if (link.kind === 'vacuum' && reading) {
         out.vacuums[appId] = { ...(reading.vacuum || {}), online: reading.online !== false };
         if (reading.vacuumFeatures) out.vacuumFeatures[appId] = reading.vacuumFeatures;
+      } else if (link.kind === 'appliance' && reading) {
+        out.appliances[appId] = {
+          on: reading.online !== false && reading.light?.on === true,
+          known: reading.online !== false && typeof reading.light?.on === 'boolean',
+          online: reading.online !== false,
+        };
       } else if (link.kind === 'light' && reading?.light && reading.online !== false) {
         out.lights[appId] = reading.light;
       } else if (link.kind === 'ac') {
@@ -390,7 +407,7 @@ export function createHub({
     const prev = commandQueues.get(queueKey) || Promise.resolve();
     const run = prev.catch(() => {}).then(async () => {
       try {
-        await svc.send(link.kind, link.id, message.patch || {}, message.state || {});
+        await svc.send(link.kind === 'appliance' ? 'light' : link.kind, link.id, message.patch || {}, message.state || {});
         return { ok: true };
       } catch (err) {
         scheduleRefresh();

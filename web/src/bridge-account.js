@@ -62,6 +62,7 @@ export async function bootAccount(root) {
   let tab = 'profile';
   let me = null;
   let users = [];
+  let homes = [];
   let message = null; // { text, bad }
   let revealedToken = null;
   let confirmDeleteId = null;
@@ -77,8 +78,11 @@ export async function bootAccount(root) {
     if (me.permissions?.usersManage) {
       const res = await api('./api/admin/users');
       users = res.users || [];
+      const homesRes = await api('./api/homes').catch(() => ({ homes: [] }));
+      homes = homesRes.homes || [];
     } else {
       users = [];
+      homes = [];
     }
     render();
   }
@@ -246,6 +250,34 @@ export async function bootAccount(root) {
 
   function renderUsersTab() {
     const roles = ROLE_LABELS();
+    // Checkbox group for home access. selected=null means every home.
+    // onChange receives null when all are ticked, else the id array.
+    const homesPicker = (selected, { disabled = false, onChange } = {}) => {
+      if (!homes.length) return null;
+      const boxes = homes.map((home) => {
+        const box = h('input', {
+          type: 'checkbox',
+          checked: selected === null || selected === undefined || selected.includes(home.id),
+          ...(disabled ? { disabled: true } : {}),
+        });
+        box.addEventListener('change', () => {
+          const ids = homes.filter((_, i) => boxes[i].box.checked).map((h2) => h2.id);
+          onChange?.(ids.length === homes.length ? null : ids);
+        });
+        return { home, box, el: h('label.acc-check', box, h('span', home.name)) };
+      });
+      return {
+        el: h('div.acc-homes',
+          h('div.acc-muted', t('Homes this user can access')),
+          boxes.map((b) => b.el),
+          disabled ? h('div.acc-muted', t('Admins can access every home')) : null,
+        ),
+        value: () => {
+          const ids = boxes.filter((b) => b.box.checked).map((b) => b.home.id);
+          return ids.length === homes.length ? null : ids;
+        },
+      };
+    };
     const uName = h('input', { id: 'new-user-name', name: 'new-username', type: 'text', required: true, minlength: '2', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'none', autocomplete: 'off' });
     const uDisplay = h('input', { id: 'new-user-display', name: 'new-display-name', type: 'text', autocomplete: 'off' });
     const uPw = makePasswordInput({ id: 'new-user-pw', name: 'new-user-password', autocomplete: 'new-password', minLength: 8 });
@@ -255,6 +287,7 @@ export async function bootAccount(root) {
       h('option', { value: 'admin' }, roles.admin),
     );
     const uCam = h('input', { type: 'checkbox', id: 'new-user-cam' });
+    const newHomes = homesPicker(null);
     const camRow = h('label.acc-check', { hidden: true }, uCam, h('span', t('Allow cameras for guest')));
     uRole.addEventListener('change', () => { camRow.hidden = uRole.value !== 'guest'; });
 
@@ -267,6 +300,7 @@ export async function bootAccount(root) {
       ),
       h('div.auth-field', h('label', { for: 'new-user-pw' }, t('Password (at least 8 characters)')), uPw.el),
       camRow,
+      newHomes?.el,
       h('button.btn.primary', { type: 'submit' }, t('Create user')),
     );
     form.addEventListener('submit', async (ev) => {
@@ -280,6 +314,7 @@ export async function bootAccount(root) {
             password: uPw.input.value,
             role: uRole.value,
             allowCameras: uCam.checked,
+            homes: newHomes ? newHomes.value() : null,
           }),
         });
         await refresh();
@@ -361,10 +396,28 @@ export async function bootAccount(root) {
         )
         : h('button.btn.danger', { type: 'button', onclick: () => { confirmDeleteId = u.id; render(); } }, t('Delete'));
 
+      const picker = homesPicker(u.homes, {
+        disabled: u.role === 'admin',
+        onChange: async (next) => {
+          try {
+            await api(`./api/admin/users/${encodeURIComponent(u.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ homes: next }),
+            });
+            await refresh();
+            setMsg(t('User updated'));
+          } catch (err) {
+            await refresh();
+            setMsg(err.message, true);
+          }
+        },
+      });
+
       return h(`div.acc-item${u.disabled ? '.disabled' : ''}`,
         h('div.acc-item-main',
           h('strong', `${u.displayName || u.username}${u.id === me.user.id ? ` (${t('you')})` : ''}`),
           h('div.acc-muted', [`@${u.username}`, u.disabled && t('Disabled'), u.lastLoginAt && `${t('Last sign-in')}: ${formatDate(u.lastLoginAt)}`].filter(Boolean).join(' · ')),
+          picker?.el,
         ),
         h('div.acc-actions', roleSel, camToggle, disableBtn, deleteControl),
       );

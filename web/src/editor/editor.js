@@ -56,7 +56,7 @@ const FURNITURE_LABEL = {
   sofaChaiseLeft: t('Sofa with chaise (left)'), sofaChaiseRight: t('Sofa with chaise (right)'),
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
-  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'),
+  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Coffee maker'),
 };
 const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),
@@ -2068,6 +2068,48 @@ export async function bootEditor(root) {
           h('button.btn', { onclick: duplicate }, icon('duplicate', 14, 2.2), t('Duplicate'))),
         h('p.note', stairs ? t('Stairs climb in the direction of the arrow and reach the floor above; the floor above shows them faintly, to line its landing up.')
           : t('The short line on the plan marks the front. Rotation 0° faces south (towards the bottom of the plan).'))));
+      if (item.type === 'kitchen') {
+        const slot = (type, labelText) => {
+          const cur = () => (item.appliances || []).find((a) => a.type === type);
+          return row(
+            bind(labelText, h('input', { type: 'checkbox' }), {
+              get: () => Boolean(cur()),
+              set: (v) => {
+                item.appliances = (item.appliances || []).filter((a) => a.type !== type);
+                if (v) item.appliances.push({ type, at: 0 });
+                if (!item.appliances.length) delete item.appliances;
+              },
+              event: 'change',
+            }),
+            bind(t('From left, m'), number(0.1), {
+              get: () => cur()?.at ?? 0,
+              set: (v) => { const c = cur(); if (c) c.at = parseNum(v); },
+              parse: parseNum,
+            }));
+        };
+        nodes.push(section(t('Kitchen units'),
+          bind(t('Wall cabinets'), h('input', { type: 'checkbox' }), {
+            get: () => item.upper !== false,
+            set: (v) => { if (v) delete item.upper; else item.upper = false; },
+            event: 'change',
+          }),
+          slot('hob', t('Hob')), slot('oven', t('Oven')), slot('washer', t('Washing machine')), slot('dishwasher', t('Dishwasher')),
+          h('p.note', t('Built-in appliances slot into the run; position is metres from its left end.'))));
+      }
+      if (['microwave', 'coffeeMaker', 'waterHeater'].includes(item.type)) {
+        if (!item.id) item.id = uniqueId(item.type);
+        nodes.push(section(t('Smart appliance'),
+          bind(t('Smart (switchable)'), h('input', { type: 'checkbox' }), {
+            get: () => item.smart === true,
+            set: (v) => { if (v) item.smart = true; else { delete item.smart; delete item.link; } },
+            event: 'change',
+          }),
+          item.smart ? bind(t('Name'), text(), prop(item, 'name', '')) : null,
+          item.smart ? bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }) : null,
+          bind(t('Height above floor, m'), number(0.05), { ...optional(item, 'y'), parse: optNum }),
+          h('p.note', t('On a kitchen counter the height is about 0.9 m; a water heater hangs at about 1.25 m. Link a real switch below, or leave it simulated.'))));
+        if (item.smart) nodes.push(links.deviceSection(item, 'light', linkHooks));
+      }
     } else if (kind === 'opening') {
       if (!item.id && item.type !== 'open') item.id = uniqueId(item.type === 'window' ? 'window' : 'door');
       head(item.name || label(OPENING_LABEL, item.type || 'door'), t('A gap or a window in a wall'));

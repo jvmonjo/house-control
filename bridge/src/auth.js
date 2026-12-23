@@ -104,6 +104,36 @@ function validatePassword(raw, { minLength = 8 } = {}) {
   return pw;
 }
 
+// Per-user home access: user.homes is null/absent for "every home", or an
+// array of home ids the user may open. Admins always reach every home,
+// whatever the stored list says.
+export function normalizeHomes(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) throw httpError(400, 'homes must be an array of home ids or null');
+  if (raw.length > 100) throw httpError(400, 'Too many homes');
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !item.trim() || item.length > 128) {
+      throw httpError(400, 'homes must be an array of home ids or null');
+    }
+    const id = item.trim();
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+export function canAccessHome(principal, homeId) {
+  if (!principal) return false;
+  if (principal.role === 'admin') return true;
+  const homes = principal.user?.homes;
+  if (!Array.isArray(homes)) return true;
+  return homes.includes(homeId);
+}
+
+export function filterHomes(principal, homes) {
+  return (homes || []).filter((h) => canAccessHome(principal, h.id));
+}
+
 function publicUser(u) {
   return {
     id: u.id,
@@ -111,6 +141,7 @@ function publicUser(u) {
     displayName: u.displayName || u.username,
     role: u.role,
     allowCameras: u.role === 'guest' ? Boolean(u.allowCameras) : true,
+    homes: u.role === 'admin' ? null : (Array.isArray(u.homes) ? [...u.homes] : null),
     disabled: Boolean(u.disabled),
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
@@ -569,12 +600,13 @@ export function createAuth({
     return users.map(publicUser);
   }
 
-  async function createUser({ username: rawUsername, displayName, password: rawPassword, role = 'member', allowCameras = false }) {
+  async function createUser({ username: rawUsername, displayName, password: rawPassword, role = 'member', allowCameras = false, homes }) {
     const username = normalizeUsername(rawUsername);
     if (users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
       throw httpError(409, `User "${username}" already exists`);
     }
     if (!ROLES.includes(role)) throw httpError(400, 'Invalid role');
+    const cleanHomes = normalizeHomes(homes);
     const password = validatePassword(rawPassword, { minLength: 8 });
     const now = new Date().toISOString();
     const user = {
@@ -583,6 +615,7 @@ export function createAuth({
       displayName: String(displayName || username).trim().slice(0, 80) || username,
       role,
       allowCameras: role === 'guest' ? Boolean(allowCameras) : true,
+      homes: cleanHomes,
       disabled: false,
       passwordHash: await hashPassword(password),
       createdAt: now,
@@ -618,6 +651,9 @@ export function createAuth({
       user.allowCameras = true;
     }
     user.disabled = nextDisabled;
+    if (patch.homes !== undefined) {
+      user.homes = normalizeHomes(patch.homes);
+    }
 
     let revokeAll = false;
     if (typeof patch.password === 'string' && patch.password.length > 0) {

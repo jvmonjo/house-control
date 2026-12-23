@@ -82,23 +82,51 @@ function chaiseSofa(width, color, side) {
 }
 
 function applianceFront({ drum = false, handle = true } = {}) {
-  const body = mat('#e8e9ec', { rough: 0.35, metal: 0.25 });
+  const body = mat('#f0f0ee', { rough: 0.32, metal: 0.15 });
+  const trim = mat('#c9ccd2', { rough: 0.4, metal: 0.4 });
   const parts = [
-    at(box(0.6, 0.85, 0.6, body, { r: 0.02 }), 0, 0, 0),
-    at(box(0.56, 0.13, 0.01, mat('#d4d7dd', { rough: 0.4 }), { r: 0 }), 0, 0.71, 0.3),
-    at(cyl(0.028, 0.028, 0.03, mat('#3a3d45', { rough: 0.4 }), 16), -0.19, 0.735, 0.3),
-    at(box(0.16, 0.05, 0.01, mat('#10151f', { rough: 0.2, emissive: '#2b6cb0', emissiveIntensity: 0.5 }), { r: 0 }), 0.13, 0.74, 0.305),
+    at(box(0.6, 0.85, 0.6, body, { r: 0.025 }), 0, 0.02, 0),
+    at(box(0.58, 0.02, 0.58, trim, { r: 0.008 }), 0, 0.87, 0),
+    at(box(0.54, 0.05, 0.54, mat('#3a3d45', { rough: 0.7 }), { r: 0.01 }), 0, 0, 0),
+    // control panel: detergent drawer, programme dial, display, buttons
+    at(box(0.56, 0.14, 0.012, mat('#e2e4e8', { rough: 0.35 }), { r: 0.006 }), 0, 0.72, 0.3),
+    at(box(0.17, 0.1, 0.014, mat('#d4d7dd', { rough: 0.4 }), { r: 0.006 }), -0.175, 0.74, 0.302),
+    at(box(0.1, 0.012, 0.006, mat('#9aa0ab'), { r: 0 }), -0.175, 0.795, 0.31),
+    at(box(0.17, 0.055, 0.012, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.55 }), { r: 0.004 }), 0.155, 0.775, 0.305),
   ];
-  parts[2].rotation.x = Math.PI / 2;
+  const dial = at(cyl(0.037, 0.037, 0.035, mat('#2f3239', { rough: 0.35, metal: 0.4 }), 24), -0.01, 0.735, 0.3);
+  dial.rotation.x = Math.PI / 2;
+  parts.push(dial);
+  parts.push(at(box(0.006, 0.02, 0.006, mat(WHITE), { r: 0 }), -0.01, 0.79, 0.322));
+  for (let i = 0; i < 3; i++) {
+    const b = at(cyl(0.011, 0.011, 0.012, trim, 14), 0.1 + i * 0.055, 0.735, 0.305);
+    b.rotation.x = Math.PI / 2;
+    parts.push(b);
+  }
   if (drum) {
-    const ring = at(cyl(0.21, 0.21, 0.03, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 28), 0, 0.16, 0.29);
-    ring.rotation.x = Math.PI / 2;
-    const glass = at(cyl(0.17, 0.17, 0.035, mat('#1c2733', { rough: 0.12, metal: 0.4, opacity: 0.92 }), 28), 0, 0.16, 0.29);
+    // Porthole centred on the front: chrome ring, dark glass, laundry inside.
+    const cy = 0.4;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.205, 0.028, 14, 40),
+      mat('#b8bec9', { rough: 0.22, metal: 0.85 }),
+    );
+    ring.position.set(0, cy, 0.3);
+    const glass = at(cyl(0.195, 0.195, 0.02, mat('#16202c', { rough: 0.08, metal: 0.5 }), 36), 0, cy, 0.3);
     glass.rotation.x = Math.PI / 2;
-    parts.push(ring, glass);
+    const drumInner = at(cyl(0.175, 0.175, 0.015, mat('#4a5566', { rough: 0.5, metal: 0.6 }), 36), 0, cy, 0.308);
+    drumInner.rotation.x = Math.PI / 2;
+    parts.push(ring, glass, drumInner);
+    const laundry = ['#d8d2c4', '#7f8fb5', '#c28a5a'];
+    laundry.forEach((c, i) => {
+      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075 - i * 0.012, 1), mat(c, { rough: 1 }));
+      blob.position.set(-0.07 + i * 0.07, cy - 0.09 + (i % 2) * 0.05, 0.315);
+      blob.scale.z = 0.45;
+      parts.push(blob);
+    });
+    parts.push(at(box(0.09, 0.025, 0.02, trim, { r: 0.008 }), 0.19, cy + 0.13, 0.315));
   } else if (handle) {
-    parts.push(at(box(0.5, 0.025, 0.03, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.01 }), 0, 0.64, 0.315));
-    parts.push(at(box(0.52, 0.5, 0.008, mat('#c9ccd2', { rough: 0.45 }), { r: 0 }), 0, 0.08, 0.3));
+    parts.push(at(box(0.5, 0.025, 0.03, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.01 }), 0, 0.66, 0.315));
+    parts.push(at(box(0.52, 0.52, 0.008, mat('#e2e4e8', { rough: 0.4 }), { r: 0.006 }), 0, 0.1, 0.3));
   }
   return group(parts);
 }
@@ -200,7 +228,10 @@ const builders = {
     return g;
   },
 
-  kitchen({ width = 3, upper = true }) {
+  // A run of kitchen units. `upper: false` drops the wall cabinets.
+  // `appliances: [{ type: 'oven'|'hob'|'washer'|'dishwasher', at }]` slots
+  // built-in appliances into the run, `at` being metres from its left end.
+  kitchen({ width = 3, upper = true, appliances = [] }) {
     const front = mat('#e4e1da', { rough: 0.6 });
     const seam = mat('#b9b6ae');
     const n = Math.max(2, Math.round(width / 0.6));
@@ -212,6 +243,27 @@ const builders = {
       at(box(0.5, 0.012, 0.38, mat(METAL, { rough: 0.3, metal: 0.9 }), { r: 0 }), width / 4, 0.9, 0.02),
       at(cyl(0.015, 0.015, 0.24, mat(METAL, { rough: 0.25, metal: 0.9 }), 10), width / 4, 0.9, -0.22),
     );
+    for (const slot of Array.isArray(appliances) ? appliances : []) {
+      const x = -width / 2 + (Number(slot.at) || 0) + 0.3;
+      if (slot.type === 'hob') {
+        g.add(at(box(0.58, 0.014, 0.52, mat('#0c0d10', { rough: 0.12 }), { r: 0.006 }), x, 0.9, 0));
+        for (const [dx, dz, r] of [[-0.14, -0.13, 0.09], [0.15, -0.12, 0.07], [-0.13, 0.14, 0.07], [0.14, 0.13, 0.11]]) {
+          g.add(at(cyl(r, r, 0.004, mat('#2c2f36', { rough: 0.4 }), 24), x + dx, 0.915, dz));
+        }
+      } else if (slot.type === 'oven') {
+        g.add(
+          at(box(0.58, 0.58, 0.02, mat('#22252c', { rough: 0.3, metal: 0.4 }), { r: 0.01 }), x, 0.08, 0.3),
+          at(box(0.46, 0.36, 0.012, mat('#14181f', { rough: 0.15, emissive: '#3a2410', emissiveIntensity: 0.35 }), { r: 0.006 }), x, 0.14, 0.312),
+          at(box(0.5, 0.03, 0.035, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.012 }), x, 0.68, 0.32),
+          at(box(0.58, 0.14, 0.02, mat('#c5c9d0', { rough: 0.3, metal: 0.6 }), { r: 0.008 }), x, 0.72, 0.3),
+        );
+      } else if (slot.type === 'washer' || slot.type === 'dishwasher') {
+        const inner = applianceFront({ drum: slot.type === 'washer' });
+        inner.position.set(x, 0, 0.01);
+        inner.scale.set(0.97, 1.0, 0.97);
+        g.add(inner);
+      }
+    }
     if (upper) {
       g.add(
         at(box(width, 0.72, 0.35, front, { r: 0.008 }), 0, 1.48, -0.125),
@@ -413,16 +465,21 @@ const builders = {
   },
 
   bidet() {
-    const c = mat(WHITE, { rough: 0.25 });
-    const bowl = at(cyl(0.19, 0.13, 0.4, c), 0, 0, 0.08);
-    bowl.scale.z = 1.3;
-    const rim = at(cyl(0.2, 0.2, 0.025, c), 0, 0.4, 0.08);
-    rim.scale.z = 1.3;
-    return group(
-      bowl, rim,
-      at(cyl(0.14, 0.14, 0.01, mat('#9fd3ec', { rough: 0.1 }), 20), 0, 0.41, 0.1),
-      at(cyl(0.012, 0.012, 0.14, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.42, -0.18),
-    );
+    const c = mat(WHITE, { rough: 0.22 });
+    const bowl = at(cyl(0.2, 0.12, 0.38, c, 28), 0, 0, 0.06);
+    bowl.scale.z = 1.35;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 12, 36), c);
+    rim.rotation.x = Math.PI / 2;
+    rim.scale.set(1, 1.35, 1);
+    rim.position.set(0, 0.4, 0.06);
+    const water = at(cyl(0.15, 0.15, 0.012, mat('#9fd3ec', { rough: 0.1, emissive: '#1d4f6b', emissiveIntensity: 0.2 }), 28), 0, 0.385, 0.08);
+    water.scale.z = 1.3;
+    const faucet = at(cyl(0.013, 0.013, 0.17, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.4, -0.2);
+    const spout = at(cyl(0.011, 0.011, 0.14, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.555, -0.14);
+    spout.rotation.x = Math.PI / 2;
+    const lever = at(box(0.09, 0.015, 0.025, mat(METAL, { rough: 0.25, metal: 0.85 }), { r: 0.006 }), 0, 0.585, -0.2);
+    return group(bowl, rim, water, faucet, spout, lever,
+      at(box(0.34, 0.3, 0.12, c, { r: 0.03 }), 0, 0, -0.24));
   },
 
   outdoorSet({ width = 1.5, chairs = 4 }) {
@@ -509,6 +566,77 @@ const builders = {
   },
 
 
+  // Wall-mounted electric water heater; hang it with "y" in the plan.
+  // smart: true adds a glowing status ring and temperature display.
+  waterHeater({ smart = false, color = '#f0f0ee' }) {
+    const body = mat(color, { rough: 0.3, metal: 0.2 });
+    const pipe = mat(METAL, { rough: 0.25, metal: 0.85 });
+    const parts = [
+      at(cyl(0.24, 0.24, 0.78, body, 28), 0, 0.06, 0),
+      at(cyl(0.2, 0.24, 0.07, body, 28), 0, 0.84, 0),
+      at(cyl(0.24, 0.19, 0.07, mat('#d4d7dd', { rough: 0.4 }), 28), 0, 0, 0),
+      at(cyl(0.016, 0.016, 0.16, pipe, 10), -0.1, -0.14, 0),
+      at(cyl(0.016, 0.016, 0.16, pipe, 10), 0.1, -0.14, 0),
+      at(cyl(0.024, 0.024, 0.035, mat('#3d6b8c', { rough: 0.4 }), 14), -0.1, -0.17, 0),
+      at(cyl(0.024, 0.024, 0.035, mat('#c9553f', { rough: 0.4 }), 14), 0.1, -0.17, 0),
+      at(box(0.3, 0.05, 0.03, mat('#9aa0ab', { rough: 0.5, metal: 0.5 }), { r: 0.01 }), 0, 0.68, -0.24),
+    ];
+    if (smart) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.242, 0.008, 10, 44),
+        mat('#35c4e8', { rough: 0.3, emissive: '#1899c2', emissiveIntensity: 1.4 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.3;
+      parts.push(ring);
+      parts.push(at(box(0.13, 0.07, 0.012, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.7 }), { r: 0.006 }), 0, 0.52, 0.238));
+      const dot = at(cyl(0.008, 0.008, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.09, 0.44, 0.232);
+      dot.rotation.x = Math.PI / 2;
+      parts.push(dot);
+    } else {
+      const dial = at(cyl(0.035, 0.035, 0.03, mat('#2f3239', { rough: 0.4 }), 20), 0, 0.34, 0.23);
+      dial.rotation.x = Math.PI / 2;
+      parts.push(dial);
+      parts.push(at(box(0.006, 0.018, 0.006, mat('#c9553f'), { r: 0 }), 0, 0.395, 0.25));
+    }
+    return group(parts);
+  },
+
+  microwave({ smart = false }) {
+    const body = mat('#2f3239', { rough: 0.35, metal: 0.4 });
+    const parts = [
+      at(box(0.5, 0.3, 0.36, body, { r: 0.02 }), 0, 0.02, 0),
+      at(box(0.34, 0.22, 0.015, mat('#10151f', { rough: 0.12, emissive: smart ? '#7a4a12' : '#000000', emissiveIntensity: smart ? 0.5 : 0 }), { r: 0.008 }), -0.06, 0.06, 0.18),
+      at(box(0.09, 0.22, 0.012, mat('#22252c', { rough: 0.4 }), { r: 0.006 }), 0.185, 0.06, 0.18),
+      at(box(0.07, 0.035, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0.185, 0.23, 0.188),
+    ];
+    const dial = at(cyl(0.026, 0.026, 0.025, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 18), 0.185, 0.1, 0.185);
+    dial.rotation.x = Math.PI / 2;
+    parts.push(dial);
+    if (smart) parts.push(at(box(0.5, 0.012, 0.012, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.3 }), { r: 0.004 }), 0, 0.325, 0.17));
+    return group(parts);
+  },
+
+  coffeeMaker({ smart = false }) {
+    const body = mat('#22252c', { rough: 0.35, metal: 0.3 });
+    const steel = mat('#b8bec9', { rough: 0.25, metal: 0.8 });
+    const parts = [
+      at(box(0.24, 0.34, 0.42, body, { r: 0.025 }), 0, 0.02, -0.02),
+      at(box(0.2, 0.1, 0.3, mat('#3a3d45', { rough: 0.4 }), { r: 0.015 }), 0, 0.36, -0.05),
+      at(box(0.16, 0.09, 0.1, steel, { r: 0.015 }), 0, 0.24, 0.16),
+      at(cyl(0.012, 0.012, 0.05, steel, 10), 0, 0.19, 0.18),
+      at(box(0.22, 0.02, 0.16, steel, { r: 0.006 }), 0, 0.02, 0.16),
+      at(cyl(0.035, 0.028, 0.06, mat(WHITE, { rough: 0.3 }), 16), 0, 0.04, 0.17),
+      at(box(0.1, 0.045, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0, 0.4, 0.105),
+    ];
+    if (smart) {
+      const dot = at(cyl(0.009, 0.009, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.08, 0.33, 0.195);
+      dot.rotation.x = Math.PI / 2;
+      parts.push(dot);
+    }
+    return group(parts);
+  },
+
   // A straight flight up to the floor above: you step on at the front (+z) and climb towards the back.
   stairs({ width = 1, depth = 2.8, height = 2.9 }) {
     const steps = Math.max(3, Math.round(height / 0.18));
@@ -576,6 +704,9 @@ export function footprint(item) {
     case 'fireplace': return [w || 1.3, 0.55];
     case 'bench': return [w || 1.2, 0.42];
     case 'shoeCabinet': return [w || 0.9, 0.32];
+    case 'waterHeater': return [0.5, 0.5];
+    case 'microwave': return [0.5, 0.38];
+    case 'coffeeMaker': return [0.26, 0.46];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
