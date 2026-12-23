@@ -1289,5 +1289,6 @@
   "Floor to ceiling and flush with the wall: put its back on the wall line and turn the front into the room. Empty height is 2.6 m, empty depth 0.6 m.": "De terra a sostre i a ras de la paret: posa'n el darrere sobre la línia de la paret i gira el front cap a l'habitació. Alçada buida: 2,6 m; profunditat buida: 0,6 m.",
   "Room \"{id}\" has an invalid \"poly\": {problem}": "L'habitació «{id}» té un «poly» invàlid: {problem}",
   "Opening #{n} is too short": "L'obertura núm. {n} és massa curta",
-  "Opening #{n} must lie on a wall": "L'obertura núm. {n} ha de jeure sobre una paret"
+  "Opening #{n} must lie on a wall": "L'obertura núm. {n} ha de jeure sobre una paret",
+  "Floor colour (hex, optional)": "Color del sol (hex, opcional)"
 }

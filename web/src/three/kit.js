@@ -119,30 +119,33 @@ function tiles(base, perSide, grout) {
   });
 }
 
+export const FLOOR_DEFAULTS = { oak: '#c7a47c', walnut: '#94705a', tile: '#d5dade', stone: '#a2a7ae' };
 const FLOORS = {
-  oak: () => planks('#c7a47c'),
-  walnut: () => planks('#94705a'),
-  tile: () => tiles('#d5dade', 4, '#aab0b8'),
-  stone: () => tiles('#a2a7ae', 3, '#7c828b'),
+  oak: (base) => planks(base),
+  walnut: (base) => planks(base),
+  tile: (base) => tiles(base, 4, shade(base, -0.14)),
+  stone: (base) => tiles(base, 3, shade(base, -0.14)),
 };
 
 const floorMaterials = new Map();
 
-export function floorMaterial(kind) {
+export function floorMaterial(kind, colour) {
   const name = FLOORS[kind] ? kind : 'oak';
-  if (!floorMaterials.has(name)) {
-    floorMaterials.set(name, new THREE.MeshStandardMaterial({
-      map: FLOORS[name](),
+  const base = /^#[0-9a-f]{6}$/i.test(colour || '') ? colour.toLowerCase() : FLOOR_DEFAULTS[name];
+  const key = `${name}:${base}`;
+  if (!floorMaterials.has(key)) {
+    floorMaterials.set(key, new THREE.MeshStandardMaterial({
+      map: FLOORS[name](base),
       roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
     }));
   }
-  return floorMaterials.get(name);
+  return floorMaterials.get(key);
 }
 
 import { roomRects, isPolyRoom } from '../room-geo.js';
 
 // Floor mesh whose UVs are in world metres, so every room shares one texture scale.
-export function floorMesh(room, kind) {
+export function floorMesh(room, kind, colour) {
   if (isPolyRoom(room)) {
     // ShapeGeometry triangulates any simple polygon; shape y is -z so that
     // rotateX(-90°) lays it flat with plan coordinates intact.
@@ -152,7 +155,7 @@ export function floorMesh(room, kind) {
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
-    const mesh = new THREE.Mesh(geo, floorMaterial(kind));
+    const mesh = new THREE.Mesh(geo, floorMaterial(kind, colour));
     mesh.receiveShadow = true;
     return mesh;
   }
@@ -189,7 +192,7 @@ export function floorMesh(room, kind) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   }
-  const mesh = new THREE.Mesh(geo, floorMaterial(kind));
+  const mesh = new THREE.Mesh(geo, floorMaterial(kind, colour));
   mesh.receiveShadow = true;
   return mesh;
 }
