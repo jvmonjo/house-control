@@ -1,13 +1,113 @@
-// Pure geometry helpers for rectangular and composite (merged multi-rect) rooms.
-// A room has either:
-//   - `rect: [x, z, w, d]` (plain rectangular room), or
-//   - `rects: [[x, z, w, d], ...]` (irregular composite room) with `rect` set to its bounding box.
+// Pure geometry helpers for rectangular, composite (merged multi-rect) and
+// polygonal rooms. A room has either:
+//   - `rect: [x, z, w, d]` (plain rectangular room),
+//   - `rects: [[x, z, w, d], ...]` (irregular composite room) with `rect` set to its bounding box, or
+//   - `poly: [[x, z], ...]` (simple polygon, e.g. a curved facade as a polyline)
+//     with `rect` set to its bounding box. Openings may lie on a polygon side
+//     at any angle; rectangular rooms keep axis-aligned openings.
 
 export const fix = (v) => Math.round(v * 1000) / 1000;
 const mm = (v) => Math.round(v * 1000);
 
+export const isPolyRoom = (room) => Array.isArray(room?.poly) && room.poly.length >= 3;
+
+export function roomPolygon(room) {
+  if (isPolyRoom(room)) return room.poly.map(([x, z]) => [x, z]);
+  const rects = roomRects(room);
+  if (rects.length === 1) {
+    const [x, z, w, d] = rects[0];
+    return [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
+  }
+  return null; // composite rooms: outline comes from roomEdges
+}
+
+export function polygonSignedArea(poly) {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const [x1, z1] = poly[i];
+    const [x2, z2] = poly[(i + 1) % poly.length];
+    sum += x1 * z2 - x2 * z1;
+  }
+  return sum / 2;
+}
+
+function segmentsCross(a, b, c, d) {
+  const orient = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const o1 = orient(a, b, c); const o2 = orient(a, b, d);
+  const o3 = orient(c, d, a); const o4 = orient(c, d, b);
+  return o1 !== o2 && o3 !== o4 && o1 !== 0 && o3 !== 0;
+}
+
+/** Why a polygon is not usable as a room, or null when it is. */
+export function validatePolygon(poly) {
+  if (!Array.isArray(poly) || poly.length < 3) return 'needs at least 3 points';
+  for (const pt of poly) {
+    if (!Array.isArray(pt) || pt.length !== 2 || !pt.every(Number.isFinite)) return 'points must be [x, z] numbers';
+  }
+  const n = poly.length;
+  for (let i = 0; i < n; i += 1) {
+    const a = poly[i]; const b = poly[(i + 1) % n];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05) return 'a side is shorter than 5 cm';
+  }
+  if (Math.abs(polygonSignedArea(poly)) < 0.05) return 'area is too small';
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a vertex
+      if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return 'polygon crosses itself';
+    }
+  }
+  return null;
+}
+
+export function polyBounds(poly) {
+  const xs = poly.map((p) => p[0]); const zs = poly.map((p) => p[1]);
+  const minX = Math.min(...xs); const minZ = Math.min(...zs);
+  return [fix(minX), fix(minZ), fix(Math.max(...xs) - minX), fix(Math.max(...zs) - minZ)];
+}
+
+/** Distance from point to segment a-b, and where along it (0..1) the closest point sits. */
+export function pointSegment(point, a, b) {
+  const dx = b[0] - a[0]; const dz = b[1] - a[1];
+  const len2 = dx * dx + dz * dz;
+  const t = len2 ? Math.min(1, Math.max(0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / len2)) : 0;
+  const px = a[0] + dx * t; const pz = a[1] + dz * t;
+  return { dist: Math.hypot(point[0] - px, point[1] - pz), t, point: [px, pz] };
+}
+
+/**
+ * Every wall of a room as an oriented segment { from, to, normal } with the
+ * normal pointing into the room. Rectangular/composite rooms derive theirs
+ * from roomEdges; polygonal rooms use their sides, at any angle.
+ */
+export function roomSegments(room) {
+  if (isPolyRoom(room)) {
+    const poly = room.poly;
+    // In plan coordinates (x right, z down) a positive signed area runs
+    // clockwise on screen, so the interior is to the right of each side.
+    const cw = polygonSignedArea(poly) > 0;
+    return poly.map((from, i) => {
+      const to = poly[(i + 1) % poly.length];
+      const dx = to[0] - from[0]; const dz = to[1] - from[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const normal = cw ? [-dz / len, dx / len] : [dz / len, -dx / len];
+      return { from: [...from], to: [...to], normal };
+    });
+  }
+  return roomEdges(room).map((e) => {
+    if (e.axis === 'x') {
+      return e.inside === 1
+        ? { from: [e.a, e.c], to: [e.b, e.c], normal: [0, 1] }
+        : { from: [e.b, e.c], to: [e.a, e.c], normal: [0, -1] };
+    }
+    return e.inside === 1
+      ? { from: [e.c, e.b], to: [e.c, e.a], normal: [1, 0] }
+      : { from: [e.c, e.a], to: [e.c, e.b], normal: [-1, 0] };
+  });
+}
+
 export function roomRects(room) {
   if (!room) return [];
+  if (isPolyRoom(room)) return [polyBounds(room.poly)]; // bounding box only
   if (Array.isArray(room.rects) && room.rects.length > 0) {
     return room.rects.map(([x, z, w, d]) => [x, z, w, d]);
   }
@@ -188,6 +288,10 @@ export function roomEdges(room) {
 }
 
 export function roomOutlinePath(room) {
+  if (isPolyRoom(room)) {
+    const poly = room.poly;
+    return `M${poly[0][0]} ${poly[0][1]}${poly.slice(1).map(([x, z]) => `L${x} ${z}`).join('')}Z`;
+  }
   const edges = roomEdges(room);
   if (!edges.length) return '';
 
@@ -268,6 +372,18 @@ export function roomOutlinePath(room) {
 export function pointInRoom(room, point, eps = 0) {
   if (!room || !Array.isArray(point)) return false;
   const [px, pz] = point;
+  if (isPolyRoom(room)) {
+    const poly = room.poly;
+    if (eps !== 0 && poly.some((a, i) => pointSegment(point, a, poly[(i + 1) % poly.length]).dist <= Math.abs(eps))) {
+      return eps > 0;
+    }
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+      const [xi, zi] = poly[i]; const [xj, zj] = poly[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
   for (const [x, z, w, d] of roomRects(room)) {
     if (px >= x - eps && px <= x + w + eps && pz >= z - eps && pz <= z + d + eps) {
       return true;
@@ -278,18 +394,11 @@ export function pointInRoom(room, point, eps = 0) {
 
 export function pointOnRoomEdge(room, point, eps = 0.02) {
   if (!room || !Array.isArray(point)) return false;
-  const [px, pz] = point;
-  for (const e of roomEdges(room)) {
-    if (e.axis === 'x') {
-      if (Math.abs(pz - e.c) <= eps && px >= e.a - eps && px <= e.b + eps) return true;
-    } else if (Math.abs(px - e.c) <= eps && pz >= e.a - eps && pz <= e.b + eps) {
-      return true;
-    }
-  }
-  return false;
+  return roomSegments(room).some((seg) => pointSegment(point, seg.from, seg.to).dist <= eps);
 }
 
 export function roomArea(room) {
+  if (isPolyRoom(room)) return Math.round(Math.abs(polygonSignedArea(room.poly)) * 100) / 100;
   const norm = normalizeRects(roomRects(room));
   let sum = 0;
   for (const [, , w, d] of norm) sum += w * d;
@@ -297,6 +406,28 @@ export function roomArea(room) {
 }
 
 export function roomLabelPoint(room) {
+  if (isPolyRoom(room)) {
+    const poly = room.poly;
+    const area = polygonSignedArea(poly);
+    let cx = 0; let cz = 0;
+    for (let i = 0; i < poly.length; i += 1) {
+      const [x1, z1] = poly[i]; const [x2, z2] = poly[(i + 1) % poly.length];
+      const cross = x1 * z2 - x2 * z1;
+      cx += (x1 + x2) * cross; cz += (z1 + z2) * cross;
+    }
+    const centroid = [fix(cx / (6 * area)), fix(cz / (6 * area))];
+    if (pointInRoom(room, centroid)) return centroid;
+    // Concave polygon: the inside point of a coarse grid farthest from the walls.
+    const [bx, bz, bw, bd] = polyBounds(poly);
+    let best = centroid; let bestDist = -1;
+    for (let ix = 0; ix <= 10; ix += 1) for (let iz = 0; iz <= 10; iz += 1) {
+      const pt = [bx + (bw * ix) / 10, bz + (bd * iz) / 10];
+      if (!pointInRoom(room, pt)) continue;
+      const dist = Math.min(...poly.map((a, i) => pointSegment(pt, a, poly[(i + 1) % poly.length]).dist));
+      if (dist > bestDist) { bestDist = dist; best = [fix(pt[0]), fix(pt[1])]; }
+    }
+    return best;
+  }
   const rects = roomRects(room);
   if (!rects.length) return [0, 0];
   let best = rects[0];
@@ -331,14 +462,30 @@ function rectsAreContiguous(a, b, eps = 0.06) {
 export function roomsAreContiguous(roomA, roomB, eps = 0.06) {
   if (!roomA || !roomB || roomA === roomB) return false;
   if (roomA.level != null && roomB.level != null && roomA.level !== roomB.level) return false;
-  const ra = roomRects(roomA);
-  const rb = roomRects(roomB);
-  for (const a of ra) {
-    for (const b of rb) {
-      if (rectsAreContiguous(a, b, eps)) return true;
+  if (!isPolyRoom(roomA) && !isPolyRoom(roomB)) {
+    for (const a of roomRects(roomA)) {
+      for (const b of roomRects(roomB)) {
+        if (rectsAreContiguous(a, b, eps)) return true;
+      }
+    }
+    return false;
+  }
+  // Polygonal rooms are contiguous when they share a collinear wall stretch,
+  // or overlap.
+  for (const sa of roomSegments(roomA)) {
+    for (const sb of roomSegments(roomB)) {
+      const dax = sa.to[0] - sa.from[0]; const daz = sa.to[1] - sa.from[1];
+      const dbx = sb.to[0] - sb.from[0]; const dbz = sb.to[1] - sb.from[1];
+      const la = Math.hypot(dax, daz); const lb = Math.hypot(dbx, dbz);
+      if (Math.abs((dax * dbz - daz * dbx) / (la * lb)) > 0.01) continue; // not parallel
+      if (pointSegment(sb.from, sa.from, sa.to).dist > eps) continue; // not the same line
+      const t = (pt) => ((pt[0] - sa.from[0]) * dax + (pt[1] - sa.from[1]) * daz) / la;
+      const overlap = Math.min(la, Math.max(t(sb.from), t(sb.to))) - Math.max(0, Math.min(t(sb.from), t(sb.to)));
+      if (overlap > 0.01) return true;
     }
   }
-  return false;
+  return roomPolygon(roomA)?.some((pt) => pointInRoom(roomB, pt, -0.01))
+    || roomPolygon(roomB)?.some((pt) => pointInRoom(roomA, pt, -0.01)) || false;
 }
 
 export function areRoomsConnected(rooms, eps = 0.06) {

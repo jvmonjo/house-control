@@ -139,10 +139,23 @@ export function floorMaterial(kind) {
   return floorMaterials.get(name);
 }
 
-import { roomRects } from '../room-geo.js';
+import { roomRects, isPolyRoom } from '../room-geo.js';
 
 // Floor mesh whose UVs are in world metres, so every room shares one texture scale.
 export function floorMesh(room, kind) {
+  if (isPolyRoom(room)) {
+    // ShapeGeometry triangulates any simple polygon; shape y is -z so that
+    // rotateX(-90°) lays it flat with plan coordinates intact.
+    const shape = new THREE.Shape(room.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
+    const mesh = new THREE.Mesh(geo, floorMaterial(kind));
+    mesh.receiveShadow = true;
+    return mesh;
+  }
   const rects = roomRects(room);
   let geo;
   if (rects.length <= 1) {

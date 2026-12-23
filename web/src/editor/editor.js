@@ -18,6 +18,7 @@ import {
   roomRects, rectBounds, normalizeRects, roomEdges, roomOutlinePath,
   pointInRoom, pointOnRoomEdge, roomArea, roomLabelPoint,
   roomsAreContiguous, areRoomsConnected, mergeRoomRects, openingOnInternalSeam,
+  isPolyRoom, roomSegments, polyBounds,
 } from '../room-geo.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -52,7 +53,7 @@ const FURNITURE_LABEL = {
   rug: t('Rug'), sofa: t('Sofa'), armchair: t('Armchair'), coffeeTable: t('Coffee table'), tv: t('TV'), sideboard: t('Sideboard'),
   diningSet: t('Dining table'), island: t('Kitchen island'), kitchen: t('Kitchen units'), fridge: t('Fridge'), bed: t('Bed'),
   nightstand: t('Nightstand'), dresser: t('Dresser'), plant: t('Plant'), vanity: t('Vanity'), bathtub: t('Bathtub'), toilet: t('Toilet'),
-  desk: t('Desk'), wardrobe: t('Wardrobe'), bookshelf: t('Bookshelf'), stairs: t('Stairs'),
+  desk: t('Desk'), wardrobe: t('Wardrobe'), builtInWardrobe: t('Built-in wardrobe'), bookshelf: t('Bookshelf'), stairs: t('Stairs'),
   sofaChaiseLeft: t('Sofa with chaise (left)'), sofaChaiseRight: t('Sofa with chaise (right)'),
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
@@ -852,6 +853,7 @@ export async function bootEditor(root) {
       if (Array.isArray(copy.rects)) {
         for (const r of copy.rects) r[0] = fix(r[0] + shift);
       }
+      if (Array.isArray(copy.poly)) copy.poly = copy.poly.map(([px, pz]) => [fix(px + shift), pz]);
     } else if (kind === 'light' || kind === 'ac' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') {
       copy.id = uniqueId(item.id);
       for (const key of ['tuya', 'link', 'sensor', 'stream']) delete copy[key];
@@ -935,6 +937,10 @@ export async function bootEditor(root) {
       toast(t('Selected rooms must touch to be merged'), true);
       return;
     }
+    if (targets.some((r) => isPolyRoom(r))) {
+      toast(t('Irregular rooms cannot be merged yet'), true);
+      return;
+    }
     if (!areRoomsConnected(targets)) {
       toast(t('Selected rooms must touch to be merged'), true);
       return;
@@ -994,6 +1000,7 @@ export async function bootEditor(root) {
   function splitRoom(index) {
     const room = doc.rooms[index];
     if (!room) return;
+    if (isPolyRoom(room)) { toast(t('Irregular rooms cannot be split yet'), true); return; }
     if (Array.isArray(room.rects) && room.rects.length > 1) { unmergeRoom(index); return; }
     const [x, z, w, d] = room.rect;
     if (Math.max(w, d) < MIN_ROOM * 2) { toast(t('Too small to split'), true); return; }
@@ -1113,7 +1120,7 @@ export async function bootEditor(root) {
       const ghost = sv('g', { class: 'p-ghost' });
       for (const r of levelRooms(under.id)) {
         const [lx, lz] = roomLabelPoint(r);
-        if (Array.isArray(r.rects) && r.rects.length > 1) {
+        if (isPolyRoom(r) || (Array.isArray(r.rects) && r.rects.length > 1)) {
           ghost.append(sv('path', { d: roomOutlinePath(r), 'fill-rule': 'evenodd' }), svText({ x: lx, y: lz, class: 'p-ghost-label' }, r.name || r.id));
         } else {
           const [x, z, w, d] = r.rect;
@@ -1132,7 +1139,7 @@ export async function bootEditor(root) {
 
     doc.rooms.forEach((r, i) => {
       if (!here('room', r)) return;
-      const isComposite = Array.isArray(r.rects) && r.rects.length > 1;
+      const isComposite = isPolyRoom(r) || (Array.isArray(r.rects) && r.rects.length > 1);
       const mergeTarget = mergeFrom !== null && i !== mergeFrom && doc.rooms[mergeFrom] && roomsAreContiguous(doc.rooms[mergeFrom], r);
       const cls = `p-room${isRoomSelected(i) ? ' sel' : ''}${mergeTarget ? ' merge-target' : ''}`;
       const fill = FLOOR_FILL[r.floor] || FLOOR_FILL.oak;
@@ -1145,7 +1152,7 @@ export async function bootEditor(root) {
         shape,
         svText({ x: lx, y: lz - 0.02, class: 'p-label' }, r.name || r.id),
         svText({ x: lx, y: lz + 0.3, class: 'p-dim' }, dimText));
-      if (isComposite && sel.kind === 'room' && sel.index === i) {
+      if (isComposite && !isPolyRoom(r) && sel.kind === 'room' && sel.index === i) {
         const activePart = clamp(sel.part ?? 0, 0, r.rects.length - 1);
         r.rects.forEach(([px, pz, pw, pd], pi) => {
           g.append(sv('rect', {
@@ -1286,7 +1293,7 @@ export async function bootEditor(root) {
     const r = pixels(big ? 9 : 5.5);
     const reach = pixels(big ? 22 : 9);
     const room = sel.kind === 'room' && doc.rooms[sel.index];
-    if (room && here('room', room)) {
+    if (room && here('room', room) && !isPolyRoom(room)) {
       const isComposite = Array.isArray(room.rects) && room.rects.length > 1;
       const activePart = isComposite ? clamp(sel.part ?? 0, 0, room.rects.length - 1) : null;
       const [x, z, w, d] = isComposite ? room.rects[activePart] : room.rect;
@@ -1354,32 +1361,33 @@ export async function bootEditor(root) {
     ac.pos = best.e.axis === 'x' ? [along, fix(best.e.c)] : [fix(best.e.c), along];
   }
 
-  // Every room edge on this floor: a wall running along `axis` at `c`, from `a` to `b`.
+  // Every room wall on this floor, as an oriented segment.
   function walls() {
     const out = [];
-    for (const r of levelRooms()) {
-      for (const e of roomEdges(r)) out.push({ axis: e.axis, c: e.c, a: e.a, b: e.b });
-    }
+    for (const r of levelRooms()) out.push(...roomSegments(r));
     return out;
   }
 
-  // Lays a door or a window of length `len` on the wall nearest to the point, centred there.
+  // Lays a door or a window of length `len` on the wall nearest to the point,
+  // centred there, following the wall's angle.
   function placeOpening(o, [px, pz], len) {
     let best = null;
     for (const wall of walls()) {
-      if (wall.b - wall.a < len - 1e-6) continue;
-      const along = wall.axis === 'x' ? px : pz;
-      const across = wall.axis === 'x' ? pz : px;
-      const t = clamp(along, wall.a + len / 2, wall.b - len / 2);
-      const dist = Math.hypot(along - t, across - wall.c);
-      if (!best || dist < best.dist) best = { wall, t, dist };
+      const dx = wall.to[0] - wall.from[0]; const dz = wall.to[1] - wall.from[1];
+      const wallLen = Math.hypot(dx, dz);
+      if (wallLen < len - 1e-6) continue;
+      const ux = dx / wallLen; const uz = dz / wallLen;
+      const along = clamp((px - wall.from[0]) * ux + (pz - wall.from[1]) * uz, len / 2, wallLen - len / 2);
+      const cx = wall.from[0] + ux * along; const cz = wall.from[1] + uz * along;
+      const dist = Math.hypot(px - cx, pz - cz);
+      if (!best || dist < best.dist) best = { wall, ux, uz, along, dist };
     }
     if (!best) return;
-    const { wall } = best;
-    const t = clamp(round(best.t), wall.a + len / 2, wall.b - len / 2);
-    const [a, b] = [fix(t - len / 2), fix(t + len / 2)];
-    const c = fix(wall.c);
-    if (wall.axis === 'x') { o.from = [a, c]; o.to = [b, c]; } else { o.from = [c, a]; o.to = [c, b]; }
+    const { wall, ux, uz } = best;
+    const along = clamp(round(best.along), len / 2, Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1]) - len / 2);
+    const at = (d) => [fix(wall.from[0] + ux * d), fix(wall.from[1] + uz * d)];
+    o.from = at(along - len / 2);
+    o.to = at(along + len / 2);
   }
 
   // The room edges (on this floor, and the one under it) a moving edge can snap to.
@@ -1476,6 +1484,7 @@ export async function bootEditor(root) {
       const inside = (p) => pointInRoom(item, p, 1e-6);
       drag.rect = [...item.rect];
       drag.rects = Array.isArray(item.rects) ? item.rects.map((r) => [...r]) : null;
+      drag.poly = isPolyRoom(item) ? item.poly.map((pt) => [...pt]) : null;
       // Everything standing in the room travels with it.
       drag.riders = [
         ...doc.lights.filter((l) => l.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
@@ -1543,15 +1552,17 @@ export async function bootEditor(root) {
         item.rect = nextRect;
       }
     } else if (drag.kind === 'oend') {
+      // The end slides along the opening's own direction (any wall angle),
+      // keeping at least 0.4 m of opening.
       const o = doc.openings[drag.index];
-      const alongX = drag.from[1] === drag.to[1];
-      const k = alongX ? 0 : 1;
       const other = drag.handle === 'from' ? drag.to : drag.from;
-      const moved = round(drag[drag.handle][k] + (k ? pz - drag.start[1] : px - drag.start[0]));
-      const sign = Math.sign(drag[drag.handle][k] - other[k]) || 1;
-      const end = [...drag[drag.handle]];
-      end[k] = fix(sign > 0 ? Math.max(moved, other[k] + 0.4) : Math.min(moved, other[k] - 0.4));
-      o[drag.handle] = end;
+      const start = drag[drag.handle];
+      const dx = start[0] - other[0]; const dz = start[1] - other[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len; const uz = dz / len;
+      const moved = round(len + (px - drag.start[0]) * ux + (pz - drag.start[1]) * uz);
+      const next = Math.max(0.4, moved);
+      o[drag.handle] = [fix(other[0] + ux * next), fix(other[1] + uz * next)];
     } else if (drag.kind === 'room') {
       const item = doc.rooms[drag.index];
       let mx = round(px - drag.start[0]);
@@ -1567,6 +1578,10 @@ export async function bootEditor(root) {
       item.rect[1] = fix(z + mz);
       if (drag.rects && Array.isArray(item.rects)) {
         item.rects = drag.rects.map((r) => [fix(r[0] + mx), fix(r[1] + mz), r[2], r[3]]);
+      }
+      if (drag.poly) {
+        item.poly = drag.poly.map(([px, pz]) => [fix(px + mx), fix(pz + mz)]);
+        item.rect = polyBounds(item.poly);
       }
       for (const r of drag.riders) r.o.pos = [fix(r.pos[0] + mx), fix(r.pos[1] + mz)];
       for (const r of drag.openings) {
@@ -1863,7 +1878,8 @@ export async function bootEditor(root) {
       head(t('Nothing selected'));
       if (isPhone) nodes.push(h('p.note', t('Tap a room, a lamp or anything else on the plan.')));
     } else if (kind === 'room') {
-      const isComposite = Array.isArray(item.rects) && item.rects.length > 1;
+      const isPoly = isPolyRoom(item);
+      const isComposite = isPoly || (Array.isArray(item.rects) && item.rects.length > 1);
       const activePart = isComposite ? clamp(sel.part ?? 0, 0, item.rects.length - 1) : null;
       const neighbors = contiguousNeighbors(sel.index);
       head(item.name || item.id, isComposite
@@ -1898,7 +1914,9 @@ export async function bootEditor(root) {
         h('div.merge-list', neighbors.map((ni) => h('button.btn.wide', {
           onclick: () => mergeRooms([sel.index, ni], sel.index),
         }, icon('merge', 14, 2.1), t('Merge with {name}', { name: doc.rooms[ni].name || doc.rooms[ni].id }))))) : null,
-      section(t('Position & size, m'),
+      isPoly ? section(t('Irregular room'),
+        h('p.note', t('This room has an irregular shape ({n} points, {area} m²). Drag it to move it whole; editing its points comes in a later phase.', { n: item.poly.length, area: formatNumber(roomArea(item)) })))
+      : section(t('Position & size, m'),
         isComposite ? h('div.part-tabs', item.rects.map((_, pi) => h(`button.btn${pi === activePart ? '.active' : ''}`, {
           onclick: () => { sel = { kind: 'room', index: sel.index, part: pi }; renderPlan(); renderInspector(); },
         }, t('Part {n}', { n: pi + 1 })))) : null,
@@ -2123,6 +2141,18 @@ export async function bootEditor(root) {
             event: 'change',
           }),
           h('p.note', t('Built-in appliances slot into the run; position is metres from its left end.'))));
+      }
+      if (item.type === 'builtInWardrobe') {
+        nodes.push(section(t('Built-in wardrobe'),
+          row(bind(t('Height, m'), number(0.05), { ...optional(item, 'height'), parse: optNum }),
+            bind(t('Depth, m'), number(0.05), { ...optional(item, 'depth'), parse: optNum })),
+          row(bind(t('Doors'), number(1), { ...optional(item, 'doors'), parse: optNum }),
+            bind(t('Style'), choice([['hinged', t('Hinged')], ['sliding', t('Sliding')]]), {
+              get: () => item.style || 'hinged',
+              set: (v) => { if (v === 'hinged') delete item.style; else item.style = v; },
+              event: 'change',
+            })),
+          h('p.note', t('Floor to ceiling and flush with the wall: put its back on the wall line and turn the front into the room. Empty height is 2.6 m, empty depth 0.6 m.'))));
       }
       if (['microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater'].includes(item.type)) {
         if (!item.id) item.id = uniqueId(item.type);

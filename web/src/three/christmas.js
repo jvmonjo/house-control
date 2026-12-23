@@ -692,18 +692,29 @@ const lumpGeo = new THREE.SphereGeometry(1, 9, 6);
 function wallSnow(stretches, material, rand) {
   const lumps = [];
   for (const s of stretches) {
-    for (let u = s.a + 0.03; u < s.b - 0.02; u += 0.075) {
+    const dx = s.to[0] - s.from[0]; const dz = s.to[1] - s.from[1];
+    const len = Math.hypot(dx, dz);
+    if (!len) continue;
+    const yaw = -Math.atan2(dz, dx);
+    for (let u = 0.03; u < len - 0.02; u += 0.075) {
       const along = 0.075 + rand() * 0.03;
       const across = 0.12 + rand() * 0.025;
       const up = 0.028 + rand() * 0.022;
       const off = (rand() - 0.5) * 0.02;
-      lumps.push(s.axis === 'x' ? [u, s.c + off, along, up, across, s.y] : [s.c + off, u, across, up, along, s.y]);
+      const px = s.from[0] + (dx / len) * u - (dz / len) * off;
+      const pz = s.from[1] + (dz / len) * u + (dx / len) * off;
+      lumps.push([px, pz, along, up, across, s.y, yaw]);
     }
   }
   if (!lumps.length) return null;
   const mesh = new THREE.InstancedMesh(lumpGeo, material, lumps.length);
   const m = new THREE.Matrix4();
-  lumps.forEach(([x, z, sx, sy, sz], i) => mesh.setMatrixAt(i, m.makeScale(sx, sy, sz).setPosition(x, 0, z)));
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  lumps.forEach(([x, z, sx, sy, sz, , yaw], i) => {
+    q.setFromEuler(e.set(0, yaw, 0));
+    mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(sx, sy, sz)));
+  });
   mesh.position.y = lumps[0][5] + 0.005;
   mesh.castShadow = false;
   mesh.receiveShadow = true;

@@ -1,12 +1,12 @@
 // Edits to the floor plan an AI asks for: small, checked operations on the plan as it is
 // written on disk. Nothing here touches the page, so it runs (and is tested) under Node too.
 import { normalize, LIGHT_KINDS, FLOOR_KINDS, LINK_FIELDS, isLinked, levelsOf } from '../config.js';
-import { pointInRoom } from '../room-geo.js';
+import { pointInRoom, validatePolygon, polyBounds } from '../room-geo.js';
 import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 
 export const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'bed', 'tv', 'sparkles'];
 export const WALLS = ['north', 'south', 'east', 'west'];
-const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level'];
+const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level', 'doors', 'style'];
 const LIGHT_KEYS = ['id', 'name', 'room', 'type', 'outlet', 'tree', 'garland', 'pos', 'y', 'rot', 'length', 'capabilities', 'color'];
 const AC_KEYS = ['id', 'name', 'room', 'wall', 'pos', 'y', 'min', 'max'];
 
@@ -57,6 +57,8 @@ function cleanFurniture(item, where) {
   }
   if (out.size != null && !(isPoint(out.size) && out.size.every((v) => v > 0.1 && v < 15))) fail(`${where}: "size" must be [width, depth] in metres`);
   if (out.color != null && !/^#[0-9a-f]{6}$/i.test(out.color)) fail(`${where}: "color" must look like "#8b93a7"`);
+  if (out.doors != null && !(Number.isInteger(out.doors) && out.doors >= 1 && out.doors <= 12)) fail(`${where}: "doors" must be a whole number 1–12`);
+  if (out.style != null && !['hinged', 'sliding'].includes(out.style)) fail(`${where}: "style" must be hinged or sliding`);
   for (const k of ['chairs', 'stools']) {
     if (out[k] != null && !(Number.isInteger(out[k]) && out[k] >= 0 && out[k] <= 12)) fail(`${where}: "${k}" must be a whole number 0–12`);
   }
@@ -79,6 +81,12 @@ function findById(list, id, what) {
   const i = list.findIndex((d) => d.id === id);
   if (i < 0) fail(`There is no ${what} with id "${id}". Ids: ${list.map((d) => d.id).join(', ') || 'none'}`);
   return i;
+}
+
+function checkPoly(poly, where) {
+  const problem = validatePolygon(poly);
+  if (problem) fail(`${where}: "poly" is not a usable room polygon (${problem})`);
+  return poly.map((pt) => pt.map(round));
 }
 
 function checkRect(rect, where) {
@@ -130,7 +138,10 @@ export function applyOperations(raw, operations) {
         if (typeof op.id !== 'string' || !/^[a-z0-9_.-]+$/i.test(op.id)) fail(`${where}: "id" must be a short word like "office"`);
         if (plan.rooms.some((r) => r.id === op.id)) fail(`${where}: a room "${op.id}" already exists`);
         if (op.floor != null && !FLOOR_KINDS.includes(op.floor)) fail(`${where}: "floor" must be one of ${FLOOR_KINDS.join(', ')}`);
-        const room = { id: op.id, name: String(op.name || op.id), rect: checkRect(op.rect, where), floor: op.floor || 'oak' };
+        const room = op.poly != null
+          ? { id: op.id, name: String(op.name || op.id), poly: checkPoly(op.poly, where), floor: op.floor || 'oak' }
+          : { id: op.id, name: String(op.name || op.id), rect: checkRect(op.rect, where), floor: op.floor || 'oak' };
+        if (room.poly) room.rect = polyBounds(room.poly);
         if (op.level != null) room.level = String(op.level);
         plan.rooms.push(room);
         changes.push(`added room ${op.name || op.id}`);
@@ -163,16 +174,19 @@ export function applyOperations(raw, operations) {
       case 'update_room': {
         const room = plan.rooms[findById(plan.rooms, op.id, 'room')];
         if (op.name != null) room.name = String(op.name);
-        if (op.rect != null) {
+        if (op.poly != null || op.rect != null) {
           // Furniture inside the room moves with it, so resizing from the far edge keeps it in place.
-          const rect = checkRect(op.rect, where);
-          const [dx, dz] = [rect[0] - room.rect[0], rect[1] - room.rect[1]];
+          const poly = op.poly != null ? checkPoly(op.poly, where) : null;
+          const rect = poly ? polyBounds(poly) : checkRect(op.rect, where);
+          const oldRect = room.rect || polyBounds(room.poly);
+          const [dx, dz] = [rect[0] - oldRect[0], rect[1] - oldRect[1]];
           if (op.moveContents !== false && (dx || dz)) {
             const inside = (p) => roomAt({ rooms: [room] }, p);
             for (const f of plan.furniture) if (sameLevel(plan, f, room) && inside(f.pos)) f.pos = [round(f.pos[0] + dx), round(f.pos[1] + dz)];
             for (const d of [...plan.lights, ...plan.acs]) if (d.room === room.id) d.pos = [round(d.pos[0] + dx), round(d.pos[1] + dz)];
           }
           room.rect = rect;
+          if (poly) { room.poly = poly; delete room.rects; } else delete room.poly;
         }
         if (op.floor != null) {
           if (!FLOOR_KINDS.includes(op.floor)) fail(`${where}: "floor" must be one of ${FLOOR_KINDS.join(', ')}`);
@@ -227,7 +241,6 @@ export function applyOperations(raw, operations) {
         const type = op.type || 'door';
         if (!['door', 'window', 'open'].includes(type)) fail(`${where}: "type" must be door, window or open`);
         if (!isPoint(op.from) || !isPoint(op.to)) fail(`${where}: "from" and "to" must be [x, z] points on a wall`);
-        if (op.from[0] !== op.to[0] && op.from[1] !== op.to[1]) fail(`${where}: an opening must be horizontal or vertical`);
         const o = { type, from: op.from.map(round), to: op.to.map(round) };
         if (op.level != null) o.level = String(op.level);
         if (type === 'window') { if (isNum(op.sill)) o.sill = op.sill; if (isNum(op.head)) o.head = op.head; }
@@ -367,6 +380,7 @@ export const FURNITURE_GUIDE = {
   toilet: 'toilet',
   desk: 'desk; option width',
   wardrobe: 'wardrobe; options width, height',
+  builtInWardrobe: 'built-in wardrobe flush with the wall, floor to ceiling; options width, height (default 2.6), depth (default 0.6), doors, style hinged|sliding, color',
   bookshelf: 'open bookshelf with books; options width, height',
   sofaChaiseLeft: 'sofa with chaise longue extending forwards on the left; options width, color',
   sofaChaiseRight: 'sofa with chaise longue extending forwards on the right; options width, color',

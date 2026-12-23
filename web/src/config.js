@@ -1,7 +1,7 @@
 // Loads and normalises a floor plan ("home.json"). Everything the 3D scene and the UI
 // know about the apartment comes from this one document, so swapping the file swaps the home.
 import { t, tc } from './i18n.js';
-import { roomRects, rectBounds, normalizeRects, roomEdges, pointInRoom } from './room-geo.js';
+import { roomRects, rectBounds, normalizeRects, roomSegments, pointSegment, pointInRoom, isPolyRoom, validatePolygon, polyBounds } from './room-geo.js';
 
 const LIGHT_TYPES = ['ceiling', 'pendant', 'spots', 'floor', 'table', 'strip'];
 const WALLS = ['north', 'south', 'east', 'west'];
@@ -103,30 +103,22 @@ function festiveOf(l, H) {
  *  the model's front (+z) into the room; `inset` is half the wall's thickness, so the plate
  *  touches the wall's face (exterior walls are thicker than the ones between two rooms). */
 export function wallMount(room, rooms, [x, z]) {
-  const edges = roomEdges(room);
-  const candidates = edges.map((e) => {
-    const t = Math.min(e.b, Math.max(e.a, e.axis === 'x' ? x : z));
-    const px = e.axis === 'x' ? t : e.c;
-    const pz = e.axis === 'x' ? e.c : t;
-    const dist = Math.hypot(x - px, z - pz);
-    let rot; let n;
-    if (e.axis === 'x' && e.inside === 1) { rot = 0; n = [0, 1]; }
-    else if (e.axis === 'x' && e.inside === -1) { rot = 180; n = [0, -1]; }
-    else if (e.axis === 'z' && e.inside === 1) { rot = 90; n = [1, 0]; }
-    else { rot = -90; n = [-1, 0]; }
-    return { e, dist, pos: [px, pz], rot, n };
+  const candidates = roomSegments(room).map((seg) => {
+    const len = Math.hypot(seg.to[0] - seg.from[0], seg.to[1] - seg.from[1]);
+    const margin = Math.min(0.15, len / 3);
+    const near = pointSegment([x, z], seg.from, seg.to);
+    const t = Math.min(1 - margin / len, Math.max(margin / len, near.t));
+    const p = [seg.from[0] + (seg.to[0] - seg.from[0]) * t, seg.from[1] + (seg.to[1] - seg.from[1]) * t];
+    return { seg, dist: near.dist, pos: p, normal: seg.normal };
   });
   const wall = candidates.reduce((a, b) => (b.dist < a.dist ? b : a));
-  const len = wall.e.b - wall.e.a;
-  const margin = Math.min(0.15, len / 3);
-  const along = wall.n[0] ? 1 : 0; // coordinate running along the wall
-  const p = [...wall.pos];
-  p[along] = Math.min(wall.e.b - margin, Math.max(wall.e.a + margin, p[along]));
-  // Interior when another room on the same floor lies right behind this wall at that point.
-  const behind = [p[0] - wall.n[0] * 0.1, p[1] - wall.n[1] * 0.1];
+  const n = wall.normal;
+  // Model front is +z at rot 0; turn it along the inward normal.
+  const rot = Math.round(Math.atan2(n[0], n[1]) * 180 / Math.PI);
+  const behind = [wall.pos[0] - n[0] * 0.1, wall.pos[1] - n[1] * 0.1];
   const interior = rooms.some((r) => r !== room && r.level === room.level && pointInRoom(r, behind, -1e-4));
   const inset = (interior ? 0.05 : 0.1) + 0.002;
-  return { pos: [p[0] + wall.n[0] * inset, p[1] + wall.n[1] * inset], rot: wall.rot, interior, out: [-wall.n[0], -wall.n[1]] };
+  return { pos: [wall.pos[0] + n[0] * inset, wall.pos[1] + n[1] * inset], rot, interior, out: [-n[0], -n[1]] };
 }
 
 // A home on several floors lists them in "levels", lowest first: [{ id, name, wallHeight? }].
@@ -215,7 +207,13 @@ export function normalize(raw) {
   const rooms = raw.rooms.map((r) => {
     unique(r.id, t('A room is missing an "id"'));
     let rects;
-    if (Array.isArray(r.rects) && r.rects.length > 0) {
+    let poly = null;
+    if (r.poly != null) {
+      const problem = validatePolygon(r.poly);
+      need(!problem, t('Room "{id}" has an invalid "poly": {problem}', { id: r.id, problem: problem || '' }));
+      poly = r.poly.map(([px, pz]) => [px, pz]);
+      rects = [polyBounds(poly)];
+    } else if (Array.isArray(r.rects) && r.rects.length > 0) {
       for (const sr of r.rects) {
         need(Array.isArray(sr) && sr.length === 4 && sr.every(Number.isFinite) && sr[2] > 0 && sr[3] > 0,
           t('Room "{id}" needs "rect": [x, z, width, depth]', { id: r.id }));
@@ -231,15 +229,23 @@ export function normalize(raw) {
     }
     const [x, z, w, d] = rectBounds(rects);
     const level = levelOf(r, (floor) => t('Room "{id}" is on unknown floor "{floor}"', { id: r.id, floor }));
-    return { id: r.id, name: r.name || r.id, x, z, w, d, rects, floor: r.floor || 'oak', level };
+    return { id: r.id, name: r.name || r.id, x, z, w, d, rects, ...(poly ? { poly } : {}), floor: r.floor || 'oak', level };
   });
   const roomIds = new Set(rooms.map((r) => r.id));
   const roomLevel = new Map(rooms.map((r) => [r.id, r.level]));
 
   const openings = (raw.openings || []).map((o, i) => {
     need(isPoint(o.from) && isPoint(o.to), t('Opening #{n} needs "from" and "to" points', { n: i + 1 }));
-    need(o.from[0] === o.to[0] || o.from[1] === o.to[1], t('Opening #{n} must be axis-aligned', { n: i + 1 }));
+    need(Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) > 0.05, t('Opening #{n} is too short', { n: i + 1 }));
     const level = levelOf(o, (floor) => t('Opening #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
+    if (o.from[0] !== o.to[0] && o.from[1] !== o.to[1]) {
+      // A diagonal opening must lie on a wall: both ends within 2 cm of one
+      // room side on its floor (a curved facade's window, say).
+      const onWall = rooms.filter((r) => r.level === level).some((r) => roomSegments(r).some((seg) =>
+        pointSegment(o.from, seg.from, seg.to).dist <= 0.02
+        && pointSegment(o.to, seg.from, seg.to).dist <= 0.02));
+      need(onWall, t('Opening #{n} must lie on a wall', { n: i + 1 }));
+    }
     const type = o.type || 'door';
     // The room an opening belongs to (its tile lives there): the plan may say, else
     // the first room on its floor whose walls it touches.
@@ -395,7 +401,12 @@ export function normalize(raw) {
     l.bounds = own.length ? box(own) : all;
   }
 
+  const usesPoly = rooms.some((r) => isPolyRoom(r))
+    || openings.some((o) => o.from[0] !== o.to[0] && o.from[1] !== o.to[1]);
   return {
+    // Version 2 plans may carry polygonal rooms / diagonal openings; older
+    // apps seeing version 2 can warn instead of drawing the bounding box.
+    version: Math.max(Number(raw.version) || 1, usesPoly ? 2 : 1),
     name: raw.name || t('Home'),
     wallHeight,
     interiorWallHeight: raw.interiorWallHeight ?? 1.25,
