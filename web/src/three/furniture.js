@@ -456,10 +456,13 @@ const builders = {
   // its back (local -z) on the wall line; depth is how far it stands out.
   builtInWardrobe({ width = 1.8, height = 2.6, depth = 0.6, doors, style = 'hinged', color = '#e8e2d6' }) {
     const face = mat(color, { rough: 0.55 });
-    const trim = mat(darker(color, 0.88), { rough: 0.6 });
+    const panel = mat(darker(color, 0.88), { rough: 0.6 });
+    // Built in: the whole structure is wall-coloured; only the doors
+    // carry the chosen colour.
+    const trim = mat('#e7e3db', { rough: 0.95 });
     const g = group(
       // Recessed plinth and the shadow gap under the doors.
-      at(box(width - 0.08, 0.07, depth - 0.1, mat('#3a3f4a', { rough: 0.8 }), { r: 0.005 }), 0, 0, -0.02),
+      at(box(width - 0.08, 0.07, depth - 0.1, trim, { r: 0.005 }), 0, 0, -0.02),
       // Carcass cheeks and pelmet, mostly hidden behind the trim.
       at(box(0.03, height, depth, trim, { r: 0.004 }), -width / 2 + 0.015, 0, 0),
       at(box(0.03, height, depth, trim, { r: 0.004 }), width / 2 - 0.015, 0, 0),
@@ -477,7 +480,7 @@ const builders = {
       const z = style === 'sliding' ? depth / 2 - 0.02 - (i % 2) * 0.035 : depth / 2 - 0.015;
       g.add(at(box(doorW - 0.012, doorH, 0.03, face, { r: 0.006 }), x, 0.07, z));
       // Shaker-style inset panel.
-      g.add(at(box(Math.max(0.1, doorW - 0.16), doorH - 0.24, 0.012, trim, { r: 0.004 }), x, 0.19, z + 0.012));
+      g.add(at(box(Math.max(0.1, doorW - 0.16), doorH - 0.24, 0.012, panel, { r: 0.004 }), x, 0.19, z + 0.012));
       if (style !== 'sliding') {
         const hx = x + (i % 2 === 0 ? doorW / 2 - 0.07 : -doorW / 2 + 0.07);
         g.add(at(cyl(0.011, 0.011, 0.22, mat(METAL, { rough: 0.3, metal: 0.8 }), 10), hx, 1.0, z + 0.035));
