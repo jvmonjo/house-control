@@ -53,6 +53,10 @@ const FURNITURE_LABEL = {
   diningSet: t('Dining table'), island: t('Kitchen island'), kitchen: t('Kitchen units'), fridge: t('Fridge'), bed: t('Bed'),
   nightstand: t('Nightstand'), dresser: t('Dresser'), plant: t('Plant'), vanity: t('Vanity'), bathtub: t('Bathtub'), toilet: t('Toilet'),
   desk: t('Desk'), wardrobe: t('Wardrobe'), bookshelf: t('Bookshelf'), stairs: t('Stairs'),
+  sofaChaiseLeft: t('Sofa with chaise (left)'), sofaChaiseRight: t('Sofa with chaise (right)'),
+  shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
+  oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
+  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'),
 };
 const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),

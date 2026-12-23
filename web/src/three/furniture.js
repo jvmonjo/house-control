@@ -62,6 +62,47 @@ function doorLines(width, height, y, z, count, material) {
   return out;
 }
 
+
+// A sofa with a chaise longue extending towards the viewer on one side.
+function chaiseSofa(width, color, side) {
+  const g = seating(width, 0.95, color, width > 2.4 ? 3 : 2);
+  const fabric = mat(color, { rough: 1 });
+  const dark = mat(darker(color, 0.82), { rough: 1 });
+  const cw = 0.78;
+  const x = side * (width / 2 - 0.2 - cw / 2);
+  g.add(
+    at(box(cw, 0.2, 0.72, dark, { r: 0.05 }), x, 0.1, 0.83),
+    at(box(cw - 0.04, 0.17, 0.68, fabric, { r: 0.06 }), x, 0.3, 0.83),
+    ...legs(cw, 0.72, 0.1, mat(BLACK, { rough: 0.5 }), 0.08).map((l) => { l.position.x += x; l.position.z += 0.83; return l; }),
+  );
+  const pillow = at(box(0.36, 0.36, 0.12, mat('#d9b98a', { rough: 1 }), { r: 0.05 }), -side * (width / 2 - 0.42), 0.46, -0.1);
+  pillow.rotation.set(-0.25, -side * 0.3, -side * 0.1);
+  g.add(pillow);
+  return g;
+}
+
+function applianceFront({ drum = false, handle = true } = {}) {
+  const body = mat('#e8e9ec', { rough: 0.35, metal: 0.25 });
+  const parts = [
+    at(box(0.6, 0.85, 0.6, body, { r: 0.02 }), 0, 0, 0),
+    at(box(0.56, 0.13, 0.01, mat('#d4d7dd', { rough: 0.4 }), { r: 0 }), 0, 0.71, 0.3),
+    at(cyl(0.028, 0.028, 0.03, mat('#3a3d45', { rough: 0.4 }), 16), -0.19, 0.735, 0.3),
+    at(box(0.16, 0.05, 0.01, mat('#10151f', { rough: 0.2, emissive: '#2b6cb0', emissiveIntensity: 0.5 }), { r: 0 }), 0.13, 0.74, 0.305),
+  ];
+  parts[2].rotation.x = Math.PI / 2;
+  if (drum) {
+    const ring = at(cyl(0.21, 0.21, 0.03, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 28), 0, 0.16, 0.29);
+    ring.rotation.x = Math.PI / 2;
+    const glass = at(cyl(0.17, 0.17, 0.035, mat('#1c2733', { rough: 0.12, metal: 0.4, opacity: 0.92 }), 28), 0, 0.16, 0.29);
+    glass.rotation.x = Math.PI / 2;
+    parts.push(ring, glass);
+  } else if (handle) {
+    parts.push(at(box(0.5, 0.025, 0.03, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.01 }), 0, 0.64, 0.315));
+    parts.push(at(box(0.52, 0.5, 0.008, mat('#c9ccd2', { rough: 0.45 }), { r: 0 }), 0, 0.08, 0.3));
+  }
+  return group(parts);
+}
+
 const builders = {
   rug({ size = [2, 1.4], color = '#3b4a66' }) {
     const g = group(
@@ -321,6 +362,153 @@ const builders = {
     return g;
   },
 
+  sofaChaiseLeft({ width = 2.6, color = '#8b93a7' }) {
+    return chaiseSofa(width, color, -1);
+  },
+
+  sofaChaiseRight({ width = 2.6, color = '#8b93a7' }) {
+    return chaiseSofa(width, color, 1);
+  },
+
+  shower({ width = 0.9 }) {
+    const glass = mat('#bfe0ea', { rough: 0.08, metal: 0.2, opacity: 0.32 });
+    const frame = mat(METAL, { rough: 0.3, metal: 0.8 });
+    const g = group(
+      at(box(width, 0.06, 0.9, mat(WHITE, { rough: 0.25 }), { r: 0.02 }), 0, 0, 0),
+      at(cyl(0.05, 0.05, 0.012, frame, 16), 0, 0.06, 0),
+      at(box(width, 2.0, 0.015, glass, { r: 0 }), 0, 0.06, 0.45),
+      at(box(0.015, 2.0, 0.9, glass, { r: 0 }), -width / 2, 0.06, 0),
+      at(box(width + 0.02, 0.04, 0.04, frame, { r: 0.01 }), 0, 2.02, 0.45),
+      at(box(0.04, 0.04, 0.92, frame, { r: 0.01 }), -width / 2, 2.02, 0),
+      at(box(0.03, 0.5, 0.03, frame, { r: 0.01 }), width / 2 - 0.09, 0.85, 0.47),
+      at(cyl(0.012, 0.012, 1.9, frame, 10), width / 2 - 0.12, 0.06, -0.38),
+      at(cyl(0.11, 0.13, 0.03, frame, 20), width / 2 - 0.24, 1.98, -0.3),
+      at(box(0.1, 0.16, 0.04, frame, { r: 0.015 }), width / 2 - 0.12, 1.0, -0.42),
+    );
+    return g;
+  },
+
+  washer() {
+    return applianceFront({ drum: true });
+  },
+
+  dryer() {
+    const g = applianceFront({ drum: true });
+    return g;
+  },
+
+  dishwasher() {
+    return applianceFront({});
+  },
+
+  oven() {
+    const steel = mat('#c5c9d0', { rough: 0.3, metal: 0.6 });
+    return group(
+      at(box(0.6, 0.85, 0.6, steel, { r: 0.02 }), 0, 0, 0),
+      at(box(0.6, 0.02, 0.6, mat('#0c0d10', { rough: 0.15 }), { r: 0 }), 0, 0.85, 0),
+      at(box(0.5, 0.42, 0.01, mat('#14181f', { rough: 0.15, emissive: '#3a2410', emissiveIntensity: 0.35 }), { r: 0 }), 0, 0.14, 0.3),
+      at(box(0.52, 0.03, 0.035, mat(METAL, { rough: 0.3, metal: 0.8 }), { r: 0.012 }), 0, 0.6, 0.315),
+      at(box(0.16, 0.05, 0.01, mat('#10151f', { rough: 0.2, emissive: '#c9553f', emissiveIntensity: 0.5 }), { r: 0 }), 0, 0.74, 0.305),
+    );
+  },
+
+  bidet() {
+    const c = mat(WHITE, { rough: 0.25 });
+    const bowl = at(cyl(0.19, 0.13, 0.4, c), 0, 0, 0.08);
+    bowl.scale.z = 1.3;
+    const rim = at(cyl(0.2, 0.2, 0.025, c), 0, 0.4, 0.08);
+    rim.scale.z = 1.3;
+    return group(
+      bowl, rim,
+      at(cyl(0.14, 0.14, 0.01, mat('#9fd3ec', { rough: 0.1 }), 20), 0, 0.41, 0.1),
+      at(cyl(0.012, 0.012, 0.14, mat(METAL, { rough: 0.2, metal: 0.9 }), 10), 0, 0.42, -0.18),
+    );
+  },
+
+  outdoorSet({ width = 1.5, chairs = 4 }) {
+    const top = mat('#8a6a4a', { rough: 0.8 });
+    const g = group(
+      at(box(width, 0.045, 0.9, top, { r: 0.015 }), 0, 0.7, 0),
+      ...legs(width, 0.9, 0.7, mat('#4a4d55', { rough: 0.6 }), 0.08, 0.025),
+      at(cyl(0.02, 0.02, 1.5, mat(WOOD, { rough: 0.7 }), 10), 0, 0.7, 0),
+      at(cyl(0.02, 1.05, 0.32, mat('#e4dcc8', { rough: 1 }), 10), 0, 1.95, 0),
+    );
+    const perSide = Math.ceil(chairs / 2);
+    for (let i = 0; i < chairs; i++) {
+      const side = i < perSide ? 1 : -1;
+      const k = i < perSide ? i : i - perSide;
+      const n = i < perSide ? perSide : chairs - perSide;
+      const c = chair('#5a6b5a');
+      c.position.set(-width / 2 + (width / n) * (k + 0.5), 0, side * 0.68);
+      c.rotation.y = side > 0 ? Math.PI : 0;
+      g.add(c);
+    }
+    return g;
+  },
+
+  sunLounger({ color = '#d8d2c4' }) {
+    const fabric = mat(color, { rough: 1 });
+    const frame = mat('#6b4a33', { rough: 0.7 });
+    const back = at(box(0.62, 0.05, 0.72, fabric, { r: 0.02 }), 0, 0.32, -0.62);
+    back.rotation.x = 0.62;
+    const pillow = at(box(0.4, 0.09, 0.24, mat(WHITE, { rough: 1 }), { r: 0.04 }), 0, 0.62, -0.82);
+    pillow.rotation.x = 0.62;
+    return group(
+      at(box(0.66, 0.06, 1.25, frame, { r: 0.015 }), 0, 0.24, 0.28),
+      at(box(0.62, 0.05, 1.2, fabric, { r: 0.02 }), 0, 0.3, 0.28),
+      back, pillow,
+      ...legs(0.66, 1.8, 0.24, frame, 0.07, 0.02),
+    );
+  },
+
+  crib({ color = WHITE }) {
+    const wood = mat(color, { rough: 0.6 });
+    const g = group(
+      at(box(1.24, 0.12, 0.64, mat('#f1efea', { rough: 1 }), { r: 0.04 }), 0, 0.32, 0),
+      at(box(0.7, 0.05, 0.58, mat('#a8c4dd', { rough: 1 }), { r: 0.02 }), 0.22, 0.42, 0),
+    );
+    for (const sz of [-1, 1]) {
+      g.add(at(box(1.3, 0.05, 0.04, wood, { r: 0.01 }), 0, 0.88, sz * 0.32));
+      g.add(at(box(1.3, 0.05, 0.04, wood, { r: 0.01 }), 0, 0.18, sz * 0.32));
+      for (let i = 0; i < 11; i++) g.add(at(box(0.025, 0.66, 0.025, wood, { r: 0 }), -0.6 + i * 0.12, 0.22, sz * 0.32));
+    }
+    for (const sx of [-1, 1]) {
+      g.add(at(box(0.05, 0.95, 0.68, wood, { r: 0.02 }), sx * 0.65, 0, 0));
+    }
+    return g;
+  },
+
+  fireplace({ width = 1.3 }) {
+    const stone = mat('#8d8578', { rough: 0.95 });
+    return group(
+      at(box(width, 1.15, 0.42, stone, { r: 0.02 }), 0, 0, 0),
+      at(box(width + 0.12, 0.06, 0.5, mat(WOOD, { rough: 0.55 }), { r: 0.015 }), 0, 1.15, 0),
+      at(box(width * 0.55, 0.62, 0.03, mat('#171310', { rough: 1 }), { r: 0 }), 0, 0.08, 0.2),
+      at(box(width * 0.42, 0.3, 0.02, mat('#e2703a', { rough: 1, emissive: '#c24e12', emissiveIntensity: 1.1 }), { r: 0.01 }), 0, 0.12, 0.215),
+      at(box(width * 0.3, 0.16, 0.02, mat('#f2b04a', { rough: 1, emissive: '#e08a1e', emissiveIntensity: 1.2 }), { r: 0.01 }), 0, 0.12, 0.225),
+      at(box(width + 0.2, 0.04, 0.62, stone, { r: 0.01 }), 0, 0, 0.08),
+    );
+  },
+
+  bench({ width = 1.2, color = '#c9b8a3' }) {
+    return group(
+      at(box(width, 0.16, 0.42, mat(color, { rough: 1 }), { r: 0.05 }), 0, 0.3, 0),
+      at(box(width - 0.08, 0.26, 0.36, mat(WOOD, { rough: 0.65 }), { r: 0.015 }), 0, 0.04, 0),
+      ...legs(width, 0.42, 0.08, mat(BLACK), 0.07, 0.015),
+    );
+  },
+
+  shoeCabinet({ width = 0.9 }) {
+    const g = group(
+      at(box(width, 1.05, 0.3, mat(WHITE, { rough: 0.6 }), { r: 0.015 }), 0, 0.06, 0),
+      ...legs(width, 0.3, 0.06, mat(BLACK), 0.06, 0.014),
+    );
+    for (let i = 1; i < 3; i++) g.add(at(box(width - 0.06, 0.006, 0.005, mat('#b9b6ae'), { r: 0 }), 0, 0.06 + 0.35 * i, 0.151));
+    for (let i = 0; i < 3; i++) g.add(at(box(0.18, 0.02, 0.02, mat(METAL, { metal: 0.7, rough: 0.3 }), { r: 0.008 }), 0, 0.32 + 0.35 * i, 0.16));
+    return g;
+  },
+
+
   // A straight flight up to the floor above: you step on at the front (+z) and climb towards the back.
   stairs({ width = 1, depth = 2.8, height = 2.9 }) {
     const steps = Math.max(3, Math.round(height / 0.18));
@@ -374,6 +562,20 @@ export function footprint(item) {
     case 'desk': return [w || 1.4, 0.65];
     case 'wardrobe': return [w || 1.6, 0.6];
     case 'bookshelf': return [w || 1, 0.32];
+    case 'sofaChaiseLeft':
+    case 'sofaChaiseRight': return [w || 2.6, 1.9];
+    case 'shower': return [w || 0.9, 0.9];
+    case 'washer':
+    case 'dryer':
+    case 'dishwasher':
+    case 'oven': return [0.6, 0.6];
+    case 'bidet': return [0.4, 0.62];
+    case 'outdoorSet': return [w || 1.5, 1.7];
+    case 'sunLounger': return [0.7, 1.9];
+    case 'crib': return [1.35, 0.7];
+    case 'fireplace': return [w || 1.3, 0.55];
+    case 'bench': return [w || 1.2, 0.42];
+    case 'shoeCabinet': return [w || 0.9, 0.32];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
