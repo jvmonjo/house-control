@@ -618,11 +618,11 @@ const builders = {
   },
 
   microwave({ smart = false }) {
-    const body = mat('#2f3239', { rough: 0.35, metal: 0.4 });
+    const body = mat('#c9ccd4', { rough: 0.3, metal: 0.55 });
     const parts = [
       at(box(0.5, 0.3, 0.36, body, { r: 0.02 }), 0, 0.02, 0),
       at(box(0.34, 0.22, 0.015, mat('#10151f', { rough: 0.12, emissive: smart ? '#7a4a12' : '#000000', emissiveIntensity: smart ? 0.5 : 0 }), { r: 0.008 }), -0.06, 0.06, 0.18),
-      at(box(0.09, 0.22, 0.012, mat('#22252c', { rough: 0.4 }), { r: 0.006 }), 0.185, 0.06, 0.18),
+      at(box(0.09, 0.22, 0.012, mat('#8f959f', { rough: 0.35, metal: 0.5 }), { r: 0.006 }), 0.185, 0.06, 0.18),
       at(box(0.07, 0.035, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0.185, 0.23, 0.188),
     ];
     const dial = at(cyl(0.026, 0.026, 0.025, mat('#9aa0ab', { rough: 0.3, metal: 0.7 }), 18), 0.185, 0.1, 0.185);
@@ -633,11 +633,11 @@ const builders = {
   },
 
   coffeeMaker({ smart = false }) {
-    const body = mat('#22252c', { rough: 0.35, metal: 0.3 });
+    const body = mat('#d8d2c4', { rough: 0.4, metal: 0.2 });
     const steel = mat('#b8bec9', { rough: 0.25, metal: 0.8 });
     const parts = [
       at(box(0.24, 0.34, 0.42, body, { r: 0.025 }), 0, 0.02, -0.02),
-      at(box(0.2, 0.1, 0.3, mat('#3a3d45', { rough: 0.4 }), { r: 0.015 }), 0, 0.36, -0.05),
+      at(box(0.2, 0.1, 0.3, mat('#b5ad9c', { rough: 0.4 }), { r: 0.015 }), 0, 0.36, -0.05),
       at(box(0.16, 0.09, 0.1, steel, { r: 0.015 }), 0, 0.24, 0.16),
       at(cyl(0.012, 0.012, 0.05, steel, 10), 0, 0.19, 0.18),
       at(box(0.22, 0.02, 0.16, steel, { r: 0.006 }), 0, 0.02, 0.16),
