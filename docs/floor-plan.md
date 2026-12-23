@@ -113,8 +113,14 @@ draws the floor below faintly so walls and stairs line up. Stairs are furniture 
 | `level` | The floor (storey) it is on, on a home with [several](#levels-floors) |
 
 Rooms are usually rectangles. Where two of them touch, an inner wall appears on its own; make an L-shaped
-room out of two (`rects`), or give a room a `poly` outline when its walls run at an angle. In the editor a
-polygonal room can be moved whole, duplicated and deleted; editing its points is not supported yet.
+room out of two (`rects`), or give a room a `poly` outline when its walls run at an angle. In the editor,
+selecting a polygonal room shows a point on every corner — drag one to reshape the room (points snap to
+other rooms' corners and wall lines) — and a + in the middle of every side, which adds a point there.
+A selected point can be removed from the room's card (double-click on the Mac); a room always keeps at
+least three points, and a shape that would cross itself is refused while dragging, so the plan can never
+be left invalid. Doors and windows on a wall follow it when its points move. A rectangular or merged
+room becomes polygonal with "Edit its points (irregular shape)" in its card, and a polygon that is
+exactly a rectangle again can go back with "Back to rectangle".
 
 ## `openings`
 

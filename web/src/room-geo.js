@@ -51,9 +51,18 @@ export function validatePolygon(poly) {
   }
   if (Math.abs(polygonSignedArea(poly)) < 0.05) return 'area is too small';
   for (let i = 0; i < n; i += 1) {
+    // A side folding back over its neighbour is a spike, not a room corner
+    // (a straight-through point, from inserting on a side, stays allowed).
+    const prev = poly[(i - 1 + n) % n]; const at = poly[i]; const next = poly[(i + 1) % n];
+    const ux = at[0] - prev[0]; const uz = at[1] - prev[1];
+    const vx = next[0] - at[0]; const vz = next[1] - at[1];
+    if (Math.abs(ux * vz - uz * vx) < 1e-9 && ux * vx + uz * vz < 0) return 'polygon crosses itself';
     for (let j = i + 1; j < n; j += 1) {
       if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a vertex
       if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return 'polygon crosses itself';
+      // A vertex lying on a side it does not belong to pinches the room shut.
+      const hit = pointSegment(poly[i], poly[j], poly[(j + 1) % n]);
+      if (hit.dist < 1e-6 && hit.t > 0 && hit.t < 1) return 'polygon crosses itself';
     }
   }
   return null;
@@ -551,4 +560,146 @@ export function openingOnInternalSeam(opening, mergedRoom, eps = 0.03) {
     pointInRoom(mergedRoom, mid, eps) &&
     !pointOnRoomEdge(mergedRoom, mid, eps)
   );
+}
+
+/* ---------- editing a room's points (phase 2) ---------- */
+
+/**
+ * The room's outline as editable vertices: a poly room's points, a plain
+ * rect's corners, or a composite room's outer loop (null when the outline
+ * is not one simple loop — holes, pinch corners — so it cannot become poly).
+ */
+export function outlineVertices(room) {
+  if (isPolyRoom(room)) return room.poly.map(([x, z]) => [x, z]);
+  const rects = roomRects(room);
+  if (rects.length === 1) {
+    const [x, z, w, d] = rects[0];
+    return [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
+  }
+  if (!rects.length) return null;
+  // Trace the directed outer edges (interior to the right, as roomOutlinePath).
+  const segs = roomSegments(room).map((s) => ({ from: s.from, to: s.to, used: false }));
+  const key = ([x, z]) => `${mm(x)},${mm(z)}`;
+  const byStart = new Map();
+  for (const s of segs) {
+    if (!byStart.has(key(s.from))) byStart.set(key(s.from), []);
+    byStart.get(key(s.from)).push(s);
+  }
+  const loops = [];
+  for (const first of segs) {
+    if (first.used) continue;
+    const pts = [];
+    let cur = first;
+    while (cur && !cur.used) {
+      cur.used = true;
+      pts.push([...cur.from]);
+      if (key(cur.to) === key(first.from)) break;
+      const next = (byStart.get(key(cur.to)) || []).filter((s) => !s.used);
+      if (next.length !== 1) { cur = null; break; } // pinch corner: not one simple loop
+      cur = next[0];
+    }
+    if (!cur || pts.length < 3) return null;
+    loops.push(pts);
+  }
+  if (loops.length !== 1) return null;
+  // Drop collinear mid-points: they are not corners worth grabbing.
+  const pts = loops[0];
+  const clean = pts.filter((p, i) => {
+    const prev = pts[(i - 1 + pts.length) % pts.length];
+    const next = pts[(i + 1) % pts.length];
+    const cross = (p[0] - prev[0]) * (next[1] - p[1]) - (p[1] - prev[1]) * (next[0] - p[0]);
+    return Math.abs(cross) > 1e-9;
+  });
+  return clean.length >= 3 && !validatePolygon(clean) ? clean : null;
+}
+
+/** The rect a polygon is, when it is exactly an axis-aligned rectangle, else null. */
+export function rectFromPoly(poly) {
+  if (!Array.isArray(poly) || poly.length !== 4) return null;
+  const [x, z, w, d] = polyBounds(poly);
+  if (!(w > 0 && d > 0)) return null;
+  const corners = new Set(poly.map(([px, pz]) => `${mm(px)},${mm(pz)}`));
+  const want = [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
+  return want.every(([px, pz]) => corners.has(`${mm(px)},${mm(pz)}`)) ? [x, z, w, d] : null;
+}
+
+const usable = (poly) => (validatePolygon(poly) ? null : poly.map(([x, z]) => [fix(x), fix(z)]));
+
+/** Poly with vertex `i` moved to `pt`, or null when that shape is not a usable room. */
+export function moveVertex(poly, i, pt) {
+  if (!Array.isArray(poly) || !poly[i] || !Array.isArray(pt)) return null;
+  return usable(poly.map((p, j) => (j === i ? [pt[0], pt[1]] : [...p])));
+}
+
+/**
+ * Poly with a point inserted on side `edge` (from vertex `edge` to the next),
+ * at `pt` or the side's midpoint. Null when a resulting side would be too
+ * short or the shape unusable.
+ */
+export function insertVertex(poly, edge, pt = null) {
+  if (!Array.isArray(poly) || poly.length < 3) return null;
+  const a = poly[edge % poly.length];
+  const b = poly[(edge + 1) % poly.length];
+  if (!a || !b) return null;
+  const at = pt || [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const next = [...poly.slice(0, edge + 1).map((p) => [...p]), [at[0], at[1]], ...poly.slice(edge + 1).map((p) => [...p])];
+  return usable(next);
+}
+
+/** Poly with vertex `i` removed, or null when fewer than 3 would remain or it turns unusable. */
+export function deleteVertex(poly, i) {
+  if (!Array.isArray(poly) || poly.length <= 3 || !poly[i]) return null;
+  return usable(poly.filter((_, j) => j !== i).map((p) => [...p]));
+}
+
+/**
+ * Where a dragged point lands: snapped onto another room's vertex when one
+ * is within `reach`, else onto the nearest vertical/horizontal wall lines,
+ * else as given. Returns the point and the guide lines to draw.
+ */
+export function snapPoint(pt, { xs = [], zs = [], points = [] } = {}, reach = 0.15) {
+  let best = null;
+  for (const p of points) {
+    const d = Math.hypot(p[0] - pt[0], p[1] - pt[1]);
+    if (d <= reach && (!best || d < best.d)) best = { d, p };
+  }
+  if (best) {
+    return { point: [fix(best.p[0]), fix(best.p[1])], guides: [{ axis: 'x', c: best.p[0] }, { axis: 'z', c: best.p[1] }] };
+  }
+  const guides = [];
+  let [x, z] = pt;
+  const line = (v, list, axis) => {
+    let hit = null;
+    for (const c of list) if (Math.abs(c - v) <= reach && (!hit || Math.abs(c - v) < Math.abs(hit - v))) hit = c;
+    if (hit != null) guides.push({ axis, c: hit });
+    return hit ?? v;
+  };
+  x = line(x, xs, 'x');
+  z = line(z, zs, 'z');
+  return { point: [fix(x), fix(z)], guides };
+}
+
+/**
+ * Where each end of an opening sits on a polygon's sides: [{edge, t}, …]
+ * (t along the side), or null when an end is not on any side (within 2 cm).
+ * Lets doors/windows follow their wall when its points are edited.
+ */
+export function openingEdgeParams(poly, opening) {
+  if (!Array.isArray(poly) || !opening) return null;
+  const ends = [opening.from, opening.to].map((pt) => {
+    let best = null;
+    for (let edge = 0; edge < poly.length; edge += 1) {
+      const hit = pointSegment(pt, poly[edge], poly[(edge + 1) % poly.length]);
+      if (hit.dist <= 0.02 && (!best || hit.dist < best.dist)) best = { edge, t: hit.t, dist: hit.dist };
+    }
+    return best && { edge: best.edge, t: best.t };
+  });
+  return ends.every(Boolean) ? ends : null;
+}
+
+/** The point at parameter `t` along side `edge` of a polygon. */
+export function pointOnSide(poly, edge, t) {
+  const a = poly[edge % poly.length];
+  const b = poly[(edge + 1) % poly.length];
+  return [fix(a[0] + (b[0] - a[0]) * t), fix(a[1] + (b[1] - a[1]) * t)];
 }
