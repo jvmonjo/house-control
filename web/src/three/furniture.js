@@ -632,23 +632,49 @@ const builders = {
     return group(parts);
   },
 
+  // Capsule machine, Nespresso-style: slim body, lever on top, spout and cup.
   coffeeMaker({ smart = false }) {
-    const body = mat('#d8d2c4', { rough: 0.4, metal: 0.2 });
-    const steel = mat('#b8bec9', { rough: 0.25, metal: 0.8 });
+    const body = mat('#c9ccd4', { rough: 0.3, metal: 0.55 });
+    const dark = mat('#2b2e36', { rough: 0.4, metal: 0.3 });
     const parts = [
-      at(box(0.24, 0.34, 0.42, body, { r: 0.025 }), 0, 0.02, -0.02),
-      at(box(0.2, 0.1, 0.3, mat('#b5ad9c', { rough: 0.4 }), { r: 0.015 }), 0, 0.36, -0.05),
-      at(box(0.16, 0.09, 0.1, steel, { r: 0.015 }), 0, 0.24, 0.16),
-      at(cyl(0.012, 0.012, 0.05, steel, 10), 0, 0.19, 0.18),
-      at(box(0.22, 0.02, 0.16, steel, { r: 0.006 }), 0, 0.02, 0.16),
-      at(cyl(0.035, 0.028, 0.06, mat(WHITE, { rough: 0.3 }), 16), 0, 0.04, 0.17),
-      at(box(0.1, 0.045, 0.01, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.6 }), { r: 0.004 }), 0, 0.4, 0.105),
+      at(box(0.13, 0.3, 0.34, body, { r: 0.03 }), 0, 0.03, -0.03),
+      at(box(0.1, 0.22, 0.08, mat('#9fd3ec', { rough: 0.15, emissive: '#1d4f6b', emissiveIntensity: 0.25 }), { r: 0.02 }), 0, 0.05, -0.22),
+      at(box(0.11, 0.05, 0.16, dark, { r: 0.02 }), 0, 0.33, 0.02),
+      at(box(0.03, 0.015, 0.2, dark, { r: 0.006 }), 0, 0.375, 0.06),
+      at(box(0.07, 0.07, 0.05, dark, { r: 0.015 }), 0, 0.24, 0.15),
+      at(cyl(0.01, 0.01, 0.04, mat(METAL, { rough: 0.25, metal: 0.85 }), 10), 0, 0.2, 0.16),
+      at(box(0.12, 0.025, 0.14, dark, { r: 0.008 }), 0, 0.03, 0.15),
+      at(cyl(0.032, 0.026, 0.055, mat(WHITE, { rough: 0.3 }), 16), 0, 0.055, 0.16),
+      at(cyl(0.026, 0.026, 0.008, mat('#4a2c17', { rough: 0.25 }), 16), 0, 0.1, 0.16),
     ];
     if (smart) {
-      const dot = at(cyl(0.009, 0.009, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.08, 0.33, 0.195);
+      const dot = at(cyl(0.009, 0.009, 0.01, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.6 }), 10), 0.04, 0.36, 0.1);
       dot.rotation.x = Math.PI / 2;
       parts.push(dot);
     }
+    return group(parts);
+  },
+
+  // Bean-to-cup superautomatic: hopper on top, display, twin spouts, milk jug.
+  coffeeMakerAuto({ smart = false }) {
+    const body = mat('#d8d2c4', { rough: 0.4, metal: 0.2 });
+    const dark = mat('#2b2e36', { rough: 0.4, metal: 0.3 });
+    const steel = mat('#b8bec9', { rough: 0.25, metal: 0.8 });
+    const parts = [
+      at(box(0.26, 0.4, 0.42, body, { r: 0.03 }), 0, 0.02, -0.02),
+      at(box(0.2, 0.09, 0.24, dark, { r: 0.02 }), 0, 0.42, -0.08),
+      at(box(0.16, 0.03, 0.18, mat('#4a2c17', { rough: 0.6 }), { r: 0.01 }), 0, 0.5, -0.08),
+      at(box(0.17, 0.11, 0.012, mat('#0d1420', { rough: 0.15, emissive: '#1d5f8a', emissiveIntensity: 0.7 }), { r: 0.006 }), 0, 0.3, 0.195),
+      at(box(0.14, 0.07, 0.06, steel, { r: 0.015 }), 0, 0.18, 0.18),
+      at(cyl(0.008, 0.008, 0.04, steel, 8), -0.03, 0.14, 0.2),
+      at(cyl(0.008, 0.008, 0.04, steel, 8), 0.03, 0.14, 0.2),
+      at(box(0.24, 0.025, 0.16, steel, { r: 0.008 }), 0, 0.02, 0.16),
+      at(cyl(0.034, 0.028, 0.06, mat(WHITE, { rough: 0.3 }), 16), -0.05, 0.045, 0.17),
+      at(cyl(0.034, 0.028, 0.06, mat(WHITE, { rough: 0.3 }), 16), 0.05, 0.045, 0.17),
+      at(cyl(0.028, 0.028, 0.008, mat('#4a2c17', { rough: 0.25 }), 16), -0.05, 0.095, 0.17),
+      at(cyl(0.028, 0.028, 0.008, mat('#4a2c17', { rough: 0.25 }), 16), 0.05, 0.095, 0.17),
+    ];
+    if (smart) parts.push(at(box(0.26, 0.012, 0.012, mat('#35c4e8', { emissive: '#1899c2', emissiveIntensity: 1.3 }), { r: 0.004 }), 0, 0.425, 0.19));
     return group(parts);
   },
 
@@ -721,7 +747,8 @@ export function footprint(item) {
     case 'shoeCabinet': return [w || 0.9, 0.32];
     case 'waterHeater': return [0.5, 0.5];
     case 'microwave': return [0.5, 0.38];
-    case 'coffeeMaker': return [0.26, 0.46];
+    case 'coffeeMaker': return [0.14, 0.5];
+    case 'coffeeMakerAuto': return [0.27, 0.5];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
@@ -736,7 +763,7 @@ export function buildFurniture(items) {
       continue;
     }
     const g = make(item);
-    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, waterHeater: 1.25 }[item.type] || 0;
+    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25 }[item.type] || 0;
     g.position.set(item.pos[0], item.y ?? defaultY, item.pos[1]);
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;

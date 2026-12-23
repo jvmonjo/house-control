@@ -56,7 +56,7 @@ const FURNITURE_LABEL = {
   sofaChaiseLeft: t('Sofa with chaise (left)'), sofaChaiseRight: t('Sofa with chaise (right)'),
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
-  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Coffee maker'),
+  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'),
 };
 const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),
@@ -2101,7 +2101,7 @@ export async function bootEditor(root) {
           }),
           h('p.note', t('Built-in appliances slot into the run; position is metres from its left end.'))));
       }
-      if (['microwave', 'coffeeMaker', 'waterHeater'].includes(item.type)) {
+      if (['microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater'].includes(item.type)) {
         if (!item.id) item.id = uniqueId(item.type);
         nodes.push(section(t('Smart appliance'),
           bind(t('Smart (switchable)'), h('input', { type: 'checkbox' }), {
@@ -2112,7 +2112,7 @@ export async function bootEditor(root) {
           item.smart ? bind(t('Name'), text(), prop(item, 'name', '')) : null,
           item.smart ? bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }) : null,
           bind(t('Height above floor, m'), number(0.05), {
-            get: () => item.y ?? ({ microwave: 0.9, coffeeMaker: 0.9, waterHeater: 1.25 }[item.type] ?? ''),
+            get: () => item.y ?? ({ microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25 }[item.type] ?? ''),
             set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
           }),
           h('p.note', t('On a kitchen counter the height is about 0.9 m; a water heater hangs at about 1.25 m. Link a real switch below, or leave it simulated.'))));
