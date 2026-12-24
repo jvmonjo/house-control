@@ -38,6 +38,7 @@ export const SERVICES = {
   homekit: { name: 'Apple Home', short: 'Apple Home' },
   roborock: { name: 'Roborock', short: 'Roborock' },
   tv: { name: t('TVs'), short: t('TV') },
+  computers: { name: t('Computers'), short: t('Computers') },
 };
 export const FLOOR_KINDS = ['oak', 'walnut', 'tile', 'stone'];
 
@@ -392,7 +393,7 @@ export function normalize(raw) {
   // Smart appliances: furniture marked smart with an id (microwave, coffee
   // maker, water heater). Linked to a real switch, or simulated.
   const appliances = furniture
-    .filter((f) => f.smart === true && f.id)
+    .filter((f) => f.id && (f.smart === true || (['macbook', 'pc'].includes(f.type) && f.link)))
     .map((f) => ({
       id: f.id,
       name: f.name || f.id,

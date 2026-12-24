@@ -9,7 +9,7 @@ import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
 import { tvBrand } from '../tv-brands.js';
 
-const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'homekit'];
+const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'computers', 'homekit'];
 const LOOK = {
   smartlife: { icon: 'plug', tint: '#ff7a3d', blurb: t('Tuya, Smart Life and the many brands built on them') },
   homeassistant: { icon: 'homeassistant', tint: '#18bcf2', blurb: t('Everything it runs: Zigbee, Matter, Nest, Xiaomi, Sonoff…') },
@@ -19,10 +19,11 @@ const LOOK = {
   go2rtc: { icon: 'cctv', tint: '#f59e0b', blurb: t('RTSP, ONVIF and HomeKit cameras (Aqara G2H, G3, E1, G4, G5 Pro…) via go2rtc') },
   roborock: { icon: 'vacuum', tint: '#3ec7a0', blurb: t('Roborock robot vacuums, through your Roborock app account') },
   tv: { icon: 'tv', tint: '#ff5a7a', blurb: t('Android TV, Apple TV, Samsung, LG, Roku and Chromecast, straight over your Wi-Fi') },
+  computers: { icon: 'tv', tint: '#7dd3fc', blurb: t('Macs and PCs found on this network, by presence only') },
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'), computer: t('Computers'),
 };
 // What a lamp can do, as the note after linking one names it.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };

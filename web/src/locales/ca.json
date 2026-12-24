@@ -1301,5 +1301,8 @@
   "Normal chair": "Cadira normal",
   "Office chair": "Cadira de despatx",
   "Computer": "Ordinador",
-  "On a desk the height is about 0.76 m.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m."
+  "On a desk the height is about 0.76 m.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m.",
+  "Computers": "Ordinadors",
+  "Macs and PCs found on this network, by presence only": "Macs i PC trobats en aquesta xarxa, només per presència",
+  "On a desk the height is about 0.76 m. Link it to a computer found on the network to see whether it is awake.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m. Enllaça'l a un ordinador trobat a la xarxa per veure si està despert."
 }
