@@ -45,6 +45,31 @@ function computerScreen(kind, w, h) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
   mesh.name = 'computerScreen';
   mesh.userData.computerKind = kind;
+  // Light spilling from the screen onto the desk and whoever sits there.
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 1.9, h * 1.9),
+    new THREE.MeshBasicMaterial({
+      color: kind === 'macbook' ? '#dfe9ff' : '#7db9ff',
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  glow.position.z = 0.02;
+  glow.name = 'computerGlow';
+  mesh.add(glow);
+  const light = new THREE.PointLight(kind === 'macbook' ? '#cfe0ff' : '#8fc3ff', 0, 1.6, 1.8);
+  light.position.set(0, 0, 0.25);
+  light.name = 'computerLight';
+  mesh.add(light);
+  return mesh;
+}
+
+// Backlit keyboard: dark keys whose material the world lights up while
+// the linked computer is awake.
+function keyboardBox(w, d, h = 0.004) {
+  const mesh = box(w, h, d, new THREE.MeshStandardMaterial({
+    color: '#23252c', roughness: 0.6, emissive: '#bcd8ff', emissiveIntensity: 0,
+  }), { r: 0.003 });
+  mesh.name = 'computerKeyboard';
   return mesh;
 }
 
@@ -517,7 +542,7 @@ const builders = {
     lid.rotation.x = -0.32;
     return group(
       at(box(0.325, 0.014, 0.225, alu, { r: 0.006 }), 0, 0, 0),
-      at(box(0.27, 0.004, 0.1, mat('#23252c', { rough: 0.6 }), { r: 0.003 }), 0, 0.014, -0.04),
+      at(keyboardBox(0.27, 0.1), 0, 0.014, -0.04),
       at(box(0.11, 0.003, 0.07, mat('#b4b9c1', { rough: 0.4, metal: 0.6 }), { r: 0.003 }), 0, 0.014, 0.06),
       lid,
     );
@@ -543,7 +568,7 @@ const builders = {
       at(computerScreen('pc', 0.54, 0.32), -0.05, 0.16 + 0.32 / 2, -0.144),
       at(box(0.05, 0.14, 0.04, dark, { r: 0.006 }), -0.05, 0, -0.16),
       at(box(0.24, 0.015, 0.18, dark, { r: 0.006 }), -0.05, 0, -0.13),
-      at(box(0.44, 0.018, 0.15, mat('#23252c', { rough: 0.5 }), { r: 0.006 }), -0.05, 0, 0.1),
+      at(keyboardBox(0.44, 0.15, 0.018), -0.05, 0, 0.1),
       at(box(0.06, 0.03, 0.1, mat('#23252c', { rough: 0.4 }), { r: 0.014 }), 0.24, 0, 0.1),
     );
   },
@@ -1097,9 +1122,14 @@ export function buildFurniture(items) {
       if (o.isMesh) { o.castShadow = !flat; o.receiveShadow = true; }
     });
     root.add(g);
+    const screenParts = { id: item.id || null };
     g.traverse((o) => {
-      if (o.name === 'computerScreen') computerScreens.push({ id: item.id || null, material: o.material });
+      if (o.name === 'computerScreen') screenParts.material = o.material;
+      if (o.name === 'computerKeyboard') screenParts.keyboard = o.material;
+      if (o.name === 'computerGlow') screenParts.glow = o.material;
+      if (o.name === 'computerLight') screenParts.light = o;
     });
+    if (screenParts.material) computerScreens.push(screenParts);
     if (item.type === 'builtInWardrobe') {
       const rot = THREE.MathUtils.degToRad(item.rot || 0);
       wardrobes.push({
