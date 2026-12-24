@@ -183,11 +183,10 @@ export function mapHomeAssistantDevice(state) {
       break;
     }
     case 'media_player': {
-      if (attrs.device_class === 'speaker') return null;
       device = {
         id,
         name,
-        kind: 'tv',
+        kind: attrs.device_class === 'speaker' ? 'speaker' : 'tv',
         detail: attrs.device_class ? `media player · ${attrs.device_class}` : 'media player',
       };
       break;
@@ -226,7 +225,7 @@ export function mapHomeAssistantReading(state) {
 
   if (!online) {
     if (id.startsWith('camera.')) reading.camera = { online: false };
-    if (id.startsWith('media_player.')) reading.tv = { on: false, online: false };
+    if (id.startsWith('media_player.')) { reading.tv = { on: false, online: false }; reading.speaker = { on: false, online: false, known: false }; }
     if (id.startsWith('binary_sensor.')) reading.contact = { online: false };
     if (id.startsWith('cover.')) reading.blind = { online: false };
     return reading;
@@ -359,6 +358,24 @@ export function mapHomeAssistantReading(state) {
     if (bits & MP_VOLUME_MUTE) keys.push('mute');
     if (bits & (MP_TURN_ON | MP_TURN_OFF)) keys.push('power');
     reading.tv = tv;
+    // Speakers (Nest, Echo, HomePod, soundbar) report the same player with
+    // the music fields a TV reading drops: artist, album, cover art and
+    // where the track has got to. Volume stays a 0..1 fraction here.
+    const speaker = { on, known: true, online: true, playing: tv.playing || (on ? 'idle' : null) };
+    if (vol != null) speaker.volume = clamp(vol, 0, 1);
+    if (typeof attrs.is_volume_muted === 'boolean') speaker.muted = attrs.is_volume_muted;
+    if (attrs.media_title) speaker.title = String(attrs.media_title);
+    if (attrs.media_artist) speaker.artist = String(attrs.media_artist);
+    if (attrs.media_album_name) speaker.album = String(attrs.media_album_name);
+    if (attrs.app_name) speaker.app = String(attrs.app_name);
+    else if (attrs.source) speaker.app = String(attrs.source);
+    const art = attrs.entity_picture || attrs.media_image_url;
+    if (art) speaker.art = String(art);
+    const pos = toNum(attrs.media_position);
+    const dur = toNum(attrs.media_duration);
+    if (pos != null) speaker.position = pos;
+    if (dur != null) speaker.duration = dur;
+    reading.speaker = speaker;
     reading.tvFeatures = {
       power: Boolean(bits & (MP_TURN_ON | MP_TURN_OFF)),
       volume: (bits & MP_VOLUME_SET) ? 'level' : (bits & MP_VOLUME_STEP) ? 'steps' : 'none',
@@ -398,7 +415,7 @@ export function mapHomeAssistantReading(state) {
   return reading;
 }
 
-export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {}, modes = {}, tvFeatures = null, tvSources = [] } = {}) {
+export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {}, modes = {}, tvFeatures = null, tvSources = [], kind = null } = {}) {
   const domain = id.split('.')[0];
   const target = { entity_id: id };
   const call = (service, data = {}, d = domain) => ({ domain: d, service, data: { ...target, ...data } });
@@ -480,8 +497,9 @@ export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {},
       }
     }
     if (typeof patch.volume === 'number') {
-      const level = clamp(patch.volume, 0, 100);
-      out.push(call('volume_set', { volume_level: Math.round(level) / 100 }));
+      // A speaker's volume is a 0..1 fraction; a TV's is a percentage.
+      const level = kind === 'speaker' ? clamp(patch.volume, 0, 1) : clamp(patch.volume, 0, 100) / 100;
+      out.push(call('volume_set', { volume_level: Math.round(level * 100) / 100 }));
     }
     if (typeof patch.muted === 'boolean') out.push(call('volume_mute', { is_volume_muted: patch.muted }));
     if (typeof patch.key === 'string') {
@@ -660,6 +678,8 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
         tvSources.set(id, Array.isArray(attrs.source_list) ? attrs.source_list : []);
       }
       out[id] = mapHomeAssistantReading(s);
+      const art = out[id]?.speaker?.art;
+      if (art && art.startsWith('/') && config?.url) out[id].speaker.art = `${config.url}${art}`;
     }
     return out;
   }
@@ -675,6 +695,7 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
       modes: modeNames.get(id) || {},
       tvFeatures: tvFeatureBits.has(id) ? tvFeatureBits.get(id) : null,
       tvSources: tvSources.get(id) || [],
+      kind,
     });
     for (const c of calls) {
       await request('POST', `/api/services/${c.domain}/${c.service}`, { body: c.data });

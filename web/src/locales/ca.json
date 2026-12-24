@@ -572,7 +572,7 @@
   "icon|Table": "Taula",
   "icon|TV": "TV",
   "id: {id}": "id: {id}",
-  "Idle": "En espera",
+  "Idle": "En repòs",
   "Import plan (.json)": "Importa el plànol (.json)",
   "Import…": "Importa…",
   "In a chat choose Developer mode, add House Control, and talk to your home.": "En un xat, tria el Mode de desenvolupador, afegeix House Control i parla amb casa teva.",
@@ -1320,5 +1320,15 @@
   "Outdoor": "Exterior",
   "Structure": "Estructura",
   "On a desk the height is about 0.76 m, on a dresser about 0.84 m. Link it to a computer found on the network to see whether it is awake.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m; damunt d'una còmoda, d'uns 0,84 m. Enllaça'l a un ordinador trobat a la xarxa per veure si està despert.",
-  "Standing mirror": "Espill de peu"
+  "Standing mirror": "Espill de peu",
+  "Speakers": "Altaveus",
+  "Speaker": "Altaveu",
+  "Google Nest Mini": "Google Nest Mini",
+  "Amazon Echo Dot": "Amazon Echo Dot",
+  "Amazon Echo Show": "Amazon Echo Show",
+  "Apple HomePod": "Apple HomePod",
+  "Soundbar": "Barra de so",
+  "Nothing playing": "No sona res",
+  "On a counter or sideboard the height is about 0.9 m; a soundbar under the TV about 0.45 m. Link it to a speaker from Home Assistant to see and control what is playing.": "Damunt d'un banc o aparador l'alçada és d'uns 0,9 m; una barra de so sota la TV, d'uns 0,45 m. Enllaça'l a un altaveu de Home Assistant per veure i controlar el que sona.",
+  "Google Home": "Google Home"
 }

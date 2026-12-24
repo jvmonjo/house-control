@@ -8,6 +8,10 @@ const BRANDS = [
   [/samsung|tizen/i, 'S', '#1428a0'],
   [/home ?assistant/i, 'HA', '#18bcf2'],
   [/plex/i, 'P', '#e5a00d'],
+  [/spotify/i, 'S', '#1db954'],
+  [/youtube/i, '▶', '#ff0033'],
+  [/nest|google/i, 'G', '#4285f4'],
+  [/homepod|airplay/i, '', '#1c1c1e'],
 ];
 export function tvBrand(text) {
   const hit = BRANDS.find(([re]) => re.test(String(text || '')));

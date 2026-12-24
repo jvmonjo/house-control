@@ -76,6 +76,12 @@ const DEMO_TV_TITLES = {
   spotify: ['Winter playlist', 'Jazz for a quiet evening'],
   live: ['News at nine', 'Evening football', 'Weather'],
 };
+// A smart speaker: what is playing (title, artist, album, app, cover art),
+// `playing` like a TV's, `volume` a 0..1 fraction and `muted`.
+function defaultSpeaker(linked) {
+  return { on: false, playing: null, title: null, artist: null, album: null, app: null, art: null,
+    volume: null, muted: false, position: null, duration: null, known: !linked, online: true };
+}
 function defaultTV() {
   return { on: false, volume: 18, muted: false, app: null, appId: null, source: null, playing: null, title: null, online: true };
 }
@@ -122,19 +128,21 @@ export function createStore(config, { timers = true } = {}) {
   const cameraCfg = new Map((config.cameras || []).map((c) => [c.id, c]));
   const vacuumCfg = new Map((config.vacuums || []).map((v) => [v.id, v]));
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
+  const speakerCfg = new Map((config.speakers || []).map((v) => [v.id, v]));
   // Doors and windows (not open passages): state only, from a contact sensor or
   // simulated. A window's blind is the one part driven from here.
   const blindTimers = {};
   const openingCfg = new Map((config.openings || []).filter((o) => o.type === 'door' || o.type === 'window').map((o) => [o.id, o]));
 
   // `festive`: Christmas mode — snow round the home, its walls lit, the trees and garlands on.
-  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, openings: {}, appliances: {}, scene: null, festive: false };
+  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, openings: {}, appliances: {}, speakers: {}, scene: null, festive: false };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
   for (const a of config.appliances || []) state.appliances[a.id] = { on: false, known: !a.link, online: true };
+  for (const a of config.speakers || []) state.speakers[a.id] = defaultSpeaker(Boolean(a.link));
   for (const o of openingCfg.values()) {
     state.openings[o.id] = {
       open: o.open === true, open2: false, blind: o.blindPos || 0, blind2: o.blindPos2 || 0,
@@ -208,9 +216,9 @@ export function createStore(config, { timers = true } = {}) {
   // One command per device is in flight at a time. Whatever changes meanwhile is merged
   // into a single follow-up, so dragging a slider costs a couple of requests (or infrared
   // key presses) instead of dozens. A change the device refuses is rolled back.
-  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400, blind: 400, appliance: 400 };
+  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400, blind: 400, appliance: 400, speaker: 400 };
   // What the other views of this home are told (and adopt).
-  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, appliances: state.appliances, scene: state.scene, festive: state.festive });
+  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, appliances: state.appliances, speakers: state.speakers, scene: state.scene, festive: state.festive });
   const outbox = new Map();
   // Optimistic hold: a local change shows at once, and a stale poll that
   // still reports the old value must not flip it back (that flicker is
@@ -235,7 +243,7 @@ export function createStore(config, { timers = true } = {}) {
     return out;
   };
 
-  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings, appliance: state.appliances }[kind] || state.acs)[id];
+  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings, appliance: state.appliances, speaker: state.speakers }[kind] || state.acs)[id];
 
   function transmit(kind, id, patch) {
     if (!isNative) return Promise.resolve();
@@ -408,6 +416,32 @@ export function createStore(config, { timers = true } = {}) {
     Object.assign(cur, diff);
     const sendable = Object.fromEntries(Object.entries(diff).filter(([k]) => TV_SENT.includes(k)));
     if (!remote && tvCommands(id) && Object.keys(sendable).length) dispatch('tv', id, sendable, before);
+    return true;
+  }
+
+  // Every field the bridge reports is kept (a whitelist that drops one is
+  // how the TV systems picker vanished): art included.
+  function writeSpeaker(id, patch, { remote = false } = {}) {
+    const cur = state.speakers[id];
+    if (!cur) return false;
+    const clean = {};
+    for (const key of ['on', 'muted', 'online', 'known']) if (key in patch) clean[key] = Boolean(patch[key]);
+    if (Number.isFinite(patch.volume)) clean.volume = clamp(patch.volume, 0, 1);
+    for (const key of ['title', 'artist', 'album', 'app', 'art']) {
+      if (key in patch) clean[key] = patch[key] == null || patch[key] === '' ? null : String(patch[key]);
+    }
+    if ('playing' in patch) clean.playing = TV_PLAYING.includes(patch.playing) ? patch.playing : null;
+    for (const key of ['position', 'duration']) {
+      if (key in patch) clean[key] = Number.isFinite(patch[key]) ? patch[key] : null;
+    }
+    const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => JSON.stringify(cur[k]) !== JSON.stringify(v)));
+    if (!Object.keys(diff).length) return false;
+    const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
+    Object.assign(cur, diff);
+    if (!remote && speakerCfg.get(id)?.link) {
+      const sendable = Object.fromEntries(Object.entries(diff).filter(([k]) => ['volume', 'muted'].includes(k)));
+      if (Object.keys(sendable).length) dispatch('speaker', id, sendable, before);
+    }
     return true;
   }
 
@@ -923,6 +957,27 @@ export function createStore(config, { timers = true } = {}) {
       dispatch('appliance', id, { on: cur.on }, before);
     },
 
+    speakerCfg,
+
+    /** Play/pause/skip a speaker, or set its volume (0..1) and mute. */
+    speaker(id, { key = null, volume = undefined, muted = undefined } = {}) {
+      const v = state.speakers[id];
+      if (!v) return;
+      const patch = {};
+      if (volume !== undefined) patch.volume = volume;
+      if (muted !== undefined) patch.muted = muted;
+      if (key === 'playpause' && v.playing) patch.playing = v.playing === 'playing' ? 'paused' : 'playing';
+      if (key === 'play') patch.playing = 'playing';
+      if (key === 'pause') patch.playing = 'paused';
+      if (Object.keys(patch).length && writeSpeaker(id, patch)) emit({ type: 'speaker', id, key });
+      else if (key) emit({ type: 'speaker', id, key });
+      if (key && speakerCfg.get(id)?.link && isNative) {
+        call('command', { kind: 'speaker', id, patch: { key }, state: { ...v } }).catch((error) => {
+          store.onDeviceError?.(id, error.message);
+        });
+      }
+    },
+
     /** Reports the state again, for a view that has only just started. */
     share() { post('state', shared()); },
 
@@ -935,6 +990,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(other.cameras || {})) any = writeCamera(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.tvs || {})) any = writeTV(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.openings || {})) any = writeOpening(id, s, { remote: true }) || any;
+      for (const [id, s] of Object.entries(other.speakers || {})) any = writeSpeaker(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.appliances || {})) {
         if (state.appliances[id] && JSON.stringify(state.appliances[id]) !== JSON.stringify(s)) { Object.assign(state.appliances[id], s); any = true; }
       }
@@ -962,6 +1018,11 @@ export function createStore(config, { timers = true } = {}) {
         any = writeTV(id, p, { remote: true }) || any;
       }
       for (const [id, patch] of Object.entries(update.openings || {})) any = writeOpening(id, patch, { remote: true }) || any;
+      for (const [id, patch] of Object.entries(update.speakers || {})) {
+        const held = filterOptimistic('speaker', id, patch);
+        const p = held.online === false ? { title: null, artist: null, album: null, art: null, playing: null, ...held } : held;
+        any = writeSpeaker(id, p, { remote: true }) || any;
+      }
       for (const [id, rawPatch] of Object.entries(update.appliances || {})) {
         const patch = filterOptimistic('appliance', id, rawPatch);
         if (state.appliances[id] && JSON.stringify(state.appliances[id]) !== JSON.stringify({ ...state.appliances[id], ...patch })) {

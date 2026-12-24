@@ -1810,3 +1810,20 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
 .tv-system-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .tv-system-name { font-size: 14px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-system-detail { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tile.speaker { cursor: pointer; }
+.tile.speaker.offline { opacity: 0.6; }
+.speaker-now { display: flex; gap: 14px; margin-top: 16px; align-items: center; }
+.speaker-artbox { flex: none; width: 92px; height: 92px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--a, #38bdf8) 22%, var(--glass)); border: 1px solid var(--line); }
+.speaker-art { width: 100%; height: 100%; object-fit: cover; }
+.speaker-badge { width: 52px; height: 52px; font-size: 24px; border-radius: 14px; }
+.speaker-meta { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.speaker-title { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.speaker-artist { font-size: 14px; color: var(--text); opacity: 0.85; }
+.speaker-album, .speaker-app { font-size: 12px; color: var(--muted); }
+.speaker-progress { height: 5px; border-radius: 3px; background: var(--glass-hi); margin-top: 14px; overflow: hidden; }
+.speaker-progress-fill { height: 100%; background: #38bdf8; border-radius: 3px; transition: width 600ms linear; }
+.speaker-times { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.speaker-controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 14px; }
+.speaker-play { width: 58px; height: 58px; display: grid; place-items: center; }
+.speaker-play.on { background: #38bdf8; color: #fff; box-shadow: 0 0 22px -4px #38bdf8; }
