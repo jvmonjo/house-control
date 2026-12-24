@@ -392,13 +392,18 @@ export function normalize(raw) {
 
   // Smart appliances: furniture marked smart with an id (microwave, coffee
   // maker, water heater). Linked to a real switch, or simulated.
+  const roomAt = (pos, level) => rooms.find((r) => r.level === level && Array.isArray(pos)
+    && pos[0] >= r.x && pos[0] <= r.x + r.w && pos[1] >= r.z && pos[1] <= r.z + r.d)?.id;
   const appliances = furniture
     .filter((f) => f.id && (f.smart === true || (['macbook', 'pc'].includes(f.type) && f.link)))
     .map((f) => ({
       id: f.id,
-      name: f.name || f.id,
+      // A linked computer is named by the computer itself unless renamed;
+      // its room is the one it stands in, not the first room of the plan.
+      name: f.name && f.name !== f.id ? f.name
+        : (['macbook', 'pc'].includes(f.type) && f.link?.id ? f.link.id : f.name || f.id),
       type: f.type,
-      room: roomIds.has(f.room) ? f.room : rooms[0]?.id,
+      room: roomAt(f.pos, f.level) || (roomIds.has(f.room) ? f.room : rooms[0]?.id),
       link: f.link?.service && f.link?.id ? f.link : null,
       level: f.level,
     }));
