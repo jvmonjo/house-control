@@ -321,23 +321,19 @@ export function createTVService({
               reading.tv = tv;
             }
           } catch (err) {
-            console.log(`[tv] cast enrichment failed for ${record.name || record.id}@${record.host}: ${err.message}`);
             // The Cast receiver may live at another address now (DHCP):
             // look it up by name and remember where it answered.
             try {
               const casts = await mdnsBrowse('_googlecast._tcp', 2);
-              console.log(`[tv] cast receivers seen: ${casts.map((c) => `${c.txt?.fn || c.name}@${c.host} (${c.txt?.md || '?'})`).join(', ') || 'none'}`);
               const match = casts.find((c) => (c.txt?.fn || c.name) === record.name)
                 || casts.find((c) => c.host !== record.host && /chromecast/i.test(c.txt?.md || ''));
               if (match && match.host !== (record.castHost || record.host)) {
-                console.log(`[tv] cast for ${record.name || record.id} found at ${match.host}`);
                 record.castHost = match.host;
                 drop(record.id);
                 await save().catch(() => {});
               }
             } catch { /* rediscovery is best-effort */ }
           }
-          console.log(`[tv] ${record.name || record.id}: app=${reading.tv?.app || '-'} playing=${reading.tv?.playing || '-'} title=${reading.tv?.title || '-'}`);
         }
         requireLan();
         problems.delete(id);
