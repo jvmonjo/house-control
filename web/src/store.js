@@ -212,6 +212,28 @@ export function createStore(config, { timers = true } = {}) {
   // What the other views of this home are told (and adopt).
   const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, openings: state.openings, appliances: state.appliances, scene: state.scene, festive: state.festive });
   const outbox = new Map();
+  // Optimistic hold: a local change shows at once, and a stale poll that
+  // still reports the old value must not flip it back (that flicker is
+  // what makes people tap again). Conflicting remote values for a key
+  // just changed here are ignored for a few seconds; agreement clears it.
+  const optimistic = new Map(); // `${kind}:${id}` -> { key: { value, until } }
+  const holdOptimistic = (kind, id, patch) => {
+    const slot = optimistic.get(`${kind}:${id}`) || {};
+    for (const [key, value] of Object.entries(patch)) slot[key] = { value, until: Date.now() + 4000 };
+    optimistic.set(`${kind}:${id}`, slot);
+  };
+  const filterOptimistic = (kind, id, patch) => {
+    const slot = optimistic.get(`${kind}:${id}`);
+    if (!slot) return patch;
+    const out = { ...patch };
+    for (const [key, held] of Object.entries(slot)) {
+      if (!(key in out)) continue;
+      if (out[key] === held.value || Date.now() > held.until) delete slot[key];
+      else delete out[key];
+    }
+    if (!Object.keys(slot).length) optimistic.delete(`${kind}:${id}`);
+    return out;
+  };
 
   const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, blind: state.openings, appliance: state.appliances }[kind] || state.acs)[id];
 
@@ -224,6 +246,7 @@ export function createStore(config, { timers = true } = {}) {
   }
 
   function dispatch(kind, id, patch, before) {
+    holdOptimistic(kind, id, patch);
     const slot = outbox.get(id);
     if (slot) {
       slot.pending = { ...slot.pending, ...patch };
@@ -928,17 +951,19 @@ export function createStore(config, { timers = true } = {}) {
     // State reported by real devices (native provider). Never echoed back as a command.
     applyRemote(update) {
       let any = false;
-      for (const [id, patch] of Object.entries(update.lights || {})) any = writeLight(id, patch, { remote: true }) || any;
-      for (const [id, patch] of Object.entries(update.acs || {})) any = writeAC(id, patch, { remote: true }) || any;
+      for (const [id, patch] of Object.entries(update.lights || {})) any = writeLight(id, filterOptimistic('light', id, patch), { remote: true }) || any;
+      for (const [id, patch] of Object.entries(update.acs || {})) any = writeAC(id, filterOptimistic('ac', id, patch), { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.cameras || {})) any = writeCamera(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.vacuums || {})) any = writeVacuum(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.tvs || {})) {
         // A TV that is off or out of reach shows nothing: what it last played is history.
-        const p = patch.on === false || patch.online === false ? { app: null, appId: null, title: null, playing: null, ...patch } : patch;
+        const held = filterOptimistic('tv', id, patch);
+        const p = held.on === false || held.online === false ? { app: null, appId: null, title: null, playing: null, ...held } : held;
         any = writeTV(id, p, { remote: true }) || any;
       }
       for (const [id, patch] of Object.entries(update.openings || {})) any = writeOpening(id, patch, { remote: true }) || any;
-      for (const [id, patch] of Object.entries(update.appliances || {})) {
+      for (const [id, rawPatch] of Object.entries(update.appliances || {})) {
+        const patch = filterOptimistic('appliance', id, rawPatch);
         if (state.appliances[id] && JSON.stringify(state.appliances[id]) !== JSON.stringify({ ...state.appliances[id], ...patch })) {
           Object.assign(state.appliances[id], patch); any = true;
         }
