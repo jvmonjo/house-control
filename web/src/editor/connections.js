@@ -23,7 +23,7 @@ const LOOK = {
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'), computer: t('Computers'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'), computer: t('Computers'), speaker: t('Speakers'),
 };
 // What a lamp can do, as the note after linking one names it.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };

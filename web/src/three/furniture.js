@@ -279,6 +279,87 @@ function applianceFront({ drum = false, handle = true } = {}) {
   return group(parts);
 }
 
+
+// What a playing speaker shows: a glowing ring, equalizer bars and notes
+// drifting up. The world animates them from the speaker's state; each part
+// has its own material so one speaker never lights another.
+function speakerFx(topY, color, radius = 0.09) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(radius, 0.006, 10, 40),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0, roughness: 0.4 }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = topY;
+  ring.name = 'speakerRing';
+  g.add(ring);
+  const sweep = new THREE.Mesh(
+    new THREE.TorusGeometry(radius, 0.009, 10, 24, 1.5),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: color, emissiveIntensity: 0, roughness: 0.3, transparent: true, opacity: 0 }),
+  );
+  sweep.rotation.x = Math.PI / 2;
+  sweep.position.y = topY;
+  sweep.name = 'speakerSweep';
+  g.add(sweep);
+  const bars = new THREE.Group();
+  bars.name = 'speakerBars';
+  for (let i = 0; i < 5; i += 1) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.016, 0.1, 0.016),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, transparent: true, opacity: 0 }),
+    );
+    bar.geometry.translate(0, 0.05, 0);
+    bar.position.set((i - 2) * 0.032, topY + 0.03, 0);
+    bar.name = 'speakerBar';
+    bars.add(bar);
+  }
+  g.add(bars);
+  const notes = new THREE.Group();
+  notes.name = 'speakerNotes';
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = color;
+  ctx.font = '52px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('♪', 32, 34);
+  const tex = new THREE.CanvasTexture(canvas);
+  for (let i = 0; i < 3; i += 1) {
+    const note = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false }));
+    note.scale.setScalar(0.09);
+    note.position.set((i - 1) * 0.09, topY + 0.16, 0);
+    note.userData.phase = i / 3;
+    note.name = 'speakerNote';
+    notes.add(note);
+  }
+  g.add(notes);
+  const light = new THREE.PointLight(color, 0, 1.6, 1.8);
+  light.position.y = topY + 0.12;
+  light.name = 'speakerLight';
+  g.add(light);
+  return g;
+}
+
+// The Echo Show screen when nothing is playing: a clock over a gradient.
+// While music plays the world swaps in the cover art texture.
+function speakerScreenTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320; canvas.height = 200;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 320, 200);
+  grad.addColorStop(0, '#1b3a5c'); grad.addColorStop(1, '#0e7490');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 320, 200);
+  ctx.fillStyle = '#fff';
+  ctx.font = '600 64px sans-serif';
+  ctx.textAlign = 'center';
+  const now = new Date();
+  ctx.fillText(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 160, 118);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const builders = {
   rug({ size = [2, 1.4], color = '#3b4a66' }) {
     const g = group(
@@ -1099,6 +1180,137 @@ const builders = {
     return g;
   },
 
+  // Google Nest Mini: a flattened fabric dome with the four colour dots.
+  nestMini({ color = '#d8d5cf' }) {
+    const g = new THREE.Group();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.085, 36, 20), mat(color, { rough: 1 }));
+    dome.scale.y = 0.42;
+    dome.position.y = 0.012;
+    g.add(dome);
+    g.add(at(cyl(0.07, 0.078, 0.014, mat('#b9b5ad', { rough: 0.7 })), 0, 0, 0));
+    ['#4285f4', '#ea4335', '#fbbc05', '#34a853'].forEach((c, i) => {
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.007, 16),
+        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 }));
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.set((i - 1.5) * 0.026, 0.048 - Math.abs(i - 1.5) * 0.004, 0);
+      dot.name = 'speakerDot'; dot.userData.phase = i;
+      g.add(dot);
+    });
+    g.add(speakerFx(0.055, '#4285f4', 0.075));
+    return g;
+  },
+
+  // Amazon Echo Dot: a fabric sphere on a flat base, cyan ring underneath.
+  echoDot({ color = '#3a4149' }) {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.082, 36, 24), mat(color, { rough: 1 }));
+    ball.position.y = 0.082;
+    g.add(ball);
+    g.add(at(cyl(0.062, 0.068, 0.016, mat('#22262c', { rough: 0.6 })), 0, 0, 0));
+    g.add(speakerFx(0.018, '#00caff', 0.066));
+    return g;
+  },
+
+  // Amazon Echo Show: a tilted screen on a wedge base; the screen shows
+  // the cover art while music plays.
+  echoShow({ color = '#2b2f36' }) {
+    const g = new THREE.Group();
+    const wedge = at(box(0.3, 0.05, 0.14, mat(color, { rough: 0.7 }), { r: 0.02 }), 0, 0, -0.01);
+    g.add(wedge);
+    const panel = new THREE.Group();
+    panel.position.set(0, 0.045, 0.02);
+    panel.rotation.x = -0.28;
+    panel.add(at(box(0.3, 0.19, 0.018, mat(color, { rough: 0.5 }), { r: 0.008 }), 0, 0, -0.01));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.17),
+      new THREE.MeshStandardMaterial({ map: speakerScreenTexture(), emissive: '#ffffff', emissiveIntensity: 0.55, emissiveMap: null, roughness: 0.35 }));
+    screen.material.emissiveMap = screen.material.map;
+    screen.position.set(0, 0.095, 0.001);
+    screen.name = 'speakerScreen';
+    panel.add(screen);
+    const cam = new THREE.Mesh(new THREE.CircleGeometry(0.004, 12), mat('#101216', { rough: 0.3 }));
+    cam.position.set(0, 0.182, 0.001);
+    panel.add(cam);
+    g.add(panel);
+    g.add(speakerFx(0.26, '#00caff', 0.1));
+    return g;
+  },
+
+  // Apple HomePod: a tapered mesh cylinder with a glowing top disc.
+  homepod({ color = '#e8e6e1' }) {
+    const g = new THREE.Group();
+    g.add(at(cyl(0.082, 0.09, 0.185, mat(color, { rough: 1 }), 40), 0, 0.004, 0));
+    g.add(at(cyl(0.088, 0.09, 0.008, mat(darker(color, 0.85), { rough: 0.8 }), 40), 0, 0, 0));
+    const swirl = document.createElement('canvas');
+    swirl.width = swirl.height = 128;
+    const sctx = swirl.getContext('2d');
+    const grad = sctx.createConicGradient(0, 64, 64);
+    grad.addColorStop(0, '#f472b6'); grad.addColorStop(0.3, '#a78bfa');
+    grad.addColorStop(0.55, '#38bdf8'); grad.addColorStop(0.8, '#fbbf24');
+    grad.addColorStop(1, '#f472b6');
+    sctx.fillStyle = grad; sctx.fillRect(0, 0, 128, 128);
+    const swirlTex = new THREE.CanvasTexture(swirl);
+    swirlTex.colorSpace = THREE.SRGBColorSpace;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.068, 36),
+      new THREE.MeshStandardMaterial({ map: swirlTex, emissive: '#ffffff', emissiveMap: swirlTex, emissiveIntensity: 0.12, roughness: 0.4 }));
+    top.rotation.x = -Math.PI / 2;
+    top.position.y = 0.19;
+    top.name = 'speakerTop';
+    g.add(top);
+    g.add(speakerFx(0.195, '#a78bfa', 0.07));
+    return g;
+  },
+
+  // LG-style soundbar: a long low bar, fabric front, little display.
+  soundbar({ width = 1.1, color = '#26292f' }) {
+    const g = new THREE.Group();
+    g.add(at(box(width, 0.065, 0.1, mat(color, { rough: 0.65 }), { r: 0.018 }), 0, 0.004, 0));
+    g.add(at(box(width - 0.06, 0.045, 0.012, mat('#17191d', { rough: 1 }), { r: 0.006 }), 0, 0.014, 0.048));
+    for (const sx of [-1, 1]) {
+      const cap = at(cyl(0.032, 0.032, 0.012, mat('#3a3e45', { rough: 0.5, metal: 0.4 }), 24), sx * (width / 2 - 0.03), 0.012, 0.05);
+      cap.rotation.x = Math.PI / 2;
+      g.add(cap);
+    }
+    const display = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.02),
+      new THREE.MeshStandardMaterial({ color: '#0b0d10', emissive: '#7dd3fc', emissiveIntensity: 0.5 }));
+    display.position.set(0, 0.038, 0.055);
+    display.name = 'speakerTop';
+    g.add(display);
+    for (let i = 0; i < 7; i += 1) {
+      const led = new THREE.Mesh(new THREE.CircleGeometry(0.004, 12),
+        new THREE.MeshStandardMaterial({ color: '#7dd3fc', emissive: '#38bdf8', emissiveIntensity: 0.15 }));
+      led.position.set((i - 3) * 0.035, 0.06, 0.052);
+      led.name = 'speakerDot'; led.userData.phase = i;
+      g.add(led);
+    }
+    g.add(speakerFx(0.085, '#e60012', Math.min(0.3, width / 4)));
+    return g;
+  },
+
+  // Original Google Home: a tall truncated cone, white top with the four
+  // colour dots, grey fabric base.
+  googleHome({ color = '#8a8d91' }) {
+    const g = new THREE.Group();
+    // Fabric base, wider at the bottom, with a slight waist.
+    g.add(at(cyl(0.052, 0.068, 0.085, mat(color, { rough: 1 }), 40), 0, 0, 0));
+    // White top, sloping in to a flat face.
+    g.add(at(cyl(0.042, 0.053, 0.055, mat('#f2f1ed', { rough: 0.45 }), 40), 0, 0.082, 0));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.042, 36), mat('#f7f6f3', { rough: 0.4 }));
+    face.rotation.x = -Math.PI / 2;
+    face.position.y = 0.1375;
+    face.name = 'speakerTop';
+    g.add(face);
+    ['#4285f4', '#ea4335', '#fbbc05', '#34a853'].forEach((c, i) => {
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 16),
+        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.set((i - 1.5) * 0.02, 0.1385, 0);
+      dot.name = 'speakerDot'; dot.userData.phase = i;
+      g.add(dot);
+    });
+    g.add(speakerFx(0.145, '#4285f4', 0.05));
+    return g;
+  },
+
 };
 
 export const FURNITURE_TYPES = Object.keys(builders);
@@ -1152,6 +1364,12 @@ export function footprint(item) {
     case 'macbook': return [0.33, 0.24];
     case 'pc': return [0.85, 0.45];
     case 'mirror': return [0.62, 0.52];
+    case 'nestMini': return [0.18, 0.18];
+    case 'googleHome': return [0.15, 0.15];
+    case 'echoDot': return [0.18, 0.18];
+    case 'echoShow': return [0.32, 0.18];
+    case 'homepod': return [0.19, 0.19];
+    case 'soundbar': return [w || 1.1, 0.12];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
@@ -1171,6 +1389,7 @@ export function buildFurniture(items) {
   const root = new THREE.Group();
   const wardrobes = [];
   const computerScreens = [];
+  const speakerParts = [];
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
@@ -1183,7 +1402,7 @@ export function buildFurniture(items) {
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;
     g.traverse((o) => {
-      if (o.isMesh) { o.castShadow = !flat && o.name !== 'mirrorGlass'; o.receiveShadow = o.name !== 'mirrorGlass'; }
+      if (o.isMesh) { const fx = o.name === 'mirrorGlass' || o.name.startsWith('speaker'); o.castShadow = !flat && !fx; o.receiveShadow = !fx; }
     });
     root.add(g);
     const screenParts = { id: item.id || null };
@@ -1196,6 +1415,18 @@ export function buildFurniture(items) {
       if (o.name === 'computerGlass') screenParts.glass = o.material;
     });
     if (screenParts.material) computerScreens.push(screenParts);
+    const sp = { id: item.id || null, bars: [], notes: [], dots: [] };
+    g.traverse((o) => {
+      if (o.name === 'speakerRing') sp.ring = o.material;
+      if (o.name === 'speakerBar') sp.bars.push(o);
+      if (o.name === 'speakerNote') sp.notes.push(o);
+      if (o.name === 'speakerLight') sp.light = o;
+      if (o.name === 'speakerScreen') sp.screen = o.material;
+      if (o.name === 'speakerTop') { sp.top = o.material; sp.topMesh = o; }
+      if (o.name === 'speakerDot') sp.dots.push(o);
+      if (o.name === 'speakerSweep') sp.sweep = o;
+    });
+    if (sp.ring) speakerParts.push(sp);
     if (item.type === 'builtInWardrobe') {
       const rot = THREE.MathUtils.degToRad(item.rot || 0);
       wardrobes.push({
@@ -1216,6 +1447,7 @@ export function buildFurniture(items) {
   // The camera looks from (dx, dz), a horizontal unit vector, as in house.js.
   // The first call sets each wardrobe at once, without animating.
   root.userData.computerScreens = computerScreens;
+  root.userData.speakerParts = speakerParts;
   root.userData.cutawayView = (dx, dz) => {
     for (const w of wardrobes) {
       const facing = w.back[0] * dx + w.back[1] * dz;

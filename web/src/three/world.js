@@ -139,14 +139,15 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // opens its details with a zoom, like a TV.
   const computerHits = [];
   for (const item of config.furniture || []) {
-    if (!['macbook', 'pc'].includes(item.type) || !item.id || !item.pos) continue;
+    const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(item.type);
+    if ((!['macbook', 'pc'].includes(item.type) && !speaker) || !item.id || !item.pos) continue;
     const cfg = { id: item.id, level: item.level };
     const hit = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 0.9, 0.9),
+      new THREE.BoxGeometry(speaker ? 0.7 : 1.1, 0.9, 0.9),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     );
-    hit.position.set(item.pos[0], (item.y ?? 0.76) + 0.2, item.pos[1]);
-    hit.userData = { kind: 'appliance', id: cfg.id, level: cfg.level };
+    hit.position.set(item.pos[0], (item.y ?? (speaker ? 0 : 0.76)) + 0.2, item.pos[1]);
+    hit.userData = { kind: speaker ? 'speaker' : 'appliance', id: cfg.id, level: cfg.level };
     floors.get(cfg.level)?.group.add(hit);
     computerHits.push(hit);
   }
@@ -289,7 +290,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(p.x + out.x * 1.5, y + 1.1, p.z + out.z * 1.5), new THREE.Vector3(3.8, 2.6, 3.8));
       fill = 0.9;
-    } else if (f?.kind === 'appliance') {
+    } else if (f?.kind === 'appliance' || f?.kind === 'speaker') {
       const hit = computerHits.find((h) => h.userData.id === f.id);
       const p = hit ? hit.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(center.x, y + 1, center.z);
       box = new THREE.Box3().setFromCenterAndSize(
@@ -734,6 +735,65 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
         if (on) ambient = true;
       }
     }
+    // A playing speaker glows, its equalizer dances and notes drift up;
+    // an Echo Show swaps its clock for the cover art.
+    for (const { furniture } of floors.values()) {
+      for (const sp of furniture.userData.speakerParts || []) {
+        const st = sp.id ? store.state.speakers?.[sp.id] : null;
+        const playing = st?.playing === 'playing';
+        const paused = st?.playing === 'paused';
+        const pulse = 0.5 + 0.5 * Math.sin(now / 300);
+        if (sp.ring) sp.ring.emissiveIntensity = playing ? 0.9 + 0.9 * pulse : paused ? 0.35 : 0;
+        if (sp.top) sp.top.emissiveIntensity = playing ? 0.7 + 0.6 * pulse : paused ? 0.3 : 0.12;
+        // Per-brand light play: Google dots chase in sequence, the Echo
+        // ring sweeps round, the HomePod top swirls, soundbar LEDs dance.
+        for (const dot of sp.dots || []) {
+          const chase = 0.5 + 0.5 * Math.sin(now / 220 - (dot.userData.phase || 0) * 1.1);
+          dot.material.emissiveIntensity = playing ? 0.4 + 2.2 * chase * chase : paused ? 0.5 : 0.18;
+          const sc = playing ? 1 + 0.45 * chase : 1;
+          dot.scale.setScalar(sc);
+        }
+        if (sp.sweep) {
+          sp.sweep.material.opacity = playing ? 0.95 : 0;
+          sp.sweep.material.emissiveIntensity = playing ? 2.4 : 0;
+          if (playing) sp.sweep.rotation.z = -now / 420;
+        }
+        if (sp.topMesh && playing) sp.topMesh.rotation.z = now / 900;
+        if (sp.light) sp.light.intensity = playing ? 0.3 + 0.5 * pulse : 0;
+        sp.bars.forEach((bar, i) => {
+          bar.material.opacity = playing ? 0.95 : 0;
+          bar.scale.y = playing ? 0.35 + 0.65 * Math.abs(Math.sin(now / 240 + i * 1.3)) : 0.1;
+        });
+        for (const note of sp.notes) {
+          const t = ((now / 2600) + note.userData.phase) % 1;
+          note.material.opacity = playing ? Math.sin(t * Math.PI) * 0.9 : 0;
+          note.position.y += 0; // base kept below via userData
+          if (note.userData.baseY === undefined) note.userData.baseY = note.position.y;
+          note.position.y = note.userData.baseY + t * 0.35;
+          note.position.x = (note.userData.phase - 1 / 3) * 0.27 + Math.sin(now / 500 + note.userData.phase * 6) * 0.02;
+        }
+        if (sp.screen) {
+          const art = playing || paused ? st?.art : null;
+          if (art && sp.screen.userData.artUrl !== art) {
+            sp.screen.userData.artUrl = art;
+            new THREE.TextureLoader().load(art, (tex) => {
+              tex.colorSpace = THREE.SRGBColorSpace;
+              if (sp.screen.userData.artUrl === art) {
+                sp.screen.map = tex; sp.screen.emissiveMap = tex; sp.screen.needsUpdate = true;
+              }
+            }, undefined, () => { sp.screen.userData.artUrl = null; });
+          } else if (!art && sp.screen.userData.artUrl) {
+            sp.screen.userData.artUrl = null;
+            sp.screen.map = sp.screen.userData.clock || sp.screen.map;
+            sp.screen.emissiveMap = sp.screen.map;
+            sp.screen.needsUpdate = true;
+          }
+          if (!sp.screen.userData.clock) sp.screen.userData.clock = sp.screen.map;
+          sp.screen.emissiveIntensity = playing || paused ? 0.85 : 0.55;
+        }
+        if (playing) ambient = true;
+      }
+    }
     for (const unit of lights.values()) if (unit.animating && unit.group.visible) ambient = true;
     if (christmas?.animating) {
       christmas.update(dt);
@@ -881,7 +941,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       else rig.pan.copy(home.pan);
       rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
         : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id)) : home.az, rig.goal.az);
-      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'opening' ? 38 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : next?.kind === 'appliance' ? 34 : home.el;
+      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'opening' ? 38 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : (next?.kind === 'appliance' || next?.kind === 'speaker') ? 34 : home.el;
       for (const [id, unit] of cameras) unit.showCone(next?.kind === 'camera' && next.id === id);
       frameGoal();
       reportView();
@@ -980,6 +1040,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
     if (t.kind === 'appliance') return (config.appliances || []).find((a) => a.id === t.id)?.level;
+    if (t.kind === 'speaker') return (config.speakers || []).find((a) => a.id === t.id)?.level;
     return t.kind === 'opening' ? (config.openings || []).find((o) => o.id === t.id)?.level
       : (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
   }

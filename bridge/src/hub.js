@@ -152,9 +152,10 @@ export function createHub({
           item = { ...item, id: `${item.id}${n}` };
         }
         seenFurnitureIds.add(item.id);
-        if (item.smart !== true && !['macbook', 'pc'].includes(item.type)) continue;
+        const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(item.type);
+        if (item.smart !== true && !['macbook', 'pc'].includes(item.type) && !speaker) continue;
         if (item.link?.service && item.link?.id) {
-          links.set(item.id, { kind: 'appliance', service: item.link.service, id: item.link.id, sensor: null });
+          links.set(item.id, { kind: speaker ? 'speaker' : 'appliance', service: item.link.service, id: item.link.id, sensor: null });
           if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
         }
       }
@@ -258,6 +259,7 @@ export function createHub({
       tvFeatures: {},
       openings: {},
       appliances: {},
+      speakers: {},
     };
 
     for (const [appId, link] of links.entries()) {
@@ -325,6 +327,11 @@ export function createHub({
       } else if (link.kind === 'vacuum' && reading) {
         out.vacuums[appId] = { ...(reading.vacuum || {}), online: reading.online !== false };
         if (reading.vacuumFeatures) out.vacuumFeatures[appId] = reading.vacuumFeatures;
+      } else if (link.kind === 'speaker') {
+        // Unknown until its service answers; never a guessed idle.
+        out.speakers[appId] = reading?.speaker
+          ? { ...reading.speaker, known: reading.online !== false && reading.speaker.known !== false, online: reading.online !== false }
+          : { known: false, online: reading ? reading.online !== false : true, playing: null };
       } else if (link.kind === 'appliance' && reading) {
         out.appliances[appId] = {
           on: reading.online !== false && reading.light?.on === true,

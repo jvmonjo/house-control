@@ -189,7 +189,7 @@ test('homeassistant: url normalization, device mapping, reading, and calls', () 
     state: 'idle',
     attributes: { device_class: 'speaker' },
   });
-  assert.equal(speakerDev, null);
+  assert.equal(speakerDev.kind, 'speaker');
 
   const lightRead = mapHomeAssistantReading({
     entity_id: 'light.salon',

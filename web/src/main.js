@@ -126,7 +126,7 @@ async function boot() {
       onPick(target) {
         if (!target) return;
         if (target.kind === 'light') { haptic('light'); store.toggleLight(target.id); }
-        else if (['ac', 'camera', 'vacuum', 'tv', 'opening', 'appliance'].includes(target.kind)) panel.openSheet(target);
+        else if (['ac', 'camera', 'vacuum', 'tv', 'opening', 'appliance', 'speaker'].includes(target.kind)) panel.openSheet(target);
         else if (target.kind === 'room') panel.selectRoom(target.id);
       },
     });

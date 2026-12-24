@@ -61,6 +61,7 @@ const FURNITURE_LABEL = {
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
   rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
   crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'), mirror: t('Standing mirror'),
+  nestMini: t('Google Nest Mini'), googleHome: t('Google Home'), echoDot: t('Amazon Echo Dot'), echoShow: t('Amazon Echo Show'), homepod: t('Apple HomePod'), soundbar: t('Soundbar'),
 };
 
 // The furniture catalogue, grouped so the type picker is not one long drawer.
@@ -69,6 +70,7 @@ const FURNITURE_GROUPS = [
   ['Dining and kitchen', ['diningSet', 'kitchen', 'island', 'fridge']],
   ['Appliances', ['washer', 'dryer', 'dishwasher', 'oven', 'microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater']],
   ['Computers', ['macbook', 'pc', 'desk']],
+  ['Speakers', ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar']],
   ['Bedroom', ['bed', 'nightstand', 'dresser', 'wardrobe', 'builtInWardrobe', 'crib', 'mirror']],
   ['Bathroom', ['bathtub', 'shower', 'toilet', 'bidet', 'vanity']],
   ['Storage and hall', ['bookshelf', 'shoeCabinet', 'bench']],
@@ -2431,6 +2433,18 @@ export async function bootEditor(root) {
           }),
           h('p.note', t('On a desk the height is about 0.76 m, on a dresser about 0.84 m. Link it to a computer found on the network to see whether it is awake.'))));
         nodes.push(links.deviceSection(item, 'computer', linkHooks));
+      }
+      if (['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(item.type)) {
+        if (!item.id) item.id = uniqueId(item.type);
+        nodes.push(section(t('Speaker'),
+          bind(t('Name'), text(), prop(item, 'name', '')),
+          bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }),
+          bind(t('Height above floor, m'), number(0.05), {
+            get: () => item.y ?? 0,
+            set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
+          }),
+          h('p.note', t('On a counter or sideboard the height is about 0.9 m; a soundbar under the TV about 0.45 m. Link it to a speaker from Home Assistant to see and control what is playing.'))));
+        nodes.push(links.deviceSection(item, 'speaker', linkHooks));
       }
       if (item.type === 'kitchen') {
         const slot = (type, labelText) => {

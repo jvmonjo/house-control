@@ -18,6 +18,7 @@ import { confirmBulkAction, bulkConfirmKind, controlsHiddenFromStorage, controls
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
 import { openingTile, openingSheet, openingStatus, openingName, OPENING_COLOR } from './opening.js';
+import { speakerTile, speakerSheet, speakerStatus, SPEAKER_COLOR } from './speaker.js';
 
 // t() knows the language when this module loads, so the labels are translated once, here.
 const MODE_LABEL = { cool: tc('ac mode', 'Cool'), heat: tc('ac mode', 'Heat'), dry: tc('ac mode', 'Dry'), fan: tc('ac mode', 'Fan'), auto: tc('ac mode', 'Auto') };
@@ -501,6 +502,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       roomLabel: () => (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : ''),
     }));
   }
+  for (const cfg of config.speakers || []) {
+    tiles.set(cfg.id, speakerTile({
+      store, cfg,
+      open: () => openSheet({ kind: 'speaker', id: cfg.id }),
+      roomLabel: () => (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : ''),
+    }));
+  }
   for (const cfg of config.lights) tiles.set(cfg.id, lightTile(cfg));
   for (const cfg of config.appliances || []) tiles.set(cfg.id, applianceTile(cfg));
   for (const cfg of config.openings || []) {
@@ -538,6 +546,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
         devices.filter((t) => t.kind === 'light').forEach(add);
         devices.filter((t) => t.kind === 'opening').forEach(add);
         devices.filter((t) => t.kind === 'appliance').forEach(add);
+        devices.filter((t) => t.kind === 'speaker').forEach(add);
       }
       if (multiLevel && ui.room === 'all' && nodes.length > before) nodes.splice(before, 0, h('div.level-label', level.name));
     }
@@ -573,7 +582,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
   function openSheet(target) {
     sheetView?.dispose?.();
     ui.sheet = target;
-    sheetView = target.kind === 'appliance' ? applianceSheet(target.id)
+    sheetView = target.kind === 'speaker' ? speakerSheet({ store, id: target.id, head: sheetHead, roomName: roomName.get(store.speakerCfg.get(target.id)?.room) })
+      : target.kind === 'appliance' ? applianceSheet(target.id)
       : target.kind === 'opening' ? openingSheet({ store, id: target.id, head: sheetHead })
       : target.kind === 'ac' ? acSheet(target.id)
       : target.kind === 'tv' ? tvSheet({ store, id: target.id, head: sheetHead, toast: (text) => api.toast(text) })
@@ -593,7 +603,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     hideTooltip();
     update();
     fitSheet();
-    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'opening' || target.kind === 'appliance' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'opening' || target.kind === 'appliance' || target.kind === 'speaker' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
     feeds.refreshPreviews?.();
   }
 
@@ -934,6 +944,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       const s = state.lights[hit.id];
       name = cfg.name; status = lightStatus(cfg, s); on = s.on;
       color = cfg.outlet ? OUTLET_ON : cfg.festive ? (PALETTE_COLORS[s.palette] || PALETTE_COLORS.warm)[0] : css(lightColor(s, tmp));
+    } else if (hit.kind === 'speaker') {
+      const cfg = (config.speakers || []).find((a) => a.id === hit.id) || { name: hit.id };
+      const s = state.speakers[hit.id] || {};
+      name = cfg.name; status = speakerStatus(s); on = s.playing === 'playing'; color = SPEAKER_COLOR;
     } else if (hit.kind === 'appliance') {
       const cfg = (config.appliances || []).find((a) => a.id === hit.id) || { name: hit.id };
       const s = state.appliances[hit.id] || {};
