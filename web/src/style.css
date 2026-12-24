@@ -1827,3 +1827,10 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
 .speaker-controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 14px; }
 .speaker-play { width: 58px; height: 58px; display: grid; place-items: center; }
 .speaker-play.on { background: #38bdf8; color: #fff; box-shadow: 0 0 22px -4px #38bdf8; }
+
+.weather-chip {
+  position: fixed; left: 14px; bottom: calc(var(--panel-h, 180px) + 14px); z-index: 30;
+  padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: #eef3fb; background: rgba(16, 22, 38, 0.72); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.14); pointer-events: none;
+}

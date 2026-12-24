@@ -1332,5 +1332,15 @@
   "On a counter or sideboard the height is about 0.9 m; a soundbar under the TV about 0.45 m. Link it to a speaker from Home Assistant to see and control what is playing.": "Damunt d'un banc o aparador l'alçada és d'uns 0,9 m; una barra de so sota la TV, d'uns 0,45 m. Enllaça'l a un altaveu de Home Assistant per veure i controlar el que sona.",
   "Google Home": "Google Home",
   "Add a smart speaker": "Afegeix un altaveu intel·ligent",
-  "Add a computer": "Afegeix un ordinador"
+  "Add a computer": "Afegeix un ordinador",
+  "Daylight by time of day": "Llum segons l'hora",
+  "Real weather": "Temps real",
+  "Partly cloudy": "Parcialment ennuvolat",
+  "Cloudy": "Ennuvolat",
+  "Fog": "Boira",
+  "Drizzle": "Plugim",
+  "Rain": "Pluja",
+  "Snow": "Neu",
+  "Thunderstorm": "Tempesta",
+  "Wind": "Vent"
 }
