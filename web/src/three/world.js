@@ -138,10 +138,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // Invisible tap targets over linked computers, so touching the model
   // opens its details with a zoom, like a TV.
   const computerHits = [];
-  for (const cfg of config.appliances || []) {
-    if (!['macbook', 'pc'].includes(cfg.type)) continue;
-    const item = (config.furniture || []).find((f) => f.id === cfg.id);
-    if (!item?.pos) continue;
+  for (const item of config.furniture || []) {
+    if (!['macbook', 'pc'].includes(item.type) || !item.id || !item.pos) continue;
+    const cfg = { id: item.id, level: item.level };
     const hit = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 0.9, 0.9),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
@@ -474,10 +473,22 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(hitTargets, false);
-    if (!hits.length) return null;
     // Devices win over the floor they stand on.
     const device = hits.find((h) => h.object.userData.kind !== 'room');
-    return (device || hits[0]).object.userData;
+    if (device) return device.object.userData;
+    // A small computer on furniture is easy to miss with a finger: accept
+    // a tap near its projected centre too.
+    let best = null;
+    for (const hit of computerHits) {
+      if (hit.userData.level !== level.id) continue;
+      const p = hit.getWorldPosition(new THREE.Vector3()).project(camera);
+      const dx = (p.x * 0.5 + 0.5) * r.width - (ev.clientX - r.left);
+      const dy = (-p.y * 0.5 + 0.5) * r.height - (ev.clientY - r.top);
+      const d = Math.hypot(dx, dy);
+      if (d < 70 && (!best || d < best.d)) best = { d, data: hit.userData };
+    }
+    if (best) return best.data;
+    return hits.length ? hits[0].object.userData : null;
   }
 
   function unitOf(t) {
