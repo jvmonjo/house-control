@@ -1310,5 +1310,13 @@
   "Nothing to pair: pick a MacBook or PC model on the plan and link it to one of these computers. Its card then shows whether it is awake. A sleeping Mac may still answer, so this is presence, not use.": "Res a emparellar: tria un model MacBook o PC al plànol i enllaça'l a un d'aquests ordinadors. La seua targeta mostrarà si està despert. Un Mac en repòs pot respondre igualment: és presència, no ús.",
   "Awake": "Despert",
   "Off or asleep": "Apagat o en repòs",
-  "Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.": "Presència a la xarxa local: despert vol dir que respon al descobriment o a un sondeig. Un ordinador en repòs pot respondre igualment."
+  "Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.": "Presència a la xarxa local: despert vol dir que respon al descobriment o a un sondeig. Un ordinador en repòs pot respondre igualment.",
+  "Living room": "Saló",
+  "Dining and kitchen": "Menjador i cuina",
+  "Appliances": "Electrodomèstics",
+  "Bedroom": "Dormitori",
+  "Bathroom": "Bany",
+  "Storage and hall": "Emmagatzematge i rebedor",
+  "Outdoor": "Exterior",
+  "Structure": "Estructura"
 }

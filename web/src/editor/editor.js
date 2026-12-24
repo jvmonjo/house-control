@@ -62,6 +62,19 @@ const FURNITURE_LABEL = {
   rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
   crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'),
 };
+
+// The furniture catalogue, grouped so the type picker is not one long drawer.
+const FURNITURE_GROUPS = [
+  ['Living room', ['sofa', 'sofaChaiseLeft', 'sofaChaiseRight', 'armchair', 'coffeeTable', 'sideboard', 'tv', 'rug', 'fireplace', 'plant']],
+  ['Dining and kitchen', ['diningSet', 'kitchen', 'island', 'fridge']],
+  ['Appliances', ['washer', 'dryer', 'dishwasher', 'oven', 'microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater']],
+  ['Computers', ['macbook', 'pc', 'desk']],
+  ['Bedroom', ['bed', 'nightstand', 'dresser', 'wardrobe', 'builtInWardrobe', 'crib']],
+  ['Bathroom', ['bathtub', 'shower', 'toilet', 'bidet', 'vanity']],
+  ['Storage and hall', ['bookshelf', 'shoeCabinet', 'bench']],
+  ['Outdoor', ['outdoorSet', 'sunLounger', 'rattanEggChair', 'rattanPouf', 'rattanSideTable']],
+  ['Structure', ['stairs']],
+];
 const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),
   table: tc('icon', 'Table'), bed: tc('icon', 'Bed'), tv: tc('icon', 'TV'), power: tc('icon', 'Power'), sparkles: tc('icon', 'Sparkles'),
@@ -1909,6 +1922,8 @@ export async function bootEditor(root) {
   };
   const text = () => h('input', { type: 'text', spellcheck: 'false' });
   const choice = (options) => h('select', options.map((o) => (Array.isArray(o) ? h('option', { value: o[0] }, o[1]) : h('option', { value: o }, o))));
+  const groupedChoice = (groups) => h('select', groups.map(([name, options]) => h('optgroup', { label: name },
+    options.map((o) => h('option', { value: o[0] }, o[1])))));
 
   const prop = (obj, key, fallback) => ({ get: () => obj[key] ?? fallback, set: (v) => { obj[key] = v; } });
   const at = (obj, key, i) => ({ get: () => obj[key][i], set: (v) => { obj[key][i] = v; } });
@@ -2365,7 +2380,8 @@ export async function bootEditor(root) {
           } }, icon('tv', 14), t('Make it a smart TV'))));
       }
       nodes.push(section(t('Furniture'),
-        bind(t('Type'), choice(labelled(FURNITURE_TYPES, FURNITURE_LABEL)), { ...prop(item, 'type'), event: 'change' }),
+        bind(t('Type'), groupedChoice(FURNITURE_GROUPS.map(([name, types]) => [t(name),
+          labelled(types.filter((type) => FURNITURE_TYPES.includes(type)), FURNITURE_LABEL)])), { ...prop(item, 'type'), event: 'change' }),
         row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
         row(bind(t('Rotation, °'), number(15), { ...prop(item, 'rot', 0), parse: parseNum }),
           bind(item.type === 'bathtub' ? t('Length, m') : t('Width, m'), number(0.1), { ...optional(item, 'width'), parse: optNum })),
