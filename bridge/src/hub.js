@@ -61,6 +61,23 @@ export function createHub({
   let directCameras = new Map();
   // Serial command queue per device key
   const commandQueues = new Map();
+  // Commanded state, held against stale readings: a platform cache can
+  // keep reporting the old value for a while after a switch, which made
+  // a lamp flip back on in the model seconds after switching it off.
+  // Until a reading agrees (or 90s pass), the commanded value wins.
+  const commanded = new Map(); // appId -> { patch, until }
+  const holdCommanded = (appId, reading) => {
+    const held = commanded.get(appId);
+    if (!held || !reading) return reading;
+    if (Date.now() > held.until) { commanded.delete(appId); return reading; }
+    const section = reading.light ? 'light' : reading.ac ? 'ac' : null;
+    if (!section) return reading;
+    const current = reading[section];
+    const patch = { ...held.patch };
+    for (const key of Object.keys(patch)) if (current[key] === patch[key]) delete patch[key];
+    if (!Object.keys(patch).length) { commanded.delete(appId); return reading; }
+    return { ...reading, [section]: { ...current, ...patch } };
+  };
 
   async function init() {
     await Promise.all(serviceList.map((s) => s.init?.()));
@@ -244,7 +261,7 @@ export function createHub({
     };
 
     for (const [appId, link] of links.entries()) {
-      const reading = link.service ? readings[link.service]?.[link.id] : null;
+      const reading = holdCommanded(appId, link.service ? readings[link.service]?.[link.id] : null);
       if (link.kind === 'tv' && (reading || link.systems)) {
         const sysList = link.systems || [{ service: link.service, id: link.id }];
         const parts = sysList.map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
@@ -497,6 +514,9 @@ export function createHub({
     const run = prev.catch(() => {}).then(async () => {
       try {
         await svc.send(link.kind === 'appliance' ? 'light' : link.kind, link.id, message.patch || {}, message.state || {});
+        if (message.patch && Object.keys(message.patch).length) {
+          commanded.set(appId, { patch: { ...message.patch }, until: Date.now() + 90_000 });
+        }
         return { ok: true };
       } catch (err) {
         scheduleRefresh();
