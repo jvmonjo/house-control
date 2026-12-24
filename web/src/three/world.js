@@ -485,7 +485,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const dx = (p.x * 0.5 + 0.5) * r.width - (ev.clientX - r.left);
       const dy = (-p.y * 0.5 + 0.5) * r.height - (ev.clientY - r.top);
       const d = Math.hypot(dx, dy);
-      if (d < 70 && (!best || d < best.d)) best = { d, data: hit.userData };
+      if (d < 34 && (!best || d < best.d)) best = { d, data: hit.userData };
     }
     if (best) return best.data;
     return hits.length ? hits[0].object.userData : null;
