@@ -123,8 +123,19 @@ export function createHub({
 
       // Smart appliances are furniture (microwave, coffee maker, water
       // heater) with an id and a switch link; unlinked ones are simulated.
-      for (const item of Array.isArray(plan.furniture) ? plan.furniture : []) {
-        if (!item?.id || (item.smart !== true && !['macbook', 'pc'].includes(item.type))) continue;
+      const seenFurnitureIds = new Set();
+      for (const rawItem of Array.isArray(plan.furniture) ? plan.furniture : []) {
+        if (!rawItem?.id) continue;
+        // Same healing as the web config: duplicate ids (two "macbook")
+        // get suffixed in plan order so each model keeps its own link.
+        let item = rawItem;
+        if (seenFurnitureIds.has(item.id)) {
+          let n = 2;
+          while (seenFurnitureIds.has(`${item.id}${n}`)) n += 1;
+          item = { ...item, id: `${item.id}${n}` };
+        }
+        seenFurnitureIds.add(item.id);
+        if (item.smart !== true && !['macbook', 'pc'].includes(item.type)) continue;
         if (item.link?.service && item.link?.id) {
           links.set(item.id, { kind: 'appliance', service: item.link.service, id: item.link.id, sensor: null });
           if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
