@@ -76,5 +76,5 @@ test('duplicate opening ids do not drop a railing (Veramar terrace)', async () =
   // Normalize suffixes duplicate opening ids instead of colliding.
   assert.match(config, /openingIds\.has\(id\)/);
   // The editor's uniqueId counts openings, so it stops minting duplicates.
-  assert.match(editor, /\.\.\.\(doc\.openings \|\| \[\]\)\]\.map\(\(x\) => x\.id\)/);
+  assert.match(editor, /\.\.\.\(doc\.openings \|\| \[\]\), \.\.\.\(doc\.furniture \|\| \[\]\)\]\.map\(\(x\) => x\.id\)/);
 });

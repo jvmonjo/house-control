@@ -383,7 +383,16 @@ export function normalize(raw) {
   // A TV cabinet the editor keeps under a TV for older apps (`device` names the TV) is drawn
   // by the TV itself.
   const tvIds = new Set(tvs.map((v) => v.id));
+  // Two computers added before ids were checked against furniture share
+  // the id "macbook": heal duplicates so each model is its own device.
+  const seenFurnitureIds = new Set();
   const furniture = (raw.furniture || []).filter((f) => !(f.type === 'tv' && tvIds.has(f.device))).map((f, i) => {
+    if (f.id && seenFurnitureIds.has(f.id)) {
+      let n = 2;
+      while (seenFurnitureIds.has(`${f.id}${n}`)) n += 1;
+      f = { ...f, id: `${f.id}${n}` };
+    }
+    if (f.id) seenFurnitureIds.add(f.id);
     const level = levelOf(f, (floor) => t('Furniture #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
     // Stairs climb to the floor above unless told otherwise.
     const H = levels.find((l) => l.id === level).wallHeight;
