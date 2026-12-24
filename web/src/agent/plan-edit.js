@@ -382,7 +382,7 @@ export const FURNITURE_GUIDE = {
   vanity: 'bathroom vanity with basin and mirror; option width',
   bathtub: 'bathtub; option width (its length, default 1.7)',
   toilet: 'toilet',
-  desk: 'desk; option width',
+  desk: 'desk with chair; options width, screen (false hides monitor), chairType normal|office',
   wardrobe: 'wardrobe; options width, height',
   builtInWardrobe: 'built-in wardrobe flush with the wall, floor to ceiling; options width, height (default 2.6), depth (default 0.6), doors, style hinged|sliding, color',
   bookshelf: 'open bookshelf with books; options width, height',
@@ -406,6 +406,8 @@ export const FURNITURE_GUIDE = {
   waterHeater: 'wall-mounted electric water heater (termo); hang with y around 1.2; option smart (glowing ring and display), color',
   microwave: 'microwave; place on a kitchen counter with y around 0.9; option smart',
   coffeeMaker: 'capsule (Nespresso-style) coffee maker; place on a kitchen counter with y around 0.9; option smart',
+  macbook: 'open MacBook laptop; place on a desk with y around 0.76',
+  pc: 'desktop PC with tower, monitor, keyboard and mouse; place on a desk with y around 0.76',
   coffeeMakerAuto: 'bean-to-cup superautomatic coffee machine; place on a kitchen counter with y around 0.9; option smart',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',
 };
