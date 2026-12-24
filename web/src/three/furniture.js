@@ -1,6 +1,7 @@
 // Procedural furniture library. Every builder returns a Group standing on y = 0,
 // centred on its footprint and facing +z; the plan's "rot" turns it from there.
 import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { box, cyl, mat, at, rng } from './kit.js';
 
 const WOOD = '#a98459';
@@ -1063,6 +1064,41 @@ const builders = {
     }
     return g;
   },
+  // Cheval standing mirror: white frame on a trestle stand, tilted back,
+  // with a real planar reflection (Reflector) instead of fake glass.
+  mirror({ color = WHITE }) {
+    const frame = mat(color, { rough: 0.55 });
+    const g = new THREE.Group();
+    const panel = new THREE.Group();
+    panel.position.set(0, 0.95, 0);
+    panel.rotation.x = -0.09;
+    const W = 0.46, H = 1.5, T = 0.045;
+    panel.add(at(box(W, H, 0.035, frame, { r: 0.008 }), 0, -H / 2, -0.02));
+    const glass = new Reflector(new THREE.PlaneGeometry(W - 2 * T, H - 2 * T), {
+      clipBias: 0.003, textureWidth: 512, textureHeight: 1024, color: 0xb8c4cc,
+    });
+    glass.position.set(0, 0, 0.001);
+    glass.name = 'mirrorGlass';
+    panel.add(glass);
+    for (const sx of [-1, 1]) {
+      panel.add(at(box(T, H, 0.05, frame, { r: 0.006 }), sx * (W / 2 - T / 2), -H / 2, 0));
+    }
+    panel.add(at(box(W, T, 0.05, frame, { r: 0.006 }), 0, -T / 2, 0));
+    panel.add(at(box(W, T, 0.05, frame, { r: 0.006 }), 0, -H + T / 2, 0));
+    panel.position.y = 1.72;
+    g.add(panel);
+    for (const sx of [-1, 1]) {
+      g.add(at(box(0.04, 1.05, 0.04, frame, { r: 0.006 }), sx * 0.27, 0, -0.03));
+      const foot = at(box(0.045, 0.05, 0.52, frame, { r: 0.01 }), sx * 0.27, 0, 0);
+      g.add(foot);
+      const knob = cyl(0.018, 0.018, 0.03, mat(METAL, { rough: 0.35, metal: 0.7 }));
+      knob.rotation.z = Math.PI / 2;
+      g.add(at(knob, sx * 0.3, 0.95, -0.03));
+    }
+    g.add(at(box(0.58, 0.05, 0.04, frame, { r: 0.006 }), 0, 0.16, -0.03));
+    return g;
+  },
+
 };
 
 export const FURNITURE_TYPES = Object.keys(builders);
@@ -1115,6 +1151,7 @@ export function footprint(item) {
     case 'coffeeMakerAuto': return [0.27, 0.5];
     case 'macbook': return [0.33, 0.24];
     case 'pc': return [0.85, 0.45];
+    case 'mirror': return [0.62, 0.52];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
@@ -1146,7 +1183,7 @@ export function buildFurniture(items) {
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;
     g.traverse((o) => {
-      if (o.isMesh) { o.castShadow = !flat; o.receiveShadow = true; }
+      if (o.isMesh) { o.castShadow = !flat && o.name !== 'mirrorGlass'; o.receiveShadow = o.name !== 'mirrorGlass'; }
     });
     root.add(g);
     const screenParts = { id: item.id || null };
