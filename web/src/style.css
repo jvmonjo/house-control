@@ -664,7 +664,7 @@ html.bridge.split .card.controls-hidden .stage { width: 100%; }
 
 /* ---------- sheets ---------- */
 
-.sheet { padding: 0 20px 18px; }
+.sheet { padding: 16px 20px 18px; }
 /* Taller than the room under the model (a small phone, a folded Duo): the sheet scrolls.
    While it does (.scrolls, set by panel.js), a swipe that starts up or down on a slider or the
    colour pad scrolls it; one that starts sideways, or a tap, sets the value (dom.js). A sheet
@@ -904,6 +904,7 @@ html.ios .sheet > * { flex-shrink: 0; }
 .swatches input.color-picker::-webkit-color-swatch { border: none; border-radius: 7px; }
 .swatches input.color-picker::-moz-color-swatch { border: none; border-radius: 7px; }
 
+.readout-status { font-size: 28px; font-weight: 650; padding: 14px 2px 10px; }
 .sheet-note { margin-top: auto; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); display: flex; gap: 10px; align-items: center; }
 
 /* ---------- iPhone ---------- */
@@ -934,7 +935,7 @@ html.ios .round { width: 42px; height: 42px; }
 html.ios .power { width: 50px; height: 50px; }
 
 html.ios .panel { padding: 0 max(16px, calc(var(--safe-right) + 8px)) 0 max(16px, calc(var(--safe-left) + 8px)); }
-html.ios .sheet { padding: 0 max(20px, calc(var(--safe-right) + 10px)) calc(var(--safe-bottom) + 14px) max(20px, calc(var(--safe-left) + 10px)); }
+html.ios .sheet { padding: 16px max(20px, calc(var(--safe-right) + 10px)) calc(var(--safe-bottom) + 14px) max(20px, calc(var(--safe-left) + 10px)); }
 html.ios .scene { height: 68px; border-radius: 20px; font-size: 12.5px; }
 html.ios .room { height: 38px; padding: 0 15px; font-size: 14px; }
 html.ios .list-head { font-size: 13px; margin: 12px 4px 10px; }
