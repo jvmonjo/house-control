@@ -117,6 +117,7 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
         .sort((a, b) => a.name.localeCompare(b.name)),
     };
     for (const c of cache.list) hostById.set(c.id, c.detail);
+    console.log(`[computers] found ${cache.list.map((c) => `${c.name}@${c.detail}`).join(', ') || 'none'} (prefix ${lanPrefix || '?'})`);
     return cache.list;
   }
 
