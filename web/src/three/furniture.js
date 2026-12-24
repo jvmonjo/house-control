@@ -56,6 +56,31 @@ function chair(color = BLACK) {
   return group(...legs(0.42, 0.42, 0.44, m, 0.04, 0.015), at(box(0.44, 0.05, 0.44, m, { r: 0.02 }), 0, 0.42, 0), back);
 }
 
+// An office chair: five-star caster base, gas lift, armrests, high back.
+function officeChair(color = '#2b2e37') {
+  const m = mat(color, { rough: 0.75 });
+  const dark = mat(BLACK, { rough: 0.4, metal: 0.4 });
+  const g = group();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spoke = at(box(0.3, 0.025, 0.045, dark, { r: 0.01 }), Math.cos(a) * 0.15, 0.045, Math.sin(a) * 0.15);
+    spoke.rotation.y = -a;
+    g.add(spoke, at(cyl(0.028, 0.028, 0.02, dark, 12), Math.cos(a) * 0.29, 0.0, Math.sin(a) * 0.29));
+  }
+  const back = at(box(0.46, 0.62, 0.06, m, { r: 0.03 }), 0, 0.62, -0.24);
+  back.rotation.x = -0.09;
+  g.add(
+    at(cyl(0.026, 0.026, 0.34, mat(METAL, { rough: 0.25, metal: 0.9 }), 12), 0, 0.07, 0),
+    at(box(0.48, 0.07, 0.46, m, { r: 0.03 }), 0, 0.44, 0),
+    back,
+    at(box(0.05, 0.03, 0.3, dark, { r: 0.01 }), -0.27, 0.66, 0),
+    at(box(0.05, 0.03, 0.3, dark, { r: 0.01 }), 0.27, 0.66, 0),
+    at(box(0.03, 0.16, 0.03, dark), -0.27, 0.5, -0.1),
+    at(box(0.03, 0.16, 0.03, dark), 0.27, 0.5, -0.1),
+  );
+  return g;
+}
+
 function doorLines(width, height, y, z, count, material) {
   const out = [];
   for (let i = 1; i < count; i++) out.push(at(box(0.008, height, 0.006, material, { r: 0 }), -width / 2 + (width / count) * i, y, z));
@@ -430,16 +455,67 @@ const builders = {
     return group(at(box(0.38, 0.78, 0.17, c, { r: 0.03 }), 0, 0, -0.24), bowl, lid);
   },
 
-  desk({ width = 1.4 }) {
-    const c = chair('#2b2e37');
-    c.position.z = 0.5;
+  desk({ width = 1.4, screen = true, chairType = 'normal' }) {
+    const c = chairType === 'normal' ? chair('#2b2e37') : officeChair();
+    c.position.z = 0.52;
     c.rotation.y = Math.PI;
-    return group(
+    const parts = [
       at(box(width, 0.04, 0.65, mat(WOOD, { rough: 0.55 }), { r: 0.012 }), 0, 0.72, 0),
       ...legs(width, 0.65, 0.72, mat(BLACK), 0.06, 0.02),
-      at(box(0.56, 0.34, 0.025, mat(BLACK, { rough: 0.3 }), { r: 0.008 }), 0, 0.86, -0.18),
-      at(box(0.2, 0.1, 0.12, mat(BLACK), { r: 0.008 }), 0, 0.76, -0.18),
       c,
+    ];
+    if (screen !== false) {
+      parts.push(
+        at(box(0.56, 0.34, 0.025, mat(BLACK, { rough: 0.3 }), { r: 0.008 }), 0, 0.88, -0.18),
+        at(box(0.52, 0.3, 0.006, mat('#7fb2e5', { rough: 0.15, emissive: '#2c5f8a', emissiveIntensity: 0.55 }), { r: 0.004 }), 0, 0.9, -0.164),
+        at(box(0.2, 0.1, 0.12, mat(BLACK), { r: 0.008 }), 0, 0.76, -0.18),
+        at(box(0.42, 0.018, 0.15, mat('#23252c', { rough: 0.5 }), { r: 0.006 }), 0, 0.76, 0.08),
+      );
+    }
+    return group(...parts);
+  },
+
+  // A MacBook, open: aluminium base, keyboard, glowing screen with the
+  // notch. Sits on a desk with y around 0.76.
+  macbook() {
+    const alu = mat('#c8ccd2', { rough: 0.35, metal: 0.85 });
+    const lid = group(
+      at(box(0.325, 0.215, 0.008, alu, { r: 0.006 }), 0, 0, 0),
+      at(box(0.305, 0.195, 0.004, mat('#8fc3ee', { rough: 0.12, emissive: '#35648f', emissiveIntensity: 0.6 }), { r: 0.003 }), 0, 0.012, 0.005),
+      at(box(0.05, 0.012, 0.004, mat(BLACK), { r: 0.002 }), 0, 0.2, 0.005),
+    );
+    lid.position.set(0, 0.012, -0.105);
+    lid.rotation.x = -0.32;
+    return group(
+      at(box(0.325, 0.014, 0.225, alu, { r: 0.006 }), 0, 0, 0),
+      at(box(0.27, 0.004, 0.1, mat('#23252c', { rough: 0.6 }), { r: 0.003 }), 0, 0.014, -0.04),
+      at(box(0.11, 0.003, 0.07, mat('#b4b9c1', { rough: 0.4, metal: 0.6 }), { r: 0.003 }), 0, 0.014, 0.06),
+      lid,
+    );
+  },
+
+  // A desktop PC: tower with a glass side and glowing fans, monitor,
+  // keyboard and mouse. On a desk with y around 0.76.
+  pc() {
+    const dark = mat('#1d1f26', { rough: 0.4, metal: 0.3 });
+    const tower = group(
+      at(box(0.2, 0.44, 0.42, dark, { r: 0.012 }), 0, 0, 0),
+      at(box(0.006, 0.38, 0.36, mat('#3d4a63', { rough: 0.1, metal: 0.4, emissive: '#1d3a5f', emissiveIntensity: 0.35 }), { r: 0.004 }), 0.1, 0.03, 0),
+    );
+    for (let i = 0; i < 3; i++) {
+      const fan = at(cyl(0.045, 0.045, 0.008, mat('#67d7ff', { emissive: '#2aa8d8', emissiveIntensity: 0.9, rough: 0.3 }), 20), 0.104, 0.06 + i * 0.13, -0.12);
+      fan.rotation.z = Math.PI / 2;
+      tower.add(fan);
+    }
+    tower.position.set(0.42, 0, -0.02);
+    return group(
+      tower,
+      at(box(0.58, 0.36, 0.025, mat(BLACK, { rough: 0.3 }), { r: 0.008 }), -0.05, 0.14, -0.16),
+      at(box(0.54, 0.32, 0.006, mat('#93c8f2', { rough: 0.12, emissive: '#2c5f8a', emissiveIntensity: 0.55 }), { r: 0.004 }), -0.05, 0.16, -0.144),
+      at(box(0.05, 0.14, 0.04, dark, { r: 0.006 }), -0.05, 0, -0.16),
+      at(box(0.24, 0.015, 0.18, dark, { r: 0.006 }), -0.05, 0, -0.13),
+      at(box(0.44, 0.018, 0.15, mat('#23252c', { rough: 0.5 }), { r: 0.006 }), -0.05, 0, 0.1),
+      at(box(0.06, 0.03, 0.1, mat('#23252c', { rough: 0.4 }), { r: 0.014 }), 0.24, 0, 0.1),
     );
   },
 
@@ -956,6 +1032,8 @@ export function footprint(item) {
     case 'microwave': return [0.5, 0.38];
     case 'coffeeMaker': return [0.14, 0.5];
     case 'coffeeMakerAuto': return [0.27, 0.5];
+    case 'macbook': return [0.33, 0.24];
+    case 'pc': return [0.85, 0.45];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
@@ -981,7 +1059,7 @@ export function buildFurniture(items) {
       continue;
     }
     const g = make(item);
-    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25 }[item.type] || 0;
+    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25, macbook: 0.76, pc: 0.76 }[item.type] || 0;
     g.position.set(item.pos[0], item.y ?? defaultY, item.pos[1]);
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;

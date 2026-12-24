@@ -60,7 +60,7 @@ const FURNITURE_LABEL = {
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
   rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
-  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'),
+  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'),
 };
 const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),
@@ -2385,6 +2385,27 @@ export async function bootEditor(root) {
             parse: parseNum,
           }),
           h('p.note', t('Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.'))));
+      }
+      if (item.type === 'desk') {
+        nodes.push(section(t('Desk'),
+          bind(t('Screen'), h('input', { type: 'checkbox' }), {
+            get: () => item.screen !== false,
+            set: (v) => { if (v) delete item.screen; else item.screen = false; },
+            event: 'change',
+          }),
+          bind(t('Chair'), choice([['normal', t('Normal chair')], ['office', t('Office chair')]]), {
+            get: () => item.chairType || 'normal',
+            set: (v) => { if (v === 'normal') delete item.chairType; else item.chairType = v; },
+            event: 'change',
+          })));
+      }
+      if (item.type === 'macbook' || item.type === 'pc') {
+        nodes.push(section(t('Computer'),
+          bind(t('Height above floor, m'), number(0.05), {
+            get: () => item.y ?? 0.76,
+            set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
+          }),
+          h('p.note', t('On a desk the height is about 0.76 m.'))));
       }
       if (item.type === 'kitchen') {
         const slot = (type, labelText) => {

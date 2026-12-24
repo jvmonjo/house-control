@@ -1293,5 +1293,13 @@
   "Floor colour (hex, optional)": "Color del sol (hex, opcional)",
   "System shown": "Sistema mostrat",
   "The one playing wins": "Mana el que reprodueix",
-  "Playing": "Reproduint"
+  "Playing": "Reproduint",
+  "MacBook": "MacBook",
+  "Desktop PC": "PC de sobretaula",
+  "Screen": "Pantalla",
+  "Chair": "Cadira",
+  "Normal chair": "Cadira normal",
+  "Office chair": "Cadira de despatx",
+  "Computer": "Ordinador",
+  "On a desk the height is about 0.76 m.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m."
 }
