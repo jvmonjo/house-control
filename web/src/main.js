@@ -9,6 +9,7 @@ import { icon } from './ui/icons.js';
 import { isNativeShell, isBridge, bridgePermissions, isPhone, isPad, post, call, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
 import { t } from './i18n.js';
+import { weatherKind, WEATHER_LABELS } from './weather.js';
 
 const DEMO_PLANS = [
   { id: 'home', name: t('Demo · Apartment') },
@@ -135,7 +136,68 @@ async function boot() {
     return;
   }
 
+
+  // Daylight by the hour + real weather (Open-Meteo, no key), two
+  // independent toggles in the house menu, kept per home.
+  // Testing overrides (undocumented): ?hour=12&weather=rain|storm|snow|fog|clear|cloudy&wind=40
+  const atmoKey = `house.atmosphere:${config.name}`;
+  const atmoPrefs = (() => {
+    try { return JSON.parse(localStorage.getItem(atmoKey) || '{}'); } catch { return {}; }
+  })();
+  const params = new URLSearchParams(location.search);
+  const hourOverride = params.has('hour') ? Number(params.get('hour')) : null;
+  const weatherOverride = params.get('weather');
+  let weatherNow = weatherOverride
+    ? { kind: weatherOverride, wind: Number(params.get('wind') || 0), temp: null }
+    : null;
+  const weatherChip = h('div.weather-chip');
+  weatherChip.hidden = true;
+  app.append(weatherChip);
+  function applyAtmosphere() {
+    world?.setAtmosphere({
+      daylight: Boolean(atmoPrefs.daylight),
+      weather: atmoPrefs.weather ? weatherNow : null,
+      hour: hourOverride,
+    });
+    const show = Boolean(atmoPrefs.weather && weatherNow);
+    weatherChip.hidden = !show;
+    if (show) {
+      weatherChip.textContent = t(WEATHER_LABELS[weatherNow.kind] || 'Cloudy')
+        + (weatherNow.temp != null ? ` · ${Math.round(weatherNow.temp)}°` : '')
+        + ((weatherNow.wind || 0) >= 18 ? ` · ${t('Wind')} ${Math.round(weatherNow.wind)} km/h` : '');
+    }
+  }
+  function saveAtmo() {
+    try { localStorage.setItem(atmoKey, JSON.stringify(atmoPrefs)); } catch { /* private mode */ }
+    applyAtmosphere();
+    if (atmoPrefs.weather && !weatherOverride) fetchWeather();
+  }
+  let weatherTimer = 0;
+  async function fetchWeather() {
+    const coords = await new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve([pos.coords.latitude, pos.coords.longitude]),
+        () => resolve(null), { timeout: 4000, maximumAge: 3600000 });
+    });
+    const [lat, lon] = coords || [39.47, -0.38]; // València fallback
+    try {
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day`);
+      const data = await res.json();
+      const cur = data?.current;
+      if (cur) {
+        weatherNow = { kind: weatherKind(cur.weather_code), wind: cur.wind_speed_10m, temp: cur.temperature_2m };
+        applyAtmosphere();
+      }
+    } catch { /* keep last/none, silently */ }
+    clearTimeout(weatherTimer);
+    if (atmoPrefs.weather && !weatherOverride) weatherTimer = setTimeout(fetchWeather, 15 * 60000);
+  }
+  setInterval(() => world?.refreshAtmosphere(), 60000);
+
   panel.attach(world);
+  applyAtmosphere();
+  if (atmoPrefs.weather && !weatherOverride) fetchWeather();
 
   // A phone stacks the stage over the controls; a wide or folded one (iPhone Duo) may put
   // them side by side or break them at the fold (ui/layout.js). The native app reports
@@ -341,6 +403,17 @@ async function boot() {
         }
       }
     }
+    items.push('-',
+      {
+        label: t('Daylight by time of day'),
+        icon: atmoPrefs.daylight ? icon('check', 16, 2.4) : null,
+        action: () => { atmoPrefs.daylight = !atmoPrefs.daylight; saveAtmo(); },
+      },
+      {
+        label: t('Real weather'),
+        icon: atmoPrefs.weather ? icon('check', 16, 2.4) : null,
+        action: () => { atmoPrefs.weather = !atmoPrefs.weather; saveAtmo(); },
+      });
     if (isNativeShell) {
       items.push('-',
         { label: t('Edit home…'), action: () => post('openEditor') },

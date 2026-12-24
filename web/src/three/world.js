@@ -13,6 +13,7 @@ import { festiveUnit } from './festive.js';
 import { createChristmas } from './christmas.js';
 import { VacuumUnit } from './vacuum.js';
 import { TVUnit } from './tv.js';
+import { createAtmosphere } from './atmosphere.js';
 
 export const STAGE_BG = '#0a0e1a';
 
@@ -153,6 +154,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   }
   // Christmas mode round the home: made the first time it is switched on.
   let christmas = null;
+  let atmosphere = null;
   function setFestive(on) {
     if (on && !christmas) christmas = createChristmas(scene, config, [...floors.values()], { azimuth: () => rig.az });
     if (!christmas) return;
@@ -184,6 +186,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // The moon goes round with the camera, steep and from the viewer's side, so the faces we
   // look at stay readable. Its shadows catch up when the camera comes to rest.
   function placeMoon(az) {
+    if (atmosphere?.active) return;
     const a = rad(baseAz);
     const x = Math.sin(a) * 3.2 + 1.5;
     const z = Math.cos(a) * 3.2 - 1.5;
@@ -194,7 +197,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   }
 
   // Night-time ambience: enough to read the model with every lamp off.
-  scene.add(new THREE.HemisphereLight(0x8ea6ff, 0x0b0e17, 0.42));
+  const hemi = new THREE.HemisphereLight(0x8ea6ff, 0x0b0e17, 0.42);
+  scene.add(hemi);
   const moon = new THREE.DirectionalLight(0xa9c0ff, 0.6);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -208,6 +212,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   moon.shadow.normalBias = 0.04;
   moon.shadow.radius = 4;
   scene.add(moon, moon.target);
+  atmosphere = createAtmosphere(scene, { center, span, moon, hemi, baseBg: background });
 
   /* ---------- post-processing ---------- */
 
@@ -795,6 +800,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       }
     }
     for (const unit of lights.values()) if (unit.animating && unit.group.visible) ambient = true;
+    if (atmosphere.update(dt, now)) ambient = true;
     if (christmas?.animating) {
       christmas.update(dt);
       ambient = true;
@@ -915,6 +921,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       return null;
     },
     resize,
+    setAtmosphere(next) { atmosphere.set(next); shadowFrames = 3; wake(4); },
+    refreshAtmosphere() { if (atmosphere.active) { atmosphere.apply(); shadowFrames = 3; wake(4); } },
 
     get level() { return level.id; },
 
