@@ -645,7 +645,7 @@ export function createStore(config, { timers = true } = {}) {
      * Sends a TV a `key` (TV_KEYS), opens an `app` (an id from tvFeatures().apps), switches to an
      * input (`source`) or types `text`. These are actions: each goes out as it is.
      */
-    tv(id, { key = null, app = null, source = null, text = null } = {}) {
+    tv(id, { key = null, app = null, source = null, text = null, system = undefined } = {}) {
       const v = state.tvs[id];
       if (!v) return;
       if (key && !TV_KEYS.includes(key)) return;
@@ -660,6 +660,7 @@ export function createStore(config, { timers = true } = {}) {
       if (app) send.app = app;
       if (source != null) send.source = String(source);
       if (text) send.text = String(text);
+      if (system !== undefined) send.system = system;
       if (!Object.keys(send).length) return;
       // What the TV will report anyway, shown at once.
       const guess = {};

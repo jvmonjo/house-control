@@ -1192,7 +1192,7 @@
   "The motorised blind or shutter on this window, driven by position from the panel.": "La persiana motoritzada d'esta finestra, controlada per posició des del panell.",
   "Simulated. Connect Home Assistant to show the real state from a contact sensor and drive a real blind.": "Simulat. Connecta Home Assistant per veure l'estat real d'un sensor de contacte i controlar una persiana real.",
   "Has a blind": "Té persiana",
-  "Automatic": "Automàtica",
+  "Automatic": "Automàtic",
   "{n} door/window open": {
     "one": "{n} porta/finestra oberta",
     "other": "{n} portes/finestres obertes"
@@ -1290,5 +1290,8 @@
   "Room \"{id}\" has an invalid \"poly\": {problem}": "L'habitació «{id}» té un «poly» invàlid: {problem}",
   "Opening #{n} is too short": "L'obertura núm. {n} és massa curta",
   "Opening #{n} must lie on a wall": "L'obertura núm. {n} ha de jeure sobre una paret",
-  "Floor colour (hex, optional)": "Color del sol (hex, opcional)"
+  "Floor colour (hex, optional)": "Color del sol (hex, opcional)",
+  "System shown": "Sistema mostrat",
+  "The one playing wins": "Mana el que reprodueix",
+  "Playing": "Reproduint"
 }
