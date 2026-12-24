@@ -31,7 +31,7 @@ export { kindTitle };
 const adbCache = new Map();
 function adbForeground(record) {
   const hit = adbCache.get(record.host);
-  if (hit && Date.now() - hit.at < 20000) return Promise.resolve(hit.app);
+  if (hit && Date.now() - hit.at < 20000) return Promise.resolve(hit.info);
   const run = (args) => new Promise((resolve) => {
     execFile('adb', args, { timeout: 4000, env: { ...process.env, HOME: process.env.DATA_DIR || process.env.HOME } },
       (err, stdout) => resolve(err ? '' : stdout));
@@ -39,11 +39,24 @@ function adbForeground(record) {
   return (async () => {
     await run(['connect', `${record.host}:5555`]);
     const out = await run(['-s', `${record.host}:5555`, 'shell',
-      'dumpsys activity activities | grep -m1 topResumedActivity']);
+      'dumpsys activity activities | grep -m1 topResumedActivity; dumpsys media_session']);
     const pkg = out.match(/topResumedActivity=ActivityRecord\{[^ ]+ u\d+ ([\w.]+)\//)?.[1];
     const app = pkg && !/launcher|freemytv/.test(pkg) ? TVVocabulary.appName(pkg) : null;
-    adbCache.set(record.host, { at: Date.now(), app });
-    return app;
+    // The media session of the foreground app carries title and state,
+    // like Apple TV reports natively.
+    let title = null; let playing = null;
+    const sessions = out.split(/package=/).slice(1);
+    for (const sess of sessions) {
+      if (!sess.startsWith(`${pkg}\n`)) continue;
+      const state = sess.match(/state=PlaybackState \{state=(\w+)/)?.[1];
+      if (state) playing = state === 'PLAYING';
+      const desc = sess.match(/description=([^,]+),/)?.[1]?.trim();
+      if (desc && desc !== 'null') title = desc;
+      break;
+    }
+    const info = app ? { app, title, playing } : null;
+    adbCache.set(record.host, { at: Date.now(), info });
+    return info;
   })();
 }
 
@@ -357,8 +370,8 @@ export function createTVService({
               }
             } catch { /* rediscovery is best-effort */ }
             if (!reading.tv?.app && record.kind === 'androidtv') {
-              const app = await adbForeground(record).catch(() => null);
-              if (app) reading.tv = { ...(reading.tv || {}), app };
+              const info = await adbForeground(record).catch(() => null);
+              if (info) reading.tv = { ...(reading.tv || {}), ...info };
             }
           }
         }
