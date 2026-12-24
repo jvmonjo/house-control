@@ -377,7 +377,9 @@ export function createStore(config, { timers = true } = {}) {
     if (Number.isFinite(patch.volume)) clean.volume = clamp(Math.round(patch.volume), 0, 100);
     for (const key of ['app', 'appId', 'source', 'title']) if (key in patch) clean[key] = patch[key] == null || patch[key] === '' ? null : String(patch[key]);
     if ('playing' in patch) clean.playing = TV_PLAYING.includes(patch.playing) ? patch.playing : null;
-    const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
+    if (Array.isArray(patch.systems)) clean.systems = patch.systems;
+    if ('manualSystem' in patch) clean.manualSystem = patch.manualSystem || null;
+    const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => JSON.stringify(cur[k]) !== JSON.stringify(v)));
     if (!Object.keys(diff).length) return false;
     const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
     Object.assign(cur, diff);
