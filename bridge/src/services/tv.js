@@ -54,7 +54,7 @@ function adbForeground(record) {
       if (desc && desc !== 'null') title = desc;
       break;
     }
-    const info = app ? { app, title, playing } : null;
+    const info = app ? { app, title, playing } : { app: null, title: null, playing: null };
     adbCache.set(record.host, { at: Date.now(), info });
     return info;
   })();
