@@ -135,6 +135,22 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // What a vacuum unit is shown: its state, and whether it is a real one (whose clean never ends here).
   const vacuumState = (id) => ({ ...store.state.vacuums[id], real: !store.isDemoVacuum(id) });
   let hitTargets = [];
+  // Invisible tap targets over linked computers, so touching the model
+  // opens its details with a zoom, like a TV.
+  const computerHits = [];
+  for (const cfg of config.appliances || []) {
+    if (!['macbook', 'pc'].includes(cfg.type)) continue;
+    const item = (config.furniture || []).find((f) => f.id === cfg.id);
+    if (!item?.pos) continue;
+    const hit = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 0.7, 0.7),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    hit.position.set(item.pos[0], (item.y ?? 0.76) + 0.25, item.pos[1]);
+    hit.userData = { kind: 'appliance', id: cfg.id, level: cfg.level };
+    floors.get(cfg.level)?.group.add(hit);
+    computerHits.push(hit);
+  }
   // Christmas mode round the home: made the first time it is switched on.
   let christmas = null;
   function setFestive(on) {
@@ -155,6 +171,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       ...[...lights.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...acs.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...cameras.values()].filter((u) => u.group.visible).map((u) => u.hit),
+      ...computerHits.filter((h) => h.userData.level === level.id),
       ...floors.get(level.id).house.openingHits,
       ...floors.get(level.id).house.floors,
     ];
@@ -272,6 +289,12 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
       box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(p.x + out.x * 1.5, y + 1.1, p.z + out.z * 1.5), new THREE.Vector3(3.8, 2.6, 3.8));
+      fill = 0.9;
+    } else if (f?.kind === 'appliance') {
+      const hit = computerHits.find((h) => h.userData.id === f.id);
+      const p = hit ? hit.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(center.x, y + 1, center.z);
+      box = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(p.x, y + 0.9, p.z), new THREE.Vector3(2.2, 1.8, 2.2));
       fill = 0.9;
     } else if (f?.kind === 'tv') {
       // The screen and the sofa side of the room in front of it.
@@ -843,7 +866,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       else rig.pan.copy(home.pan);
       rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
         : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id)) : home.az, rig.goal.az);
-      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'opening' ? 38 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
+      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'opening' ? 38 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : next?.kind === 'appliance' ? 34 : home.el;
       for (const [id, unit] of cameras) unit.showCone(next?.kind === 'camera' && next.id === id);
       frameGoal();
       reportView();
@@ -941,6 +964,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // The floor a room, a lamp or an AC is on.
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
+    if (t.kind === 'appliance') return (config.appliances || []).find((a) => a.id === t.id)?.level;
     return t.kind === 'opening' ? (config.openings || []).find((o) => o.id === t.id)?.level
       : (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
   }

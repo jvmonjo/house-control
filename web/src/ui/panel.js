@@ -554,10 +554,27 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
 
   let sheetView = null;
 
+  function applianceSheet(id) {
+    const cfg = (config.appliances || []).find((a) => a.id === id) || { name: id, room: null };
+    const status = h('p.note');
+    const nodes = [
+      sheetHead(cfg.name, roomName.get(cfg.room) || ''),
+      h('div.sheet-section', status,
+        h('p.note', t('Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.'))),
+    ];
+    const update = () => {
+      const st = state.appliances[id] || {};
+      status.textContent = st.online === false ? t('Offline') : st.known === false ? t('Unknown') : st.on ? t('Awake') : t('Off or asleep');
+    };
+    update();
+    return { nodes, update };
+  }
+
   function openSheet(target) {
     sheetView?.dispose?.();
     ui.sheet = target;
-    sheetView = target.kind === 'opening' ? openingSheet({ store, id: target.id, head: sheetHead })
+    sheetView = target.kind === 'appliance' ? applianceSheet(target.id)
+      : target.kind === 'opening' ? openingSheet({ store, id: target.id, head: sheetHead })
       : target.kind === 'ac' ? acSheet(target.id)
       : target.kind === 'tv' ? tvSheet({ store, id: target.id, head: sheetHead, toast: (text) => api.toast(text) })
       : target.kind === 'vacuum' ? vacuumSheet({ store, id: target.id, head: sheetHead, clip, toast: (text) => api.toast(text) })
@@ -576,7 +593,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     hideTooltip();
     update();
     fitSheet();
-    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'opening' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'opening' || target.kind === 'appliance' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
     feeds.refreshPreviews?.();
   }
 
