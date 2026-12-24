@@ -689,7 +689,11 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       for (const screen of furniture.userData.computerScreens || []) {
         const on = Boolean(screen.id && store.state.appliances?.[screen.id]?.on);
         const pulse = 0.5 + 0.5 * Math.sin(now / 380);
-        screen.material.color.setScalar(on ? 0.25 + 1.35 * pulse : 0.08);
+        const wantMap = on ? screen.material.userData.on : screen.material.userData.off;
+        if (screen.material.map !== wantMap) { screen.material.map = wantMap; screen.material.needsUpdate = true; }
+        screen.material.color.setScalar(on ? 0.25 + 1.35 * pulse : 1);
+        for (const fan of screen.fans || []) fan.emissiveIntensity = on ? 0.6 + 0.6 * pulse : 0;
+        if (screen.glass) screen.glass.emissiveIntensity = on ? 0.35 : 0;
         if (screen.keyboard) screen.keyboard.emissiveIntensity = on ? 0.35 + 0.85 * pulse : 0;
         if (screen.glow) screen.glow.opacity = on ? 0.10 + 0.22 * pulse : 0;
         if (screen.light) screen.light.intensity = on ? 0.35 + 0.75 * pulse : 0;
