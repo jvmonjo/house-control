@@ -18,7 +18,7 @@ RUN npm run build
 # Stage 2: Production Node.js bridge + static PWA server
 FROM node:22-alpine
 WORKDIR /app
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg android-tools
 
 ENV NODE_ENV=production \
     PORT=8099 \

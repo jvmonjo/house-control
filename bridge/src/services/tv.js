@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { createTvLanCheck } from './tv/lan-state.js';
-import { kindTitle, sendWakeOnLAN, withTimeout } from './tv/common.js';
+import { TVVocabulary, kindTitle, sendWakeOnLAN, withTimeout } from './tv/common.js';
 import {
   castHostNear,
   companionPortNear,
@@ -24,6 +25,28 @@ import {
 } from './tv/appletv.js';
 
 export { kindTitle };
+
+// Some Chromecasts have the Cast receiver disabled: the foreground app is
+// still readable over ADB (port 5555) when debugging is on.
+const adbCache = new Map();
+function adbForeground(record) {
+  const hit = adbCache.get(record.host);
+  if (hit && Date.now() - hit.at < 20000) return Promise.resolve(hit.app);
+  const run = (args) => new Promise((resolve) => {
+    execFile('adb', args, { timeout: 4000, env: { ...process.env, HOME: process.env.DATA_DIR || process.env.HOME } },
+      (err, stdout) => resolve(err ? '' : stdout));
+  });
+  return (async () => {
+    await run(['connect', `${record.host}:5555`]);
+    const out = await run(['-s', `${record.host}:5555`, 'shell',
+      'dumpsys activity activities | grep -m1 topResumedActivity']);
+    const pkg = out.match(/topResumedActivity=ActivityRecord\{[^ ]+ u\d+ ([\w.]+)\//)?.[1];
+    const app = pkg && !/launcher|freemytv/.test(pkg) ? TVVocabulary.appName(pkg) : null;
+    adbCache.set(record.host, { at: Date.now(), app });
+    return app;
+  })();
+}
+
 
 // TV service managing Android TV, Apple TV (AirPlay 2 + MRP + Companion Link),
 // Samsung Tizen, LG webOS, Roku ECP, and Google Cast receivers.
@@ -333,6 +356,10 @@ export function createTVService({
                 await save().catch(() => {});
               }
             } catch { /* rediscovery is best-effort */ }
+            if (!reading.tv?.app && record.kind === 'androidtv') {
+              const app = await adbForeground(record).catch(() => null);
+              if (app) reading.tv = { ...(reading.tv || {}), app };
+            }
           }
         }
         requireLan();
