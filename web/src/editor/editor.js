@@ -2400,12 +2400,16 @@ export async function bootEditor(root) {
           })));
       }
       if (item.type === 'macbook' || item.type === 'pc') {
+        if (!item.id) item.id = uniqueId(item.type);
         nodes.push(section(t('Computer'),
+          bind(t('Name'), text(), prop(item, 'name', '')),
+          bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }),
           bind(t('Height above floor, m'), number(0.05), {
             get: () => item.y ?? 0.76,
             set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
           }),
-          h('p.note', t('On a desk the height is about 0.76 m.'))));
+          h('p.note', t('On a desk the height is about 0.76 m. Link it to a computer found on the network to see whether it is awake.'))));
+        nodes.push(links.deviceSection(item, 'computer', linkHooks));
       }
       if (item.type === 'kitchen') {
         const slot = (type, labelText) => {

@@ -5,6 +5,7 @@ import { createRoborockService } from './services/roborock.js';
 import { createTVService } from './services/tv.js';
 import { createAqaraService } from './services/aqara.js';
 import { createGo2rtcService } from './services/go2rtc.js';
+import { createComputersService } from './services/computers.js';
 import { createRtspManager, isRtspUrl } from './services/rtsp.js';
 
 function streamKindFromUrl(url) {
@@ -48,10 +49,11 @@ export function createHub({
   const tv = providedServices?.tv || createTVService({ storage, onChange: scheduleRefresh });
   const aqara = providedServices?.aqara || createAqaraService({ storage, onChange: scheduleRefresh });
   const go2rtc = providedServices?.go2rtc || createGo2rtcService({ storage, onChange: scheduleRefresh });
+  const computers = providedServices?.computers || createComputersService();
   const rtsp = providedServices?.rtsp || createRtspManager();
 
-  const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc };
-  const serviceList = [homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc];
+  const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc, computers };
+  const serviceList = [homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc, computers];
 
   // Plan links: appId -> { kind, service, id, sensor, blinds? }
   let links = new Map();
@@ -82,6 +84,7 @@ export function createHub({
       tv: new Set(),
       aqara: new Set(),
       go2rtc: new Set(),
+      computers: new Set(),
     };
 
     if (plan && typeof plan === 'object') {
@@ -121,7 +124,7 @@ export function createHub({
       // Smart appliances are furniture (microwave, coffee maker, water
       // heater) with an id and a switch link; unlinked ones are simulated.
       for (const item of Array.isArray(plan.furniture) ? plan.furniture : []) {
-        if (!item?.id || item.smart !== true) continue;
+        if (!item?.id || (item.smart !== true && !['macbook', 'pc'].includes(item.type))) continue;
         if (item.link?.service && item.link?.id) {
           links.set(item.id, { kind: 'appliance', service: item.link.service, id: item.link.id, sensor: null });
           if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
@@ -192,6 +195,7 @@ export function createHub({
       tv: tv.info(),
       aqara: aqara.info(),
       go2rtc: go2rtc.info(),
+      computers: computers.info(),
     };
   }
 
