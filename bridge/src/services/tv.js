@@ -362,8 +362,9 @@ export function createTVService({
             // look it up by name and remember where it answered.
             try {
               const casts = await mdnsBrowse('_googlecast._tcp', 2);
-              const match = casts.find((c) => (c.txt?.fn || c.name) === record.name)
-                || casts.find((c) => c.host !== record.host && /chromecast/i.test(c.txt?.md || ''));
+              // Name only: matching by model adopts the other Chromecast
+              // in the house and reports its content on this TV.
+              const match = casts.find((c) => (c.txt?.fn || c.name) === record.name);
               if (match && match.host !== (record.castHost || record.host)) {
                 record.castHost = match.host;
                 drop(record.id);
