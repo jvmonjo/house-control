@@ -99,7 +99,6 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
         if (type !== '_companion-link._tcp') return true;
         return !/^(AppleTV|AudioAccessory|iPhone|iPad|Watch)/.test(txt?.rpmd || '');
       });
-      console.log(`[computers] ${type}: ${results.map((f) => `${f.name}@${f.host}`).join(', ') || 'none'}`);
       for (const found of results) {
         if (!found.host) continue;
         const prev = byHost.get(found.host);
@@ -119,7 +118,6 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
         .sort((a, b) => a.name.localeCompare(b.name)),
     };
     for (const c of cache.list) hostById.set(c.id, c.detail);
-    console.log(`[computers] found ${cache.list.map((c) => `${c.name}@${c.detail}`).join(', ') || 'none'} (prefix ${lanPrefix || '?'})`);
     return cache.list;
   }
 

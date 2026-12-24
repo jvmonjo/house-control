@@ -503,7 +503,6 @@ export class AndroidTVSession {
         // A known app package in the report is the app on screen, even
         // without Cast (which some Chromecasts refuse).
         const known = pkg && TVVocabulary.knownApps.some(([, ids]) => ids.includes(pkg));
-        if (pkg && pkg !== this.lastPkg) { this.lastPkg = pkg; console.log(`[tv] ime pkg=${pkg}`); }
         if ((!system || known) && pkg !== this.app) { this.app = pkg; changed = true; }
         this.imeCounter = info.int(1) ?? this.imeCounter;
       }
