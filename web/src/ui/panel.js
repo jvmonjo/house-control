@@ -556,11 +556,11 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
 
   function applianceSheet(id) {
     const cfg = (config.appliances || []).find((a) => a.id === id) || { name: id, room: null };
-    const status = h('p.note');
+    const status = h('div.readout-status');
     const nodes = [
-      sheetHead(cfg.name, roomName.get(cfg.room) || ''),
-      h('div.sheet-section', status,
-        h('p.note', t('Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.'))),
+      sheetHead(cfg.name, h('div.sheet-sub', roomName.get(cfg.room) || '')),
+      status,
+      h('div.sheet-note', t('Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.')),
     ];
     const update = () => {
       const st = state.appliances[id] || {};
@@ -934,6 +934,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
       const s = state.lights[hit.id];
       name = cfg.name; status = lightStatus(cfg, s); on = s.on;
       color = cfg.outlet ? OUTLET_ON : cfg.festive ? (PALETTE_COLORS[s.palette] || PALETTE_COLORS.warm)[0] : css(lightColor(s, tmp));
+    } else if (hit.kind === 'appliance') {
+      const cfg = (config.appliances || []).find((a) => a.id === hit.id) || { name: hit.id };
+      const s = state.appliances[hit.id] || {};
+      name = cfg.name; status = s.on ? t('Awake') : t('Off or asleep'); on = Boolean(s.on); color = '#35c4e8';
     } else {
       const cfg = store.acCfg.get(hit.id);
       const s = state.acs[hit.id];
