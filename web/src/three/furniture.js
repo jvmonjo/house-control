@@ -301,8 +301,8 @@ const builders = {
     return seating(0.92, 0.88, color, 1);
   },
 
-  coffeeTable({ width = 1.1 }) {
-    const wood = mat(WOOD, { rough: 0.6 });
+  coffeeTable({ width = 1.1, color = WOOD }) {
+    const wood = mat(color, { rough: 0.6 });
     return group(
       at(box(width, 0.04, 0.58, wood, { r: 0.015 }), 0, 0.36, 0),
       at(box(width - 0.16, 0.02, 0.44, mat(BLACK, { rough: 0.5 }), { r: 0.008 }), 0, 0.14, 0),
@@ -328,19 +328,19 @@ const builders = {
     );
   },
 
-  sideboard({ width = 1.6 }) {
+  sideboard({ width = 1.6, color = WOOD }) {
     return group(
       ...legs(width, 0.42, 0.16, mat(BLACK), 0.07, 0.015),
-      at(box(width, 0.6, 0.42, mat(WOOD, { rough: 0.6 }), { r: 0.015 }), 0, 0.16, 0),
+      at(box(width, 0.6, 0.42, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0.16, 0),
       ...doorLines(width, 0.54, 0.19, 0.21, 4, mat(DARK_WOOD)),
       at(cyl(0.07, 0.05, 0.26, mat('#3d6b8c', { rough: 0.35 })), -width / 2 + 0.3, 0.76, 0),
       at(box(0.3, 0.05, 0.2, mat('#d8c9a8', { rough: 0.9 }), { r: 0.006 }), width / 2 - 0.35, 0.76, 0),
     );
   },
 
-  diningSet({ width = 1.8, chairs = 6 }) {
+  diningSet({ width = 1.8, chairs = 6, color = '#b48d63' }) {
     const depth = 0.95;
-    const wood = mat('#b48d63', { rough: 0.55 });
+    const wood = mat(color, { rough: 0.55 });
     const g = group(
       at(box(width, 0.05, depth, wood, { r: 0.02 }), 0, 0.71, 0),
       ...legs(width, depth, 0.71, mat(BLACK, { rough: 0.5 }), 0.1, 0.028),
@@ -464,18 +464,18 @@ const builders = {
     return g;
   },
 
-  nightstand() {
+  nightstand({ color = WOOD } = {}) {
     return group(
-      at(box(0.46, 0.44, 0.4, mat(WOOD, { rough: 0.6 }), { r: 0.015 }), 0, 0.06, 0),
+      at(box(0.46, 0.44, 0.4, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0.06, 0),
       ...legs(0.46, 0.4, 0.06, mat(BLACK), 0.06, 0.014),
       at(box(0.4, 0.006, 0.005, mat(DARK_WOOD), { r: 0 }), 0, 0.28, 0.2),
     );
   },
 
-  dresser({ width = 1.3 }) {
+  dresser({ width = 1.3, color = WHITE }) {
     const g = group(
       ...legs(width, 0.45, 0.1, mat(BLACK), 0.06, 0.015),
-      at(box(width, 0.74, 0.45, mat(WHITE, { rough: 0.6 }), { r: 0.015 }), 0, 0.1, 0),
+      at(box(width, 0.74, 0.45, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0.1, 0),
       at(cyl(0.09, 0.07, 0.18, mat('#c9a15e', { rough: 0.4 })), width / 2 - 0.3, 0.84, 0),
     );
     for (let i = 1; i < 3; i++) g.add(at(box(width - 0.06, 0.006, 0.005, mat('#b9b6ae'), { r: 0 }), 0, 0.1 + 0.247 * i, 0.226));
@@ -504,10 +504,10 @@ const builders = {
     return g;
   },
 
-  vanity({ width = 1.0 }) {
+  vanity({ width = 1.0, color = WOOD }) {
     const mirror = new THREE.MeshStandardMaterial({ color: '#b9c7dc', roughness: 0.12, metalness: 0.9 });
     return group(
-      at(box(width, 0.62, 0.48, mat(WOOD, { rough: 0.6 }), { r: 0.012 }), 0, 0.2, 0),
+      at(box(width, 0.62, 0.48, mat(color, { rough: 0.6 }), { r: 0.012 }), 0, 0.2, 0),
       ...doorLines(width, 0.56, 0.23, 0.24, 2, mat(DARK_WOOD)),
       at(box(width + 0.03, 0.04, 0.5, mat(WHITE, { rough: 0.25 }), { r: 0.012 }), 0, 0.82, 0),
       at(cyl(0.19, 0.15, 0.1, mat(WHITE, { rough: 0.2 })), 0, 0.86, 0.02),
@@ -535,12 +535,12 @@ const builders = {
     return group(at(box(0.38, 0.78, 0.17, c, { r: 0.03 }), 0, 0, -0.24), bowl, lid);
   },
 
-  desk({ width = 1.4, screen = true, chairType = 'normal' }) {
+  desk({ width = 1.4, screen = true, chairType = 'normal', color = WOOD }) {
     const c = chairType === 'normal' ? chair('#2b2e37') : officeChair();
     c.position.z = 0.52;
     c.rotation.y = Math.PI;
     const parts = [
-      at(box(width, 0.04, 0.65, mat(WOOD, { rough: 0.55 }), { r: 0.012 }), 0, 0.72, 0),
+      at(box(width, 0.04, 0.65, mat(color, { rough: 0.55 }), { r: 0.012 }), 0, 0.72, 0),
       ...legs(width, 0.65, 0.72, mat(BLACK), 0.06, 0.02),
       c,
     ];
@@ -600,9 +600,9 @@ const builders = {
     );
   },
 
-  wardrobe({ width = 1.6, height = 2.1 }) {
+  wardrobe({ width = 1.6, height = 2.1, color = WHITE }) {
     return group(
-      at(box(width, height, 0.6, mat(WHITE, { rough: 0.6 }), { r: 0.015 }), 0, 0, 0),
+      at(box(width, height, 0.6, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0, 0),
       ...doorLines(width, height - 0.08, 0.04, 0.3, Math.max(2, Math.round(width / 0.55)), mat('#b9b6ae')),
     );
   },
@@ -646,9 +646,9 @@ const builders = {
     return g;
   },
 
-  bookshelf({ width = 1.0, height = 1.8 }) {
+  bookshelf({ width = 1.0, height = 1.8, color = WOOD }) {
     const rand = rng(Math.round(width * 100 + height * 7));
-    const wood = mat(WOOD, { rough: 0.6 });
+    const wood = mat(color, { rough: 0.6 });
     const g = group(at(box(width, height, 0.04, wood, { r: 0 }), 0, 0, -0.14));
     for (const sx of [-1, 1]) g.add(at(box(0.03, height, 0.32, wood, { r: 0 }), sx * (width / 2 - 0.015), 0, 0));
     const shelves = Math.round(height / 0.38);
@@ -930,9 +930,9 @@ const builders = {
     );
   },
 
-  shoeCabinet({ width = 0.9 }) {
+  shoeCabinet({ width = 0.9, color = WHITE }) {
     const g = group(
-      at(box(width, 1.05, 0.3, mat(WHITE, { rough: 0.6 }), { r: 0.015 }), 0, 0.06, 0),
+      at(box(width, 1.05, 0.3, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0.06, 0),
       ...legs(width, 0.3, 0.06, mat(BLACK), 0.06, 0.014),
     );
     for (let i = 1; i < 3; i++) g.add(at(box(width - 0.06, 0.006, 0.005, mat('#b9b6ae'), { r: 0 }), 0, 0.06 + 0.35 * i, 0.151));
