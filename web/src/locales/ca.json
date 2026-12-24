@@ -1304,5 +1304,8 @@
   "On a desk the height is about 0.76 m.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m.",
   "Computers": "Ordinadors",
   "Macs and PCs found on this network, by presence only": "Macs i PC trobats en aquesta xarxa, només per presència",
-  "On a desk the height is about 0.76 m. Link it to a computer found on the network to see whether it is awake.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m. Enllaça'l a un ordinador trobat a la xarxa per veure si està despert."
+  "On a desk the height is about 0.76 m. Link it to a computer found on the network to see whether it is awake.": "Damunt d'un escriptori l'alçada és d'uns 0,76 m. Enllaça'l a un ordinador trobat a la xarxa per veure si està despert.",
+  "Looking for computers…": "Cercant ordinadors…",
+  "No computers found. They announce themselves when file sharing, remote login or screen sharing is on.": "Cap ordinador trobat. S'anuncien quan tenen activat compartir fitxers, l'inici de sessió remot o compartir pantalla.",
+  "Nothing to pair: pick a MacBook or PC model on the plan and link it to one of these computers. Its card then shows whether it is awake. A sleeping Mac may still answer, so this is presence, not use.": "Res a emparellar: tria un model MacBook o PC al plànol i enllaça'l a un d'aquests ordinadors. La seua targeta mostrarà si està despert. Un Mac en repòs pot respondre igualment: és presència, no ús."
 }

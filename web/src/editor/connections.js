@@ -959,6 +959,25 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     return nodes;
   }
 
+  /* ---------- computers ---------- */
+
+  function computers() {
+    if (!state.devices && !state.loading) setTimeout(() => load(), 0);
+    const found = devicesOf('computers');
+    return [
+      section(t('On this network'),
+        state.loading ? h('p.note.busy', icon('spinner', 13), t('Looking for computers…'))
+          : found.length ? found.map((d) => h('div.device',
+            h('span.dot.on'),
+            h('div', h('b', d.name), h('span', d.detail || d.id)),
+            usedBy().get(`computers|${d.id}`) ? h('span.pill.on', usedBy().get(`computers|${d.id}`)) : null))
+            : h('p.note', t('No computers found. They announce themselves when file sharing, remote login or screen sharing is on.')),
+        h('button.btn.link', { onclick: () => load() }, icon('radar', 13), t('Look again'))),
+      section(t('How it works'),
+        h('p.note', t('Nothing to pair: pick a MacBook or PC model on the plan and link it to one of these computers. Its card then shows whether it is awake. A sleeping Mac may still answer, so this is presence, not use.'))),
+    ];
+  }
+
   /* ---------- detail screen ---------- */
 
   function detail(id, smartLifePanel) {
@@ -970,6 +989,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'go2rtc') return go2rtc();
     if (id === 'roborock') return roborock();
     if (id === 'tv') return tvs();
+    if (id === 'computers') return computers();
     return homeKit();
   }
 
