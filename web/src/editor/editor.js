@@ -765,7 +765,7 @@ export async function bootEditor(root) {
   }
 
   function uniqueId(base) {
-    const ids = new Set([...doc.rooms, ...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs, ...doc.scenes, ...(doc.openings || [])].map((x) => x.id));
+    const ids = new Set([...doc.rooms, ...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs, ...doc.scenes, ...(doc.openings || []), ...(doc.furniture || [])].map((x) => x.id));
     if (!ids.has(base)) return base;
     for (let i = 2; ; i++) if (!ids.has(`${base}${i}`)) return `${base}${i}`;
   }
