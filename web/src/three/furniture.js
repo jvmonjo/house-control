@@ -40,8 +40,15 @@ function computerScreen(kind, w, h) {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map: texture });
-  material.color.setScalar(0.08);
+  // Off means off: a blank dark screen, no logo at all.
+  const blank = document.createElement('canvas');
+  blank.width = canvas.width; blank.height = canvas.height;
+  const bctx = blank.getContext('2d');
+  bctx.fillStyle = '#05070a'; bctx.fillRect(0, 0, blank.width, blank.height);
+  const blankTexture = new THREE.CanvasTexture(blank);
+  blankTexture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: blankTexture });
+  material.userData = { on: texture, off: blankTexture };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
   mesh.name = 'computerScreen';
   mesh.userData.computerKind = kind;
@@ -70,6 +77,15 @@ function keyboardBox(w, d, h = 0.004) {
     color: '#23252c', roughness: 0.6, emissive: '#bcd8ff', emissiveIntensity: 0,
   }), { r: 0.003 });
   mesh.name = 'computerKeyboard';
+  return mesh;
+}
+
+// PC tower glass: faintly lit only while the PC is awake.
+function towerGlass() {
+  const mesh = box(0.006, 0.38, 0.36, new THREE.MeshStandardMaterial({
+    color: '#141a24', roughness: 0.1, metalness: 0.4, emissive: '#1d3a5f', emissiveIntensity: 0,
+  }), { r: 0.004 });
+  mesh.name = 'computerGlass';
   return mesh;
 }
 
@@ -554,10 +570,11 @@ const builders = {
     const dark = mat('#1d1f26', { rough: 0.4, metal: 0.3 });
     const tower = group(
       at(box(0.2, 0.44, 0.42, dark, { r: 0.012 }), 0, 0, 0),
-      at(box(0.006, 0.38, 0.36, mat('#3d4a63', { rough: 0.1, metal: 0.4, emissive: '#1d3a5f', emissiveIntensity: 0.35 }), { r: 0.004 }), 0.1, 0.03, 0),
+      at(towerGlass(), 0.1, 0.03, 0),
     );
     for (let i = 0; i < 3; i++) {
-      const fan = at(cyl(0.045, 0.045, 0.008, mat('#67d7ff', { emissive: '#2aa8d8', emissiveIntensity: 0.9, rough: 0.3 }), 20), 0.104, 0.06 + i * 0.13, -0.12);
+      const fan = at(cyl(0.045, 0.045, 0.008, new THREE.MeshStandardMaterial({ color: '#22303c', roughness: 0.3, emissive: '#2aa8d8', emissiveIntensity: 0 }), 20), 0.104, 0.06 + i * 0.13, -0.12);
+      fan.name = 'computerFan';
       fan.rotation.z = Math.PI / 2;
       tower.add(fan);
     }
@@ -1128,6 +1145,8 @@ export function buildFurniture(items) {
       if (o.name === 'computerKeyboard') screenParts.keyboard = o.material;
       if (o.name === 'computerGlow') screenParts.glow = o.material;
       if (o.name === 'computerLight') screenParts.light = o;
+      if (o.name === 'computerFan') (screenParts.fans ||= []).push(o.material);
+      if (o.name === 'computerGlass') screenParts.glass = o.material;
     });
     if (screenParts.material) computerScreens.push(screenParts);
     if (item.type === 'builtInWardrobe') {
