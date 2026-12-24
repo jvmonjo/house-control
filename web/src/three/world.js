@@ -688,7 +688,11 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     for (const { furniture } of floors.values()) {
       for (const screen of furniture.userData.computerScreens || []) {
         const on = Boolean(screen.id && store.state.appliances?.[screen.id]?.on);
-        screen.material.color.setScalar(on ? 0.55 + 0.45 * Math.sin(now / 450) : 0.08);
+        const pulse = 0.5 + 0.5 * Math.sin(now / 380);
+        screen.material.color.setScalar(on ? 0.25 + 1.35 * pulse : 0.08);
+        if (screen.keyboard) screen.keyboard.emissiveIntensity = on ? 0.35 + 0.85 * pulse : 0;
+        if (screen.glow) screen.glow.opacity = on ? 0.10 + 0.22 * pulse : 0;
+        if (screen.light) screen.light.intensity = on ? 0.35 + 0.75 * pulse : 0;
         if (on) ambient = true;
       }
     }
