@@ -39,7 +39,7 @@ function adbForeground(record) {
   return (async () => {
     await run(['connect', `${record.host}:5555`]);
     const out = await run(['-s', `${record.host}:5555`, 'shell',
-      'dumpsys activity activities | grep -m1 topResumedActivity; dumpsys media_session']);
+      'dumpsys power | grep -m1 mWakefulness; dumpsys activity activities | grep -m1 topResumedActivity; dumpsys media_session']);
     const pkg = out.match(/topResumedActivity=ActivityRecord\{[^ ]+ u\d+ ([\w.]+)\//)?.[1];
     const app = pkg && !/launcher|freemytv/.test(pkg) ? TVVocabulary.appName(pkg) : null;
     // The media session of the foreground app carries title and state,
@@ -54,7 +54,8 @@ function adbForeground(record) {
       if (desc && desc !== 'null') title = desc;
       break;
     }
-    const info = app ? { app, title, playing } : { app: null, title: null, playing: null };
+    const asleep = /mWakefulness=(Asleep|Dozing)/.test(out);
+    const info = asleep ? { on: false, app: null, title: null, playing: null } : app ? { app, title, playing } : { app: null, title: null, playing: null };
     adbCache.set(record.host, { at: Date.now(), info });
     return info;
   })();
