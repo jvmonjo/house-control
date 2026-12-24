@@ -407,6 +407,7 @@ export const FURNITURE_GUIDE = {
   microwave: 'microwave; place on a kitchen counter with y around 0.9; option smart',
   coffeeMaker: 'capsule (Nespresso-style) coffee maker; place on a kitchen counter with y around 0.9; option smart',
   macbook: 'open MacBook laptop; place on a desk with y around 0.76',
+  mirror: 'cheval standing mirror with a real reflection; white frame, faces +z',
   pc: 'desktop PC with tower, monitor, keyboard and mouse; place on a desk with y around 0.76',
   coffeeMakerAuto: 'bean-to-cup superautomatic coffee machine; place on a kitchen counter with y around 0.9; option smart',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',

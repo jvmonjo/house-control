@@ -60,7 +60,7 @@ const FURNITURE_LABEL = {
   shower: t('Shower'), washer: t('Washing machine'), dryer: t('Tumble dryer'), dishwasher: t('Dishwasher'),
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
   rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
-  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'),
+  crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'), mirror: t('Standing mirror'),
 };
 
 // The furniture catalogue, grouped so the type picker is not one long drawer.
@@ -69,7 +69,7 @@ const FURNITURE_GROUPS = [
   ['Dining and kitchen', ['diningSet', 'kitchen', 'island', 'fridge']],
   ['Appliances', ['washer', 'dryer', 'dishwasher', 'oven', 'microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater']],
   ['Computers', ['macbook', 'pc', 'desk']],
-  ['Bedroom', ['bed', 'nightstand', 'dresser', 'wardrobe', 'builtInWardrobe', 'crib']],
+  ['Bedroom', ['bed', 'nightstand', 'dresser', 'wardrobe', 'builtInWardrobe', 'crib', 'mirror']],
   ['Bathroom', ['bathtub', 'shower', 'toilet', 'bidet', 'vanity']],
   ['Storage and hall', ['bookshelf', 'shoeCabinet', 'bench']],
   ['Outdoor', ['outdoorSet', 'sunLounger', 'rattanEggChair', 'rattanPouf', 'rattanSideTable']],
