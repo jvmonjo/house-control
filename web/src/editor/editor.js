@@ -1900,8 +1900,13 @@ export async function bootEditor(root) {
     return h('label.field', h('span', label), input);
   }
 
-  const number = (step = 0.05) => h('input', { type: 'number', step, inputmode: 'decimal' });
-  const parseNum = (v) => (v === '' || Number.isNaN(Number(v)) ? undefined : Number(v));
+  // Not type=number/inputmode=decimal: the iOS decimal keyboard has no
+  // minus key, so negative values (rotation, position) could not be typed.
+  const number = (step = 0.05) => h('input', { type: 'text', step, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
+  const parseNum = (v) => {
+    const n = Number(String(v).trim().replace(',', '.'));
+    return v === '' || Number.isNaN(n) ? undefined : n;
+  };
   const text = () => h('input', { type: 'text', spellcheck: 'false' });
   const choice = (options) => h('select', options.map((o) => (Array.isArray(o) ? h('option', { value: o[0] }, o[1]) : h('option', { value: o }, o))));
 
@@ -1911,7 +1916,7 @@ export async function bootEditor(root) {
     get: () => obj[key] ?? '',
     set: (v) => { if (v === '' || v == null) delete obj[key]; else obj[key] = v; },
   });
-  const optNum = (v) => (v === '' ? '' : Number.isNaN(Number(v)) ? undefined : Number(v));
+  const optNum = (v) => (v === '' ? '' : parseNum(v));
 
   // A colour field: the native picker (wheel on iOS/macOS) beside the hex
   // text, kept in sync both ways. Empty hex = no colour (the piece keeps
@@ -3098,7 +3103,7 @@ export async function bootEditor(root) {
       },
       headActions() {
         const nodes = [];
-        if (sel.kind === 'furniture' || (sel.kind === 'light' && ['strip', 'spots'].includes(doc.lights[sel.index]?.type))) {
+        if (sel.kind === 'furniture' || sel.kind === 'tv' || (sel.kind === 'light' && ['strip', 'spots'].includes(doc.lights[sel.index]?.type))) {
           nodes.push(h('button.p-icon', { 'aria-label': t('Turn 90°'), onclick: () => { haptic('light'); rotate(90); } }, icon('rotateCw', 18, 2)));
         }
         if (sel.index != null) {
