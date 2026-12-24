@@ -91,10 +91,11 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
     const byHost = new Map();
     await Promise.all(BROWSE.map(async (type) => {
       for (const found of await browse(type, 2.5, (txt) => {
-        // companion-link also answers for Apple TV and HomePod; only a
-        // Mac model (rpmd like MacBookPro18,3 / iMac21,1 / Macmini9,1) counts.
+        // companion-link also answers for Apple TV, HomePod and phones;
+        // exclude those models, keep everything else (a Mac may not
+        // advertise rpmd at all).
         if (type !== '_companion-link._tcp') return true;
-        return /^(Mac|iMac)/.test(txt?.rpmd || '');
+        return !/^(AppleTV|AudioAccessory|iPhone|iPad|Watch)/.test(txt?.rpmd || '');
       })) {
         if (!found.host) continue;
         const prev = byHost.get(found.host);
