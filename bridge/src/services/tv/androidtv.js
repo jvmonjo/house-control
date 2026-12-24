@@ -500,7 +500,11 @@ export class AndroidTVSession {
         // system keyboards/services (…inputmethod…, com.google.android.gms…)
         // must not pose as the app on screen ("Service").
         const system = !pkg || /inputmethod|\.gms\b|\.service$|^com\.android\./.test(pkg);
-        if (!system && pkg !== this.app) { this.app = pkg; changed = true; }
+        // A known app package in the report is the app on screen, even
+        // without Cast (which some Chromecasts refuse).
+        const known = pkg && TVVocabulary.knownApps.some(([, ids]) => ids.includes(pkg));
+        if (pkg && pkg !== this.lastPkg) { this.lastPkg = pkg; console.log(`[tv] ime pkg=${pkg}`); }
+        if ((!system || known) && pkg !== this.app) { this.app = pkg; changed = true; }
         this.imeCounter = info.int(1) ?? this.imeCounter;
       }
       this.fieldCounter = ime.message(2)?.int(1) ?? this.fieldCounter;
