@@ -143,7 +143,10 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
           await discover().catch(() => {});
           host = hostById.get(id) || host;
         }
-        const on = host ? await computerAwake(host) : false;
+        // Announcing itself in discovery already means awake: a Mac with
+        // no sharing ports open answers no probe, yet it is plainly on.
+        const seen = cache.list.some((c) => c.id === id) && Date.now() - cache.at < 180_000;
+        const on = seen || (host ? await computerAwake(host) : false);
         out[id] = { online: true, light: { on }, computer: { on } };
       }));
       return out;
