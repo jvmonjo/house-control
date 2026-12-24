@@ -319,7 +319,10 @@ export function createTVService({
               if (extra.app) { tv.app = extra.app; if (extra.appId) tv.appId = extra.appId; }
               reading.tv = tv;
             }
-          } catch { /* ignore cast enrichment failure */ }
+          } catch (err) {
+            console.log(`[tv] cast enrichment failed for ${record.name || record.id}@${record.host}: ${err.message}`);
+          }
+          console.log(`[tv] ${record.name || record.id}: app=${reading.tv?.app || '-'} playing=${reading.tv?.playing || '-'} title=${reading.tv?.title || '-'}`);
         }
         requireLan();
         problems.delete(id);
