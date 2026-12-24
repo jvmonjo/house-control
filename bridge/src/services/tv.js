@@ -49,7 +49,7 @@ function adbForeground(record) {
     for (const sess of sessions) {
       if (!sess.startsWith(`${pkg}\n`)) continue;
       const state = sess.match(/state=PlaybackState \{state=(\w+)/)?.[1];
-      if (state) playing = state === 'PLAYING';
+      if (state) playing = state === 'PLAYING' ? 'playing' : state === 'PAUSED' ? 'paused' : 'idle';
       const desc = sess.match(/description=([^,]+),/)?.[1]?.trim();
       if (desc && desc !== 'null') title = desc;
       break;
