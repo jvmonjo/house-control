@@ -19,6 +19,35 @@ function darker(hex, k = 0.75) {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 }
 
+// A computer screen that shows its state: black with a white Apple logo
+// for a MacBook, blue with the Windows logo for a PC. The world pulses
+// the material while the linked computer is awake and dims it when off.
+function computerScreen(kind, w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = Math.round(256 * h / w);
+  const ctx = canvas.getContext('2d');
+  if (kind === 'macbook') {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${canvas.height * 0.55}px -apple-system, "Segoe UI Symbol", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('\uF8FF', canvas.width / 2, canvas.height / 2);
+  } else {
+    ctx.fillStyle = '#0b5fa5'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    const s = canvas.height * 0.34, gap = s * 0.12, x = canvas.width / 2 - s - gap / 2, y = canvas.height / 2 - s - gap / 2;
+    for (const dx of [0, s + gap]) for (const dy of [0, s + gap]) ctx.fillRect(x + dx, y + dy, s, s);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: texture });
+  material.color.setScalar(0.08);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  mesh.name = 'computerScreen';
+  mesh.userData.computerKind = kind;
+  return mesh;
+}
+
 function legs(w, d, h, material, inset = 0.06, r = 0.022) {
   const out = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -481,7 +510,7 @@ const builders = {
     const alu = mat('#c8ccd2', { rough: 0.35, metal: 0.85 });
     const lid = group(
       at(box(0.325, 0.215, 0.008, alu, { r: 0.006 }), 0, 0, 0),
-      at(box(0.305, 0.195, 0.004, mat('#8fc3ee', { rough: 0.12, emissive: '#35648f', emissiveIntensity: 0.6 }), { r: 0.003 }), 0, 0.012, 0.005),
+      at(computerScreen('macbook', 0.305, 0.195), 0, 0.012 + 0.195 / 2, 0.005),
       at(box(0.05, 0.012, 0.004, mat(BLACK), { r: 0.002 }), 0, 0.2, 0.005),
     );
     lid.position.set(0, 0.012, -0.105);
@@ -511,7 +540,7 @@ const builders = {
     return group(
       tower,
       at(box(0.58, 0.36, 0.025, mat(BLACK, { rough: 0.3 }), { r: 0.008 }), -0.05, 0.14, -0.16),
-      at(box(0.54, 0.32, 0.006, mat('#93c8f2', { rough: 0.12, emissive: '#2c5f8a', emissiveIntensity: 0.55 }), { r: 0.004 }), -0.05, 0.16, -0.144),
+      at(computerScreen('pc', 0.54, 0.32), -0.05, 0.16 + 0.32 / 2, -0.144),
       at(box(0.05, 0.14, 0.04, dark, { r: 0.006 }), -0.05, 0, -0.16),
       at(box(0.24, 0.015, 0.18, dark, { r: 0.006 }), -0.05, 0, -0.13),
       at(box(0.44, 0.018, 0.15, mat('#23252c', { rough: 0.5 }), { r: 0.006 }), -0.05, 0, 0.1),
@@ -1052,6 +1081,7 @@ const WARDROBE_TIME = 0.28;
 export function buildFurniture(items) {
   const root = new THREE.Group();
   const wardrobes = [];
+  const computerScreens = [];
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
@@ -1067,6 +1097,9 @@ export function buildFurniture(items) {
       if (o.isMesh) { o.castShadow = !flat; o.receiveShadow = true; }
     });
     root.add(g);
+    g.traverse((o) => {
+      if (o.name === 'computerScreen') computerScreens.push({ id: item.id || null, material: o.material });
+    });
     if (item.type === 'builtInWardrobe') {
       const rot = THREE.MathUtils.degToRad(item.rot || 0);
       wardrobes.push({
@@ -1086,6 +1119,7 @@ export function buildFurniture(items) {
   };
   // The camera looks from (dx, dz), a horizontal unit vector, as in house.js.
   // The first call sets each wardrobe at once, without animating.
+  root.userData.computerScreens = computerScreens;
   root.userData.cutawayView = (dx, dz) => {
     for (const w of wardrobes) {
       const facing = w.back[0] * dx + w.back[1] * dz;

@@ -684,6 +684,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     // Trees that twinkle and snow that falls keep the stage drawing, but at a gentler pace than
     // a real change: about 30 frames a second, which is plenty for lights and costs half.
     let ambient = false;
+    // A linked computer that is awake blinks its logo screen.
+    for (const { furniture } of floors.values()) {
+      for (const screen of furniture.userData.computerScreens || []) {
+        const on = Boolean(screen.id && store.state.appliances?.[screen.id]?.on);
+        screen.material.color.setScalar(on ? 0.55 + 0.45 * Math.sin(now / 450) : 0.08);
+        if (on) ambient = true;
+      }
+    }
     for (const unit of lights.values()) if (unit.animating && unit.group.visible) ambient = true;
     if (christmas?.animating) {
       christmas.update(dt);
