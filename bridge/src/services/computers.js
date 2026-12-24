@@ -75,8 +75,10 @@ async function scanPcs(prefix, knownHosts) {
   await Promise.all(Array.from({ length: 64 }, async () => {
     while (next < hosts.length) {
       const host = hosts[next++];
-      if (await probe(host, 445, 450) || await probe(host, 3389, 450)) {
-        found.push({ host, name: (await netbiosName(host)) || host });
+      const name = await netbiosName(host, 500);
+      if (name || await probe(host, 445, 600) || await probe(host, 3389, 600)
+        || await probe(host, 135, 600) || await probe(host, 139, 600)) {
+        found.push({ host, name: name || host });
       }
     }
   }));
@@ -90,7 +92,7 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
   async function discover() {
     const byHost = new Map();
     await Promise.all(BROWSE.map(async (type) => {
-      for (const found of await browse(type, 2.5, (txt) => {
+      for (const found of await browse(type, 4, (txt) => {
         // companion-link also answers for Apple TV, HomePod and phones;
         // exclude those models, keep everything else (a Mac may not
         // advertise rpmd at all).
