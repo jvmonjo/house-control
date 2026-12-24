@@ -296,7 +296,7 @@ export function createHub({
             ...(best.tv || {}),
             on: parts.some((r) => r.tv?.on),
             online: parts.some((r) => r.online !== false),
-            systems: sysList.map((sys) => {
+            systems: sysList.filter((sys) => readings[sys.service]?.[sys.id]).map((sys) => {
               const r = readings[sys.service]?.[sys.id];
               return {
                 key: `${sys.service}|${sys.id}`,
