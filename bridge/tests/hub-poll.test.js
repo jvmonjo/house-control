@@ -79,3 +79,27 @@ test('poll returns null and emits nothing when no linked service is connected', 
     hub.dispose();
   }
 });
+
+test('a stale reading cannot flip a just-commanded light back (ghost flip)', async () => {
+  let reported = true; // platform cache still says on after switch-off
+  const hub = createHub({
+    pollIntervalMs: 0,
+    services: {
+      homeassistant: {
+        ...fakeService('homeassistant', async () => ({ 'light.josep': { online: true, light: { on: reported } } })),
+        send: async () => {},
+      },
+    },
+  });
+  try {
+    hub.setLinks({ lights: [{ id: 'josep', link: { service: 'homeassistant', id: 'light.josep' } }] });
+    await hub.command({ kind: 'light', id: 'josep', patch: { on: false } });
+    assert.deepEqual((await hub.poll(() => {})).lights, { josep: { on: false } });
+    reported = false; // device catches up: agreement clears the hold
+    assert.deepEqual((await hub.poll(() => {})).lights, { josep: { on: false } });
+    reported = true; // a real later switch-on is reported again
+    assert.deepEqual((await hub.poll(() => {})).lights, { josep: { on: true } });
+  } finally {
+    hub.dispose();
+  }
+});
