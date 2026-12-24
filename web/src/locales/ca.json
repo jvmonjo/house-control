@@ -1330,5 +1330,7 @@
   "Soundbar": "Barra de so",
   "Nothing playing": "No sona res",
   "On a counter or sideboard the height is about 0.9 m; a soundbar under the TV about 0.45 m. Link it to a speaker from Home Assistant to see and control what is playing.": "Damunt d'un banc o aparador l'alçada és d'uns 0,9 m; una barra de so sota la TV, d'uns 0,45 m. Enllaça'l a un altaveu de Home Assistant per veure i controlar el que sona.",
-  "Google Home": "Google Home"
+  "Google Home": "Google Home",
+  "Add a smart speaker": "Afegeix un altaveu intel·ligent",
+  "Add a computer": "Afegeix un ordinador"
 }

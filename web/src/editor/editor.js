@@ -564,6 +564,8 @@ export async function bootEditor(root) {
       ['railing', 'railing', t('Railing'), () => add('opening', { type: 'railing' }), t('Add a railing')],
       ['stairs', 'stairs', t('Stairs'), () => add('furniture', { type: 'stairs' }), t('Add stairs')],
       ['furniture', 'furniture', t('Furniture'), () => add('furniture'), t('Add furniture')],
+      ['speaker', 'speaker', t('Speakers'), () => add('furniture', { type: 'nestMini' }), t('Add a smart speaker')],
+      ['computer', 'laptop', t('Computers'), () => add('furniture', { type: 'macbook' }), t('Add a computer')],
     ];
   }
 
