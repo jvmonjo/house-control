@@ -2429,7 +2429,7 @@ export async function bootEditor(root) {
             get: () => item.y ?? 0.76,
             set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
           }),
-          h('p.note', t('On a desk the height is about 0.76 m. Link it to a computer found on the network to see whether it is awake.'))));
+          h('p.note', t('On a desk the height is about 0.76 m, on a dresser about 0.84 m. Link it to a computer found on the network to see whether it is awake.'))));
         nodes.push(links.deviceSection(item, 'computer', linkHooks));
       }
       if (item.type === 'kitchen') {

@@ -143,10 +143,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     const item = (config.furniture || []).find((f) => f.id === cfg.id);
     if (!item?.pos) continue;
     const hit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.7, 0.7),
-      new THREE.MeshBasicMaterial({ visible: false }),
+      new THREE.BoxGeometry(1.1, 0.9, 0.9),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     );
-    hit.position.set(item.pos[0], (item.y ?? 0.76) + 0.25, item.pos[1]);
+    hit.position.set(item.pos[0], (item.y ?? 0.76) + 0.2, item.pos[1]);
     hit.userData = { kind: 'appliance', id: cfg.id, level: cfg.level };
     floors.get(cfg.level)?.group.add(hit);
     computerHits.push(hit);
