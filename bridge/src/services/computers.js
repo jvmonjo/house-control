@@ -38,7 +38,7 @@ export function createComputersService({ browse = mdnsBrowse } = {}) {
         // Mac model (rpmd like MacBookPro18,3 / iMac21,1 / Macmini9,1) counts.
         if (type !== '_companion-link._tcp') return true;
         return /^(Mac|iMac)/.test(txt?.rpmd || '');
-      }))) {
+      })) {
         if (!found.host) continue;
         const prev = byHost.get(found.host);
         const name = found.name.replace(/\\032/g, ' ').trim();
