@@ -92,13 +92,15 @@ export function createComputersService({ browse = mdnsBrowse, prefix = process.e
   async function discover() {
     const byHost = new Map();
     await Promise.all(BROWSE.map(async (type) => {
-      for (const found of await browse(type, 4, (txt) => {
+      const results = await browse(type, 4, (txt) => {
         // companion-link also answers for Apple TV, HomePod and phones;
         // exclude those models, keep everything else (a Mac may not
         // advertise rpmd at all).
         if (type !== '_companion-link._tcp') return true;
         return !/^(AppleTV|AudioAccessory|iPhone|iPad|Watch)/.test(txt?.rpmd || '');
-      })) {
+      });
+      console.log(`[computers] ${type}: ${results.map((f) => `${f.name}@${f.host}`).join(', ') || 'none'}`);
+      for (const found of results) {
         if (!found.host) continue;
         const prev = byHost.get(found.host);
         const name = found.name.replace(/\\032/g, ' ').trim();
