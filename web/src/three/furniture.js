@@ -53,9 +53,19 @@ function computerScreen(kind, w, h) {
   mesh.name = 'computerScreen';
   mesh.userData.computerKind = kind;
   // Light spilling from the screen onto the desk and whoever sits there.
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = glowCanvas.height = 128;
+  const gctx = glowCanvas.getContext('2d');
+  const gradient = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.85)');
+  gradient.addColorStop(0.55, 'rgba(255,255,255,0.28)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  gctx.fillStyle = gradient;
+  gctx.fillRect(0, 0, 128, 128);
   const glow = new THREE.Mesh(
-    new THREE.PlaneGeometry(w * 1.9, h * 1.9),
+    new THREE.PlaneGeometry(w * 2.1, h * 2.1),
     new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(glowCanvas),
       color: kind === 'macbook' ? '#dfe9ff' : '#7db9ff',
       transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
     }),
