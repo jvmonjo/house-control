@@ -231,8 +231,8 @@ export function createHub({
     for (const [appId, link] of links.entries()) {
       const reading = link.service ? readings[link.service]?.[link.id] : null;
       if (link.kind === 'tv' && (reading || link.systems)) {
-        const parts = (link.systems || [{ service: link.service, id: link.id }])
-          .map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
+        const sysList = link.systems || [{ service: link.service, id: link.id }];
+        const parts = sysList.map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
         if (parts.length) {
           // Precedence between systems on one set: what is playing beats
           // what is paused, which beats an app on screen, which beats an
@@ -248,12 +248,32 @@ export function createHub({
             if (app || tv.source) return 2;
             return 1;
           };
-          const best = parts.reduce((a, b) => (score(b) > score(a) ? b : a), parts[0]);
-          link.activeSystem = (link.systems || [])[parts.indexOf(best)] || null;
+          let best = parts.reduce((a, b) => (score(b) > score(a) ? b : a), parts[0]);
+          // A manual pick in the sheet beats the precedence rule until
+          // the user goes back to automatic.
+          const manualIdx = link.manualSystem
+            ? sysList.findIndex((sys) => `${sys.service}|${sys.id}` === link.manualSystem) : -1;
+          if (manualIdx >= 0 && readings[sysList[manualIdx].service]?.[sysList[manualIdx].id]) {
+            best = readings[sysList[manualIdx].service][sysList[manualIdx].id];
+          }
+          link.activeSystem = sysList[parts.indexOf(best)] || sysList[manualIdx] || null;
           out.tvs[appId] = {
             ...(best.tv || {}),
             on: parts.some((r) => r.tv?.on),
             online: parts.some((r) => r.online !== false),
+            systems: sysList.map((sys) => {
+              const r = readings[sys.service]?.[sys.id];
+              return {
+                key: `${sys.service}|${sys.id}`,
+                service: sys.service,
+                name: r?.name || sys.id,
+                app: r?.tv?.app || null,
+                playing: r?.tv?.playing || null,
+                on: Boolean(r?.tv?.on),
+                active: link.activeSystem === sys,
+              };
+            }),
+            manualSystem: manualIdx >= 0 ? link.manualSystem : null,
           };
           const feats = parts.map((r) => r.tvFeatures).filter(Boolean);
           if (feats.length) {
@@ -442,6 +462,12 @@ export function createHub({
       return run;
     }
     if (!link || !link.id) return { ok: true }; // simulated device
+    // Picking which system to show is bridge state, not a device command.
+    if (link.kind === 'tv' && message.patch && 'system' in message.patch) {
+      link.manualSystem = message.patch.system || null;
+      scheduleRefresh();
+      return { ok: true };
+    }
     if (link.kind === 'tv' && link.systems?.length) {
       const target = link.activeSystem || link.systems[0];
       link = { ...link, service: target.service, id: target.id };

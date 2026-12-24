@@ -1794,3 +1794,18 @@ html.mode-auth #app, html.mode-account #app { padding: 0; place-items: stretch; 
     min-block-size: 44px;
   }
 }
+
+.tv-systems { display: flex; flex-direction: column; gap: 6px; }
+.tv-system {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px;
+  border-radius: 14px; background: var(--glass); border: 1px solid var(--line);
+  color: var(--muted); text-align: left; cursor: pointer;
+}
+.tv-system.active { color: var(--text); border-color: rgba(120, 175, 255, 0.6); background: rgba(88, 150, 255, 0.16); }
+.tv-system-badge {
+  width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center;
+  font-size: 13px; font-weight: 800; color: #fff; background: var(--a, #5b6b8c);
+}
+.tv-system-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tv-system-name { font-size: 14px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-system-detail { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

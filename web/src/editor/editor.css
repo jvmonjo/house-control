@@ -729,3 +729,16 @@ html.ios.mode-editor body { background: var(--bg); }
 .p-handle.add, .grab.vedge { cursor: copy; }
 .p-handle.add { fill: #fff; stroke: #6aa6ff; }
 .p-add-mark { stroke: #6aa6ff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+.tv-system-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; margin-bottom: 6px;
+  border-radius: 14px; border: 1px solid var(--line, rgba(255,255,255,0.12)); cursor: pointer;
+}
+.tv-system-row input { width: 20px; height: 20px; accent-color: #3d8bff; flex: none; order: 3; }
+.tv-system-badge {
+  width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center;
+  font-size: 13px; font-weight: 800; color: #fff; background: var(--a, #5b6b8c);
+}
+.tv-system-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tv-system-name { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-system-detail { font-size: 12px; opacity: 0.65; }

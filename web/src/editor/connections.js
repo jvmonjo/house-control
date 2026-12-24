@@ -7,6 +7,7 @@ import { icon } from '../ui/icons.js';
 import { isNative, call } from '../bridge.js';
 import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
+import { tvBrand } from '../tv-brands.js';
 
 const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'homekit'];
 const LOOK = {
@@ -1291,7 +1292,12 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
           else { delete item.links; delete item.link; }
           changed();
         });
-        rows.push(h('label.check', box, h('span', `${optionLabel(d)} · ${SERVICES[id].name}`)));
+        const brand = tvBrand(`${d.name || ''} ${d.detail || ''} ${SERVICES[id].name}`);
+        rows.push(h('label.tv-system-row', box,
+          h('span.tv-system-badge', { vars: { '--a': brand.color } }, brand.mark),
+          h('span.tv-system-text',
+            h('span.tv-system-name', optionLabel(d)),
+            h('span.tv-system-detail', SERVICES[id].name))));
       }
     }
     return section(t('Real devices'),

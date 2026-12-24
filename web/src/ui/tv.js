@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { t, formatNumber } from '../i18n.js';
 import { haptic } from '../bridge.js';
 import { tvAccent } from '../three/tv.js';
+import { tvBrand } from '../tv-brands.js';
 
 const VOLUME_GRADIENT = 'linear-gradient(90deg, #2a3550, #6f9cff)';
 
@@ -198,9 +199,16 @@ export function tvSheet({ store, id, head, toast }) {
   text.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); send(); } });
   const textRow = h('div.tv-type', icon('keyboard', 18), text, h('button.pill.tv-send', { onclick: send }, t('Send')));
 
+  // Which system to show when several are linked: automatic precedence,
+  // or one picked by hand.
+  const systemsLabel = h('div.field-label', h('span', t('System shown')));
+  const systemsBox = h('div.tv-systems');
+  let systemsKey = '';
+
   const nodes = [
     head(cfg.name, sub, powerBtn),
     now,
+    systemsLabel, systemsBox,
     h('div.tv-remote', pad, h('div.tv-side', navRow, mediaRow, channelRow, extraRow)),
     keypad,
     volumeLabel, levelRow, stepRow,
@@ -269,6 +277,27 @@ export function tvSheet({ store, id, head, toast }) {
       for (const b of inputsBox.children) b.classList.toggle('active', v.on && b.dataset.id === v.source);
       inputsLabel.hidden = inputsBox.hidden = !inputs.length;
       textRow.hidden = !feats.text;
+      // Systems picker, only when more than one system is linked.
+      const systems = Array.isArray(v.systems) ? v.systems : [];
+      const sk = JSON.stringify([systems, v.manualSystem]);
+      if (sk !== systemsKey) {
+        systemsKey = sk;
+        const row = (key, name, detail, active) => {
+          const brand = tvBrand(name);
+          return h(active ? 'button.tv-system.active' : 'button.tv-system', { onclick: () => { haptic('light'); store.tv(id, { system: key }); } },
+            h('span.tv-system-badge', { vars: { '--a': brand.color } }, brand.mark),
+            h('span.tv-system-text', h('span.tv-system-name', name), h('span.tv-system-detail', detail)),
+            active ? icon('check', 16, 2.4) : null);
+        };
+        systemsBox.replaceChildren(
+          row(null, t('Automatic'), t('The one playing wins'), !v.manualSystem),
+          ...systems.map((sys) => row(sys.key, sys.name,
+            sys.playing === 'playing' ? `${sys.app || ''} · ${t('Playing')}`.replace(/^ · /, '')
+              : sys.app || (sys.on ? t('On') : t('Off')),
+            v.manualSystem === sys.key || (!v.manualSystem && sys.active))),
+        );
+      }
+      systemsLabel.hidden = systemsBox.hidden = systems.length < 2;
     },
   };
 }
