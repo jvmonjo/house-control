@@ -33,7 +33,12 @@ export function createComputersService({ browse = mdnsBrowse } = {}) {
   async function discover() {
     const byHost = new Map();
     await Promise.all(BROWSE.map(async (type) => {
-      for (const found of await browse(type, 2.5)) {
+      for (const found of await browse(type, 2.5, (txt) => {
+        // companion-link also answers for Apple TV and HomePod; only a
+        // Mac model (rpmd like MacBookPro18,3 / iMac21,1 / Macmini9,1) counts.
+        if (type !== '_companion-link._tcp') return true;
+        return /^(Mac|iMac)/.test(txt?.rpmd || '');
+      })) {
         if (!found.host) continue;
         const prev = byHost.get(found.host);
         const name = found.name.replace(/\\032/g, ' ').trim();
