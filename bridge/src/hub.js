@@ -264,7 +264,10 @@ export function createHub({
       const reading = holdCommanded(appId, link.service ? readings[link.service]?.[link.id] : null);
       if (link.kind === 'tv' && (reading || link.systems)) {
         const sysList = link.systems || [{ service: link.service, id: link.id }];
-        const parts = sysList.map((sys) => readings[sys.service]?.[sys.id]).filter(Boolean);
+        const paired = sysList
+          .map((sys) => ({ sys, reading: readings[sys.service]?.[sys.id] }))
+          .filter((entry) => entry.reading);
+        const parts = paired.map((entry) => entry.reading);
         if (parts.length) {
           // Precedence between systems on one set: what is playing beats
           // what is paused, which beats an app on screen, which beats an
@@ -288,7 +291,7 @@ export function createHub({
           if (manualIdx >= 0 && readings[sysList[manualIdx].service]?.[sysList[manualIdx].id]) {
             best = readings[sysList[manualIdx].service][sysList[manualIdx].id];
           }
-          link.activeSystem = sysList[parts.indexOf(best)] || sysList[manualIdx] || null;
+          link.activeSystem = paired[parts.indexOf(best)]?.sys || sysList[manualIdx] || null;
           out.tvs[appId] = {
             ...(best.tv || {}),
             on: parts.some((r) => r.tv?.on),
