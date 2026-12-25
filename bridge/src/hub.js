@@ -6,6 +6,7 @@ import { createTVService } from './services/tv.js';
 import { createAqaraService } from './services/aqara.js';
 import { createGo2rtcService } from './services/go2rtc.js';
 import { createComputersService } from './services/computers.js';
+import { createMusicService } from './services/music.js';
 import { createRtspManager, isRtspUrl } from './services/rtsp.js';
 
 function streamKindFromUrl(url) {
@@ -50,6 +51,10 @@ export function createHub({
   const aqara = providedServices?.aqara || createAqaraService({ storage, onChange: scheduleRefresh });
   const go2rtc = providedServices?.go2rtc || createGo2rtcService({ storage, onChange: scheduleRefresh });
   const computers = providedServices?.computers || createComputersService();
+  // Music search/play (Navidrome, Spotify, YouTube, Apple Music): no devices
+  // of its own, so it stays out of serviceList/polling; it plays through the
+  // linked speaker (HA play_media) or Spotify Connect.
+  const music = providedServices?.music || createMusicService({ storage });
   const rtsp = providedServices?.rtsp || createRtspManager();
 
   const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc, computers };
@@ -80,7 +85,7 @@ export function createHub({
   };
 
   async function init() {
-    await Promise.all(serviceList.map((s) => s.init?.()));
+    await Promise.all([...serviceList, music].map((s) => s.init?.()));
     if (pollIntervalMs > 0) {
       pollTimer = setInterval(async () => {
         if (stopped || !hasClients() || !hasLinkedActiveDevices()) return;
@@ -225,6 +230,7 @@ export function createHub({
       aqara: aqara.info(),
       go2rtc: go2rtc.info(),
       computers: computers.info(),
+      music: music.info(),
     };
   }
 
@@ -740,7 +746,64 @@ export function createHub({
     return out;
   }
 
+  async function connectMusic(provider, fields) {
+    await music.connect(provider, fields);
+    onServicesChanged(servicesInfo());
+    return servicesInfo();
+  }
+
+  async function disconnectMusic(provider) {
+    await music.disconnect(provider);
+    onServicesChanged(servicesInfo());
+    return servicesInfo();
+  }
+
+  function musicInfo() {
+    return music.info();
+  }
+
+  function musicSearch(provider, query) {
+    return music.search(provider, query);
+  }
+
+  function musicAuthorizeUrl(clientId, redirectUri) {
+    return { url: music.authorizeUrl(clientId, redirectUri) };
+  }
+
+  // Play a search result on a linked speaker: Spotify goes through Connect
+  // (matched by speaker name), Navidrome/YouTube hand the speaker a URL via
+  // HA play_media. Apple Music cannot play on a speaker from here.
+  async function musicPlay(appId, { provider, track, speakerName } = {}) {
+    if (provider === 'apple') {
+      throw new Error('Apple Music can be searched, but not played on a speaker from House Control: MusicKit only plays in the browser. Use AirPlay from the Music app.');
+    }
+    if (provider === 'spotify') {
+      const uri = String(track || '').startsWith('spotify:') ? track : `spotify:track:${track}`;
+      const out = await music.spotifyPlay(speakerName, uri);
+      scheduleRefresh();
+      return out;
+    }
+    const link = links.get(appId);
+    if (!link || link.kind !== 'speaker' || !link.id) {
+      throw new Error('Link this speaker to a real device first (editor → Real device).');
+    }
+    const target = music.playUrl(provider, track);
+    if (!target) throw new Error(`Unknown music provider: ${provider}`);
+    const svc = serviceMap[link.service];
+    if (!svc || !svc.isConnected()) {
+      throw new Error(`${svc?.title || link.service} is not connected`);
+    }
+    await svc.send('speaker', link.id, { playMedia: target }, {});
+    scheduleRefresh();
+    return { ok: true };
+  }
+
   async function disconnect(service) {
+    if (service === 'music') {
+      await music.disconnect();
+      onServicesChanged(servicesInfo());
+      return servicesInfo();
+    }
     if (serviceMap[service]) {
       await serviceMap[service].disconnect();
       onServicesChanged(servicesInfo());
@@ -762,7 +825,7 @@ export function createHub({
   }
 
   async function reload(plan) {
-    await Promise.all(serviceList.map((s) => s.init?.()));
+    await Promise.all([...serviceList, music].map((s) => s.init?.()));
     if (plan !== undefined) setLinks(plan);
     onServicesChanged(servicesInfo());
     scheduleRefresh();
@@ -809,6 +872,12 @@ export function createHub({
     tvCancel,
     removeTV,
     disconnect,
+    connectMusic,
+    disconnectMusic,
+    musicInfo,
+    musicSearch,
+    musicAuthorizeUrl,
+    musicPlay,
     scheduleRefresh,
     dispose,
   };

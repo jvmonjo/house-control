@@ -11,7 +11,7 @@ import {
   Layers, Waypoints, Timer, ChevronsUp, RotateCw, ZoomIn, ZoomOut, SquareSplitHorizontal, CopyPlus, AppWindow, SquareDashed,
   TreePine, Sparkle, Waves, Gift, Star, Play, Pause, Locate, BatteryCharging, BatteryFull, BatteryMedium, BatteryLow, BatteryWarning,
   HousePlug, Droplet, Pencil,
-  Volume2, VolumeX, Volume1, Music, Speaker, ArrowLeft, Menu, Fence, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid, Blinds,
+  Volume2, VolumeX, Volume1, Music, Speaker, Search, ArrowLeft, Menu, Fence, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid, Blinds,
 } from 'lucide';
 
 // Shapes lucide does not have, drawn on its 24-pixel grid in its style.
@@ -55,7 +55,7 @@ const ICONS = {
   blind: Blinds, railing: Fence, homebridge: Waypoints, split: SquareSplitHorizontal, merge: Merge, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
   tree: TreePine, garland: Garland, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
   vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
-  volume: Volume2, music: Music, speaker: Speaker, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,
+  volume: Volume2, music: Music, speaker: Speaker, search: Search, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,
   previous: SkipBack, skip: SkipForward, keyboard: Keyboard, info: Info, input: HdmiPort, apps: LayoutGrid,
   batteryCharging: BatteryCharging, batteryFull: BatteryFull, batteryMedium: BatteryMedium, batteryLow: BatteryLow, batteryWarning: BatteryWarning,
 };

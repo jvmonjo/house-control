@@ -3,7 +3,7 @@
 import { h, createSlider } from './dom.js';
 import { icon } from './icons.js';
 import { t, formatNumber } from '../i18n.js';
-import { haptic } from '../bridge.js';
+import { haptic, call, isNative } from '../bridge.js';
 import { tvBrand } from '../tv-brands.js';
 
 export const SPEAKER_COLOR = '#38bdf8';
@@ -80,12 +80,96 @@ export function speakerSheet({ store, id, head, roomName }) {
     slider.el,
     h('button.round', { 'aria-label': t('Louder'), onclick: () => store.speaker(id, { volume: Math.min(1, (s().volume ?? 0) + 0.05) }) }, icon('plus', 18)));
 
+
+  /* ---------- search & play ---------- */
+
+  const PROVIDERS = [
+    ['navidrome', 'Navidrome'], ['spotify', 'Spotify'], ['youtube', 'YouTube'], ['apple', 'Apple Music'],
+  ];
+  const searchBox = h('div.music-search');
+  let providers = null; // configured provider ids, once music.info answers
+  let provider = null;
+  let results = [];
+  let searchState = ''; // '' | 'busy' | message
+
+  function renderSearch() {
+    if (!isNative || !providers?.length) { searchBox.hidden = true; return; }
+    searchBox.hidden = false;
+    const input = h('input.music-input', {
+      type: 'search', placeholder: t('Search music…'), 'aria-label': t('Search music'),
+      value: renderSearch.query || '',
+    });
+    const run = async () => {
+      const query = input.value.trim();
+      renderSearch.query = query;
+      if (!query || !provider) return;
+      searchState = 'busy';
+      renderSearch();
+      try {
+        const out = await call('music.search', { provider, query });
+        results = out.results || [];
+        searchState = results.length ? '' : t('No results');
+      } catch (e) {
+        results = [];
+        searchState = e.message;
+      }
+      renderSearch();
+    };
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') run(); });
+    const tabs = providers.length > 1
+      ? h('div.music-tabs', providers.map(([pid, name]) => h(`button.music-tab${pid === provider ? '.active' : ''}`, {
+        onclick: () => { provider = pid; results = []; searchState = ''; renderSearch(); },
+      }, name)))
+      : null;
+    const play = async (result) => {
+      haptic('light');
+      searchState = 'busy';
+      renderSearch();
+      try {
+        await call('music.play', { id, provider, track: result.uri || result.id, speakerName: cfg.name });
+        searchState = t('Playing “{title}”', { title: result.title });
+      } catch (e) {
+        searchState = e.message;
+      }
+      renderSearch();
+    };
+    searchBox.replaceChildren(
+      h('div.field-label', h('span', t('Search music'))),
+      tabs,
+      h('div.music-row', input,
+        h('button.btn.music-go', { onclick: run, 'aria-label': t('Search') }, icon('search', 16, 2))),
+      searchState === 'busy'
+        ? h('p.note.busy', icon('spinner', 13), t('Searching…'))
+        : searchState ? h('p.note', searchState) : null,
+      results.length ? h('div.music-results', results.map((r) => h('button.music-result', { onclick: () => play(r) },
+        r.art ? h('img.music-art', { src: r.art, alt: '' }) : h('span.music-art.music-art-none', icon('music', 16)),
+        h('span.music-text',
+          h('span.music-title', r.title),
+          h('span.music-detail', [r.artist, r.album, r.duration ? fmtTime(r.duration) : null].filter(Boolean).join(' · '))),
+        icon('play', 16, 2)))) : null,
+    );
+    const fresh = searchBox.querySelector('.music-input');
+    if (document.activeElement?.classList?.contains('music-input') && fresh) {
+      fresh.focus();
+      fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+    }
+  }
+
+  if (isNative) {
+    call('music.info').then((info) => {
+      providers = PROVIDERS.filter(([pid]) => info?.providers?.[pid]?.configured);
+      provider = providers[0]?.[0] || null;
+      renderSearch();
+    }).catch(() => { providers = []; });
+  }
+
   const nodes = [
     head(cfg.name, sub),
     h('div.speaker-now', artBox, h('div.speaker-meta', title, artist, album, appRow)),
     progress, times,
     controls,
     volumeLabel, levelRow,
+    searchBox,
   ];
 
   return {

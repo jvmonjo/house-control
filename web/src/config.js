@@ -39,6 +39,7 @@ export const SERVICES = {
   roborock: { name: 'Roborock', short: 'Roborock' },
   tv: { name: t('TVs'), short: t('TV') },
   computers: { name: t('Computers'), short: t('Computers') },
+  music: { name: t('Music'), short: t('Music') },
 };
 export const FLOOR_KINDS = ['oak', 'walnut', 'tile', 'stone'];
 
