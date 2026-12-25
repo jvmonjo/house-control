@@ -418,6 +418,7 @@ export const FURNITURE_GUIDE = {
   nestMini: 'Google Nest Mini smart speaker; link to a Home Assistant speaker to show and control playback; place on furniture with y',
   echoDot: 'Amazon Echo Dot smart speaker; link to a Home Assistant speaker to show and control playback; place on furniture with y',
   echoShow: 'Amazon Echo Show with screen showing cover art; link to a Home Assistant speaker; place on furniture with y',
+  homepodMini: 'Apple HomePod mini smart speaker (small fabric sphere, colours white/midnight/yellow/orange/blue via color); link to a Home Assistant speaker to show and control playback; place on furniture with y',
   homepod: 'Apple HomePod smart speaker; link to a Home Assistant speaker to show and control playback; place on furniture with y',
   soundbar: 'LG-style soundbar; option width; link to a Home Assistant speaker to show and control playback',
   pc: 'desktop PC with tower, monitor, keyboard and mouse; place on a desk with y around 0.76',

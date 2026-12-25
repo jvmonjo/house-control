@@ -428,7 +428,7 @@ export function normalize(raw) {
   // Smart speakers are furniture too, linked to a media player: what is
   // playing, with cover art, in the panel and on the model.
   const speakers = furniture
-    .filter((f) => f.id && ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(f.type))
+    .filter((f) => f.id && ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(f.type))
     .map((f) => ({
       id: f.id,
       name: f.name && f.name !== f.id ? f.name : (f.link?.id ? f.link.id.replace(/^media_player\./, '').replace(/_/g, ' ') : f.name || f.id),

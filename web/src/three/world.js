@@ -140,7 +140,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   // opens its details with a zoom, like a TV.
   const computerHits = [];
   for (const item of config.furniture || []) {
-    const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(item.type);
+    const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(item.type);
     if ((!['macbook', 'pc'].includes(item.type) && !speaker) || !item.id || !item.pos) continue;
     const cfg = { id: item.id, level: item.level };
     const hit = new THREE.Mesh(

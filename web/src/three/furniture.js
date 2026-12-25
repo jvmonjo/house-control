@@ -1267,6 +1267,57 @@ const builders = {
     return g;
   },
 
+  // Apple HomePod mini: a small fabric sphere (9.8 cm across, 8.4 cm tall)
+  // with a flat touch top that glows with the Siri swirl while playing.
+  homepodMini({ color = '#f2f1ed' }) {
+    const g = new THREE.Group();
+    // Procedural acoustic-mesh weave as a bump map over the fabric colour.
+    const weave = document.createElement('canvas');
+    weave.width = weave.height = 128;
+    const wctx = weave.getContext('2d');
+    wctx.fillStyle = '#808080'; wctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) {
+      wctx.fillStyle = (x + y) % 2 ? '#a8a8a8' : '#585858';
+      wctx.beginPath();
+      wctx.arc(x * 8 + 4, y * 8 + 4, 2.6, 0, Math.PI * 2);
+      wctx.fill();
+    }
+    const bump = new THREE.CanvasTexture(weave);
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.set(10, 6);
+    const fabric = new THREE.MeshStandardMaterial({ color, roughness: 1, bumpMap: bump, bumpScale: 0.6 });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.049, 40, 28), fabric);
+    ball.scale.y = 0.86;
+    ball.position.y = 0.042;
+    g.add(ball);
+    // Flat base it stands on.
+    g.add(at(cyl(0.03, 0.034, 0.006, mat(darker(color, 0.8), { rough: 0.8 }), 32), 0, 0, 0));
+    // Flat-ish touch surface with the Siri swirl, scaled from the HomePod.
+    const swirl = document.createElement('canvas');
+    swirl.width = swirl.height = 128;
+    const sctx = swirl.getContext('2d');
+    const grad = sctx.createConicGradient(0, 64, 64);
+    grad.addColorStop(0, '#f472b6'); grad.addColorStop(0.3, '#a78bfa');
+    grad.addColorStop(0.55, '#38bdf8'); grad.addColorStop(0.8, '#fbbf24');
+    grad.addColorStop(1, '#f472b6');
+    sctx.fillStyle = grad; sctx.fillRect(0, 0, 128, 128);
+    const swirlTex = new THREE.CanvasTexture(swirl);
+    swirlTex.colorSpace = THREE.SRGBColorSpace;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.03, 32),
+      new THREE.MeshStandardMaterial({ map: swirlTex, emissive: '#ffffff', emissiveMap: swirlTex, emissiveIntensity: 0.12, roughness: 0.35 }));
+    top.rotation.x = -Math.PI / 2;
+    top.position.y = 0.0835;
+    top.name = 'speakerTop';
+    g.add(top);
+    // Touch-surface rim in a shade of the fabric colour.
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0025, 10, 36), mat(darker(color, 0.9), { rough: 0.5 }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.0825;
+    g.add(rim);
+    g.add(speakerFx(0.09, '#a78bfa', 0.04));
+    return g;
+  },
+
   // LG-style soundbar: a long low bar, fabric front, little display.
   soundbar({ width = 1.1, color = '#26292f' }) {
     const g = new THREE.Group();
@@ -1376,6 +1427,7 @@ export function footprint(item) {
     case 'echoDot': return [0.18, 0.18];
     case 'echoShow': return [0.32, 0.18];
     case 'homepod': return [0.19, 0.19];
+    case 'homepodMini': return [0.1, 0.1];
     case 'soundbar': return [w || 1.1, 0.12];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
