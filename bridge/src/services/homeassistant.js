@@ -498,7 +498,7 @@ export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {},
     }
     if (patch.playMedia?.url) {
       out.push(call('play_media', {
-        media_content_type: patch.playMedia.contentType || 'music',
+        media_content_type: patch.playMedia.contentType || 'url',
         media_content_id: patch.playMedia.url,
       }));
     }
@@ -614,6 +614,9 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
     if (res.status === 401) throw new Error('Home Assistant refused the token. Create a new long-lived access token and connect again.');
     if (!res.ok) {
       const text = await res.text().catch(() => '');
+      if (res.status === 500 && /invalid or could not be processed/i.test(text)) {
+        throw new Error('Home Assistant could not play that on this speaker. If it is a Music Assistant queue, check the stream address in Connections → Music is reachable from the speaker.');
+      }
       throw new Error(`Home Assistant answered ${res.status}${text ? ` ${text.slice(0, 160)}` : ''}`);
     }
     if (binary) return Buffer.from(await res.arrayBuffer());

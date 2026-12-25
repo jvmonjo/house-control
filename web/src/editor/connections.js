@@ -1066,7 +1066,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   /* ---------- music ---------- */
 
   const mus = {
-    navidrome: { url: '', username: '', password: '' },
+    navidrome: { url: '', username: '', password: '', streamUrl: '' },
     spotify: { clientId: '', clientSecret: '', redirectUri: 'http://127.0.0.1:8888/callback', code: '', refreshToken: '' },
     youtube: { apiKey: '' },
     apple: { developerToken: '', storefront: 'es' },
@@ -1131,8 +1131,9 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
           musicField('navidrome', 'url', t('Address'), { type: 'url', placeholder: 'http://nuc.local:4533' }),
           musicField('navidrome', 'username', t('Username')),
           musicField('navidrome', 'password', t('Password'), { type: 'password' }),
+          musicField('navidrome', 'streamUrl', t('Stream address (optional)'), { type: 'url', placeholder: 'https://navidrome.example.com' }),
         ],
-        [t('Use the same username and password as in Navidrome. The address must be reachable from the bridge and from the speaker.')]),
+        [t('Use the same username and password as in Navidrome. The address must be reachable from the bridge; if the speaker cannot reach it (for example a Docker-internal name), set the stream address to one the speaker can open, such as the public address.')]),
       musicProvider('spotify', 'Spotify',
         t('Search the catalogue and play through Spotify Connect on the speaker with the same name. Premium is required to play.'),
         [
