@@ -23,6 +23,8 @@ services:
     networks:
       trial:
         ipv4_address: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
+      music:
+        aliases: [house-control-music]
       household-lan:
         interface_name: tv-lan
         mac_address: ${HOUSE_CONTROL_LAN_MAC:?Set House Control dedicated link MAC}
@@ -116,6 +118,12 @@ networks:
     ipam:
       config:
         - subnet: ${HOUSE_CONTROL_EGRESS_SUBNET:?Set an unused private subnet for the cloud gateway}
+
+  # Navidrome's Docker network, so music search reaches it locally as
+  # http://navidrome:4533 without leaving the host.
+  music:
+    external: true
+    name: ${HOUSE_CONTROL_MUSIC_NETWORK:-music_default}
 
 volumes:
   trial-data:
