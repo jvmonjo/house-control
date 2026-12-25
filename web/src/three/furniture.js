@@ -280,27 +280,11 @@ function applianceFront({ drum = false, handle = true } = {}) {
 }
 
 
-// What a playing speaker shows: a glowing ring, equalizer bars and notes
+// What a playing speaker shows: equalizer bars and notes
 // drifting up. The world animates them from the speaker's state; each part
 // has its own material so one speaker never lights another.
-function speakerFx(topY, color, radius = 0.09) {
+function speakerFx(topY, color) {
   const g = new THREE.Group();
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(radius, 0.006, 10, 40),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0, roughness: 0.4 }),
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = topY;
-  ring.name = 'speakerRing';
-  g.add(ring);
-  const sweep = new THREE.Mesh(
-    new THREE.TorusGeometry(radius, 0.009, 10, 24, 1.5),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: color, emissiveIntensity: 0, roughness: 0.3, transparent: true, opacity: 0 }),
-  );
-  sweep.rotation.x = Math.PI / 2;
-  sweep.position.y = topY;
-  sweep.name = 'speakerSweep';
-  g.add(sweep);
   const bars = new THREE.Group();
   bars.name = 'speakerBars';
   for (let i = 0; i < 5; i += 1) {
@@ -1266,7 +1250,7 @@ const builders = {
       dot.name = 'speakerDot'; dot.userData.phase = i;
       g.add(dot);
     });
-    g.add(speakerFx(0.055, '#4285f4', 0.075));
+    g.add(speakerFx(0.055, '#4285f4'));
     return g;
   },
 
@@ -1277,7 +1261,7 @@ const builders = {
     ball.position.y = 0.082;
     g.add(ball);
     g.add(at(cyl(0.062, 0.068, 0.016, mat('#22262c', { rough: 0.6 })), 0, 0, 0));
-    g.add(speakerFx(0.018, '#00caff', 0.066));
+    g.add(speakerFx(0.018, '#00caff'));
     return g;
   },
 
@@ -1301,7 +1285,7 @@ const builders = {
     cam.position.set(0, 0.182, 0.001);
     panel.add(cam);
     g.add(panel);
-    g.add(speakerFx(0.26, '#00caff', 0.1));
+    g.add(speakerFx(0.26, '#00caff'));
     return g;
   },
 
@@ -1326,7 +1310,7 @@ const builders = {
     top.position.y = 0.19;
     top.name = 'speakerTop';
     g.add(top);
-    g.add(speakerFx(0.195, '#a78bfa', 0.07));
+    g.add(speakerFx(0.195, '#a78bfa'));
     return g;
   },
 
@@ -1377,7 +1361,7 @@ const builders = {
     rim.rotation.x = Math.PI / 2;
     rim.position.y = 0.0825;
     g.add(rim);
-    g.add(speakerFx(0.09, '#a78bfa', 0.04));
+    g.add(speakerFx(0.09, '#a78bfa'));
     return g;
   },
 
@@ -1403,7 +1387,7 @@ const builders = {
       led.name = 'speakerDot'; led.userData.phase = i;
       g.add(led);
     }
-    g.add(speakerFx(0.085, '#e60012', Math.min(0.3, width / 4)));
+    g.add(speakerFx(0.085, '#e60012'));
     return g;
   },
 
@@ -1428,7 +1412,7 @@ const builders = {
       dot.name = 'speakerDot'; dot.userData.phase = i;
       g.add(dot);
     });
-    g.add(speakerFx(0.145, '#4285f4', 0.05));
+    g.add(speakerFx(0.145, '#4285f4'));
     return g;
   },
 
@@ -1548,16 +1532,14 @@ export function buildFurniture(items) {
     if (screenParts.material) computerScreens.push(screenParts);
     const sp = { id: item.id || null, bars: [], notes: [], dots: [] };
     g.traverse((o) => {
-      if (o.name === 'speakerRing') sp.ring = o.material;
       if (o.name === 'speakerBar') sp.bars.push(o);
       if (o.name === 'speakerNote') sp.notes.push(o);
       if (o.name === 'speakerLight') sp.light = o;
       if (o.name === 'speakerScreen') sp.screen = o.material;
       if (o.name === 'speakerTop') { sp.top = o.material; sp.topMesh = o; }
       if (o.name === 'speakerDot') sp.dots.push(o);
-      if (o.name === 'speakerSweep') sp.sweep = o;
     });
-    if (sp.ring) speakerParts.push(sp);
+    if (sp.bars.length || sp.light) speakerParts.push(sp);
     if (item.type === 'builtInWardrobe') {
       const rot = THREE.MathUtils.degToRad(item.rot || 0);
       wardrobes.push({

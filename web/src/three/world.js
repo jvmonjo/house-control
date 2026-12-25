@@ -751,20 +751,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
         const playing = st?.playing === 'playing';
         const paused = st?.playing === 'paused';
         const pulse = 0.5 + 0.5 * Math.sin(now / 300);
-        if (sp.ring) sp.ring.emissiveIntensity = playing ? 0.9 + 0.9 * pulse : paused ? 0.35 : 0;
         if (sp.top) sp.top.emissiveIntensity = playing ? 0.7 + 0.6 * pulse : paused ? 0.3 : 0.12;
         // Per-brand light play: Google dots chase in sequence, the Echo
-        // ring sweeps round, the HomePod top swirls, soundbar LEDs dance.
+        // the HomePod top swirls, soundbar LEDs dance.
         for (const dot of sp.dots || []) {
           const chase = 0.5 + 0.5 * Math.sin(now / 220 - (dot.userData.phase || 0) * 1.1);
           dot.material.emissiveIntensity = playing ? 0.4 + 2.2 * chase * chase : paused ? 0.5 : 0.18;
           const sc = playing ? 1 + 0.45 * chase : 1;
           dot.scale.setScalar(sc);
-        }
-        if (sp.sweep) {
-          sp.sweep.material.opacity = playing ? 0.95 : 0;
-          sp.sweep.material.emissiveIntensity = playing ? 2.4 : 0;
-          if (playing) sp.sweep.rotation.z = -now / 420;
         }
         if (sp.topMesh && playing) sp.topMesh.rotation.z = now / 900;
         if (sp.light) sp.light.intensity = playing ? 0.3 + 0.5 * pulse : 0;
