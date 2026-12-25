@@ -410,6 +410,69 @@ const builders = {
     );
   },
 
+  // IKEA BESTÅ-style TV bench: a low carcass with flat fronts and thin gaps,
+  // on angled tapered legs or floating wall-mounted. Options: width, color
+  // (white/black-brown/walnut/oak/grey presets or any hex), mount
+  // 'legs'|'wall', fronts 'doors'|'drawers'|'open', modules (front count,
+  // default one per 0.6 m like real BESTÅ frames).
+  tvBench({ width = 1.8, color = '#f2f1ed', mount = 'legs', fronts = 'doors', modules } = {}) {
+    const depth = 0.42;
+    const carcassH = 0.36;
+    const legH = 0.1;
+    const baseY = mount === 'wall' ? 0.25 : legH;
+    const n = Math.max(1, Math.min(6, Math.round(modules) || Math.round(width / 0.6) || 1));
+    const body = mat(color, { rough: 0.55 });
+    const frontMat = mat(darker(color, 0.97), { rough: 0.5 });
+    const gapMat = mat(darker(color, 0.55), { rough: 0.8 });
+    const g = group(
+      // Carcass and a top panel with a slight overhang, as on BESTÅ.
+      at(box(width, carcassH, depth - 0.02, body, { r: 0.008 }), 0, baseY, -0.01),
+      at(box(width + 0.02, 0.025, depth + 0.015, frontMat, { r: 0.006 }), 0, baseY + carcassH, 0),
+    );
+    if (mount === 'wall') {
+      // Recessed dark shadow gap behind/under the floating carcass.
+      g.add(at(box(width - 0.08, carcassH - 0.06, 0.03, mat('#17181c', { rough: 0.9 }), { r: 0.004 }), 0, baseY + 0.03, -depth / 2 + 0.015));
+    } else {
+      // Angled, tapered BESTÅ legs (STUBBARP-style), splayed outwards.
+      const legMat = mat('#2b2c30', { rough: 0.45, metal: 0.3 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const leg = at(cyl(0.016, 0.011, legH + 0.02, legMat, 12), sx * (width / 2 - 0.09), 0, sz * (depth / 2 - 0.07));
+        leg.rotation.z = -sx * 0.09;
+        leg.rotation.x = sz * 0.09;
+        g.add(leg);
+      }
+      if (width > 1.5) g.add(at(cyl(0.013, 0.01, legH, legMat, 10), 0, 0, 0));
+    }
+    const innerW = width - 0.04;
+    const modW = innerW / n;
+    const frontZ = depth / 2 - 0.005;
+    for (let i = 0; i < n; i++) {
+      const x = -innerW / 2 + modW * (i + 0.5);
+      if (fronts === 'open') {
+        // Open shelf: dark interior, mid shelf, a console and books.
+        g.add(
+          at(box(modW - 0.015, carcassH - 0.04, 0.02, gapMat, { r: 0.004 }), x, baseY + 0.02, frontZ - 0.035),
+          at(box(modW - 0.03, 0.018, 0.3, frontMat, { r: 0.004 }), x, baseY + carcassH / 2, 0.02),
+          at(box(modW * 0.55, 0.045, 0.24, mat('#23252c', { rough: 0.5 }), { r: 0.008 }), x - modW * 0.12, baseY + 0.025, 0.03),
+          at(box(0.035, 0.16, 0.22, mat('#7a4a3a', { rough: 0.85 }), { r: 0.004 }), x + modW * 0.3, baseY + carcassH / 2 + 0.018, 0.02),
+          at(box(0.03, 0.14, 0.2, mat('#3d5a6b', { rough: 0.85 }), { r: 0.004 }), x + modW * 0.3 + 0.04, baseY + carcassH / 2 + 0.018, 0.02),
+        );
+      } else if (fronts === 'drawers') {
+        for (let r = 0; r < 2; r++) {
+          const fh = (carcassH - 0.045) / 2;
+          g.add(at(box(modW - 0.012, fh, 0.018, frontMat, { r: 0.004 }), x, baseY + 0.018 + r * (fh + 0.009), frontZ));
+        }
+      } else {
+        g.add(at(box(modW - 0.012, carcassH - 0.036, 0.018, frontMat, { r: 0.004 }), x, baseY + 0.018, frontZ));
+      }
+    }
+    // Thin vertical gaps between fronts read against the darker carcass edge.
+    for (let i = 1; i < n; i++) {
+      g.add(at(box(0.006, carcassH - 0.03, 0.006, gapMat, { r: 0 }), -innerW / 2 + modW * i, baseY + 0.015, frontZ + 0.008));
+    }
+    return g;
+  },
+
   sideboard({ width = 1.6, color = WOOD }) {
     return group(
       ...legs(width, 0.42, 0.16, mat(BLACK), 0.07, 0.015),
@@ -1383,6 +1446,7 @@ export function footprint(item) {
     case 'coffeeTable': return [w || 1.1, 0.58];
     case 'tv': return [w || 1.7, 0.4];
     case 'sideboard': return [w || 1.6, 0.42];
+    case 'tvBench': return [w || 1.8, 0.42];
     case 'diningSet': return [w || 1.8, 1.9];
     case 'island': return [w || 2, 1.1];
     case 'kitchen': return [w || 3, 0.62];

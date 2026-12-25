@@ -6,7 +6,7 @@ import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 
 export const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'bed', 'tv', 'sparkles'];
 export const WALLS = ['north', 'south', 'east', 'west'];
-const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level', 'doors', 'style'];
+const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level', 'doors', 'style', 'mount', 'fronts', 'modules'];
 const LIGHT_KEYS = ['id', 'name', 'room', 'type', 'outlet', 'tree', 'garland', 'pos', 'y', 'rot', 'length', 'capabilities', 'color'];
 const AC_KEYS = ['id', 'name', 'room', 'wall', 'pos', 'y', 'min', 'max'];
 
@@ -59,6 +59,9 @@ function cleanFurniture(item, where) {
   if (out.color != null && !/^#[0-9a-f]{6}$/i.test(out.color)) fail(`${where}: "color" must look like "#8b93a7"`);
   if (out.doors != null && !(Number.isInteger(out.doors) && out.doors >= 1 && out.doors <= 12)) fail(`${where}: "doors" must be a whole number 1–12`);
   if (out.style != null && !['hinged', 'sliding'].includes(out.style)) fail(`${where}: "style" must be hinged or sliding`);
+  if (out.mount != null && !['legs', 'wall'].includes(out.mount)) fail(`${where}: "mount" must be legs or wall`);
+  if (out.fronts != null && !['doors', 'drawers', 'open'].includes(out.fronts)) fail(`${where}: "fronts" must be doors, drawers or open`);
+  if (out.modules != null && !(Number.isInteger(out.modules) && out.modules >= 1 && out.modules <= 6)) fail(`${where}: "modules" must be a whole number 1–6`);
   for (const k of ['chairs', 'stools']) {
     if (out[k] != null && !(Number.isInteger(out[k]) && out[k] >= 0 && out[k] <= 12)) fail(`${where}: "${k}" must be a whole number 0–12`);
   }
@@ -377,6 +380,7 @@ export const FURNITURE_GUIDE = {
   rug: 'flat rug; options size [w, d], color',
   tv: 'TV on a low media console; option width',
   sideboard: 'sideboard / low cabinet; option width',
+  tvBench: 'IKEA BESTÅ-style TV bench; options width (default 1.8), color (white #f2f1ed, black-brown #3a2e28, walnut #6b4a35, oak #c8a87e, grey #8a8d91 or any hex), mount legs|wall (wall = floating, bottom at 0.25 m), fronts doors|drawers|open, modules (front count, default one per 0.6 m)',
   diningSet: 'dining table with chairs around it; options width, chairs',
   island: 'kitchen island with stools on its front side; options width, stools',
   kitchen: 'run of kitchen base cabinets with counter and sink; options width, upper (wall cabinets, default true/false), appliances [{type: oven|hob|sink|washer|dishwasher, at: metres from left end, hood: false to drop the extractor over the hob}] — nothing (hob, sink, hood) appears by default',

@@ -52,7 +52,7 @@ const WALL_LABEL = { north: t('North wall'), east: t('East wall'), south: t('Sou
 const FLOOR_LABEL = { oak: t('Oak'), walnut: t('Walnut'), tile: t('Tiles'), stone: t('Stone') };
 const OPENING_LABEL = { door: t('Door'), open: t('Open passage'), window: t('Window'), railing: t('Railing') };
 const FURNITURE_LABEL = {
-  rug: t('Rug'), sofa: t('Sofa'), armchair: t('Armchair'), coffeeTable: t('Coffee table'), tv: t('TV'), sideboard: t('Sideboard'),
+  rug: t('Rug'), sofa: t('Sofa'), armchair: t('Armchair'), coffeeTable: t('Coffee table'), tv: t('TV'), sideboard: t('Sideboard'), tvBench: t('TV bench (BESTÅ)'),
   diningSet: t('Dining table'), island: t('Kitchen island'), kitchen: t('Kitchen units'), fridge: t('Fridge'), bed: t('Bed'),
   nightstand: t('Nightstand'), dresser: t('Dresser'), plant: t('Plant'), vanity: t('Vanity'), bathtub: t('Bathtub'), toilet: t('Toilet'),
   desk: t('Desk'), wardrobe: t('Wardrobe'), builtInWardrobe: t('Built-in wardrobe'), bookshelf: t('Bookshelf'), stairs: t('Stairs'),
@@ -66,7 +66,7 @@ const FURNITURE_LABEL = {
 
 // The furniture catalogue, grouped so the type picker is not one long drawer.
 const FURNITURE_GROUPS = [
-  ['Living room', ['sofa', 'sofaChaiseLeft', 'sofaChaiseRight', 'armchair', 'coffeeTable', 'sideboard', 'tv', 'rug', 'fireplace', 'plant']],
+  ['Living room', ['sofa', 'sofaChaiseLeft', 'sofaChaiseRight', 'armchair', 'coffeeTable', 'sideboard', 'tvBench', 'tv', 'rug', 'fireplace', 'plant']],
   ['Dining and kitchen', ['diningSet', 'kitchen', 'island', 'fridge']],
   ['Appliances', ['washer', 'dryer', 'dishwasher', 'oven', 'microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater']],
   ['Computers', ['macbook', 'pc', 'desk']],
@@ -2410,6 +2410,32 @@ export async function bootEditor(root) {
             parse: parseNum,
           }),
           h('p.note', t('Width follows the seats: about 0.6 m each. Adjust it afterwards if your table differs.'))));
+      }
+      if (item.type === 'tvBench') {
+        nodes.push(section(t('TV bench'),
+          bind(t('Colour'), choice([
+            ['#f2f1ed', t('White')], ['#3a2e28', t('Black-brown')], ['#6b4a35', t('Walnut effect')],
+            ['#c8a87e', t('Oak effect')], ['#8a8d91', t('Grey')],
+          ]), { get: () => item.color || '#f2f1ed', set: (v) => { item.color = v; }, event: 'change' }),
+          bind(t('Mounting'), choice([['legs', t('Legs')], ['wall', t('Wall-mounted')]]), {
+            get: () => item.mount || 'legs',
+            set: (v) => { if (v === 'legs') delete item.mount; else item.mount = v; },
+            event: 'change',
+          }),
+          bind(t('Fronts'), choice([['doors', t('Doors')], ['drawers', t('Drawers')], ['open', t('Open shelves')]]), {
+            get: () => item.fronts || 'doors',
+            set: (v) => { if (v === 'doors') delete item.fronts; else item.fronts = v; },
+            event: 'change',
+          }),
+          bind(t('Modules'), number(1), {
+            get: () => item.modules ?? '',
+            set: (v) => {
+              const n = Math.round(parseNum(v));
+              if (!n) delete item.modules; else item.modules = Math.max(1, Math.min(6, n));
+            },
+            parse: parseNum,
+          }),
+          h('p.note', t('BESTÅ-style: one module per 0.6 m if Modules is empty. Any other colour can be set with the colour picker above.'))));
       }
       if (item.type === 'desk') {
         nodes.push(section(t('Desk'),
