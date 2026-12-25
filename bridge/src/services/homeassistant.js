@@ -397,7 +397,7 @@ export function mapHomeAssistantReading(state) {
   if (id.startsWith('cover.')) {
     // House Control counts a blind down from the top: 0 up/open, 1 down/closed.
     // Home Assistant's current_position counts the other way: 100 fully open.
-    const blind = { moving: value === 'opening' || value === 'closing' };
+    const blind = { moving: value === 'opening' || value === 'closing', dir: value === 'closing' ? 1 : value === 'opening' ? -1 : 0 };
     const position = toNum(attrs.current_position);
     if (position != null) blind.blind = 1 - clamp(position, 0, 100) / 100;
     else if (value === 'closed') blind.blind = 1;
