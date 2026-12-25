@@ -1259,17 +1259,17 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         h('label.field', h('span', t('Contact sensor')), bindLink('link', 'contact')),
         h('p.note', t('Reports open or closed. The door or window itself is only shown, never opened from the panel.')),
       ];
-    const blindCount = item.type !== 'window' ? 0
+    const blindCount = !(item.type === 'window' || (item.type === 'door' && item.glass === true)) ? 0
       : item.blinds === 2 ? 2 : item.blinds === 1 || item.blind === true ? 1 : 0;
     if (blindCount === 1) {
       nodes.push(
         h('label.field', h('span', t('Blind cover')), bindLink('blindLink', 'blind')),
-        h('p.note', t('The motorised blind or shutter on this window, driven by position from the panel.')));
+        h('p.note', t('The motorised blind or shutter on this opening, driven by position from the panel.')));
     } else if (blindCount === 2) {
       nodes.push(
         h('label.field', h('span', t('Left blind cover')), bindLink('blindLink', 'blind')),
         h('label.field', h('span', t('Right blind cover')), bindLink('blindLink2', 'blind')),
-        h('p.note', t('The motorised blinds on this window, driven by position from the panel.')));
+        h('p.note', t('The motorised blinds on this opening, driven by position from the panel.')));
     }
     if (Object.keys(state.errors).length) {
       nodes.push(h('p.note.bad', Object.entries(state.errors).map(([sv, e]) => `${SERVICES[sv]?.name || sv}: ${e}`).join(' · ')));

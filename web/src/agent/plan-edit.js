@@ -247,6 +247,7 @@ export function applyOperations(raw, operations) {
         if (type === 'door') {
           if (op.panes === 2) o.panes = 2;
           if (op.glass === true) o.glass = true;
+          if (o.glass && (op.blinds === 1 || op.blinds === 2)) o.blinds = op.blinds;
           if (typeof op.color === 'string' && /^#[0-9a-f]{6}$/i.test(op.color)) o.color = op.color.toLowerCase();
         }
         if (type === 'railing') {

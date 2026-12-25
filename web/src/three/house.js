@@ -212,7 +212,7 @@ export function buildHouse(config, level = config.levels[0]) {
       openPos: [o.open ? 1 : 0, 0], targetOpen: [o.open ? 1 : 0, 0], anims: [null, null],
       blindPos: [o.blindPos || 0, o.blindPos2 || 0],
       targetBlinds: [o.blindPos || 0, o.blindPos2 || 0],
-      curtains: [], sash2: null, sill: o.sill, head: o.head, known: true, known2: true, hit: null, bead: null,
+      curtains: [], sash2: null, sill: o.type === 'door' ? 0.02 : o.sill, head: o.type === 'door' ? (exterior ? Math.min(2.08, H - 0.04) : Hi) : o.head, known: true, known2: true, hit: null, bead: null,
     };
 
     const addBox = (group, w, h, d, material, x, y, z) => {
@@ -221,6 +221,33 @@ export function buildHouse(config, level = config.levels[0]) {
       m.castShadow = m.receiveShadow = true;
       group.add(m);
       return m;
+    };
+
+    // Slatted shutter(s) on the outer face, driven from the UI by position:
+    // one curtain over the whole width, or two half-width curtains. Windows
+    // and glazed doors share it; top/bottom are the drop's ends.
+    const buildBlinds = (top, bottom) => {
+      const blindCount = o.blinds === 2 ? 2 : o.blinds === 1 ? 1 : 0;
+      if (!blindCount) return;
+      const blindGroup = new THREE.Group();
+      blindGroup.position.copy(pivot.position);
+      blindGroup.rotation.y = base;
+      group.add(blindGroup);
+      const zOut = -(((exterior ? EXT_T : INT_T)) / 2 + 0.045);
+      addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, top - 0.01, zOut);
+      const step = 0.085;
+      const count = Math.ceil((top - bottom) / step);
+      for (let c = 0; c < blindCount; c++) {
+        const w = len / blindCount;
+        const cx = w * c + w / 2;
+        const curtain = { slats: [], bottomBar: null };
+        for (let i = 0; i < count; i++) {
+          const slat = addBox(blindGroup, w - 0.03, 0.072, 0.028, blindMat, cx, top - 0.075 - i * step, zOut);
+          curtain.slats.push(slat);
+        }
+        curtain.bottomBar = addBox(blindGroup, w - 0.01, 0.05, 0.04, frame, cx, top - 0.05, zOut);
+        unit.curtains.push(curtain);
+      }
     };
 
     if (o.type === 'door') {
@@ -278,6 +305,7 @@ export function buildHouse(config, level = config.levels[0]) {
       piece(s, a, a + 0.055, 0, height, (exterior ? EXT_T : INT_T) + 0.03, frame, parent);
       piece(s, b - 0.055, b, 0, height, (exterior ? EXT_T : INT_T) + 0.03, frame, parent);
       if (exterior) piece(s, a, b, height, H, EXT_T, wallMats, parent);
+      if (o.glass) buildBlinds(height, 0.02);
     }
 
     if (o.type === 'window') {
@@ -310,30 +338,7 @@ export function buildHouse(config, level = config.levels[0]) {
         buildSash(unit.sash2, -1);
       }
 
-      const blindCount = o.blinds === 2 ? 2 : o.blinds === 1 ? 1 : 0;
-      if (blindCount) {
-        // Slatted shutter(s) on the outer face, driven from the UI by position:
-        // one curtain over the whole width, or two half-width curtains.
-        const blindGroup = new THREE.Group();
-        blindGroup.position.copy(pivot.position);
-        blindGroup.rotation.y = base;
-        group.add(blindGroup);
-        const zOut = -(((exterior ? EXT_T : INT_T)) / 2 + 0.045);
-        addBox(blindGroup, len + 0.08, 0.1, 0.1, frame, len / 2, head - 0.01, zOut);
-        const step = 0.085;
-        const count = Math.ceil((head - sill) / step);
-        for (let c = 0; c < blindCount; c++) {
-          const w = len / blindCount;
-          const cx = w * c + w / 2;
-          const curtain = { slats: [], bottomBar: null };
-          for (let i = 0; i < count; i++) {
-            const slat = addBox(blindGroup, w - 0.03, 0.072, 0.028, blindMat, cx, head - 0.075 - i * step, zOut);
-            curtain.slats.push(slat);
-          }
-          curtain.bottomBar = addBox(blindGroup, w - 0.01, 0.05, 0.04, frame, cx, head - 0.05, zOut);
-          unit.curtains.push(curtain);
-        }
-      }
+      buildBlinds(head, sill);
     }
 
     {

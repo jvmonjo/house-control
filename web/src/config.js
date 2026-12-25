@@ -281,7 +281,9 @@ export function normalize(raw) {
       // older plans said `blind: true`), each driven by a cover (`blindLink`,
       // `blindLink2`). Older plans have none of it: simulated, like the rest.
       panes: (type === 'window' || type === 'door') && o.panes === 2 ? 2 : 1,
-      blinds: type !== 'window' ? 0
+      // Blinds belong to windows and to glazed doors; a solid door carrying
+      // a stray blinds field simply ignores it.
+      blinds: !(type === 'window' || (type === 'door' && o.glass === true)) ? 0
         : o.blinds === 2 ? 2
         : o.blinds === 1 || o.blind === true ? 1 : 0,
       link: type === 'door' || type === 'window' ? linkOf(o.link) : null,
@@ -290,8 +292,8 @@ export function normalize(raw) {
         color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color.toLowerCase() : null,
         glass: o.glass === true,
       } : {}),
-      blindLink: type === 'window' ? linkOf(o.blindLink) : null,
-      blindLink2: type === 'window' ? linkOf(o.blindLink2) : null,
+      blindLink: type === 'window' || (type === 'door' && o.glass === true) ? linkOf(o.blindLink) : null,
+      blindLink2: type === 'window' || (type === 'door' && o.glass === true) ? linkOf(o.blindLink2) : null,
       open: o.open === true,
       blindPos: Number.isFinite(o.blindPos) ? Math.min(1, Math.max(0, o.blindPos)) : 0,
       blindPos2: Number.isFinite(o.blindPos2) ? Math.min(1, Math.max(0, o.blindPos2)) : 0,

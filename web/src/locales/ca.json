@@ -1344,5 +1344,7 @@
   "Wind": "Vent",
   "Glass": "Vidre",
   "Door colour (hex, optional)": "Color de la porta (hex, opcional)",
-  "Each leaf reports open or closed. The door itself is only shown, never opened from the panel.": "Cada fulla informa si està oberta o tancada. La porta només es mostra, mai s'obre des del panell."
+  "Each leaf reports open or closed. The door itself is only shown, never opened from the panel.": "Cada fulla informa si està oberta o tancada. La porta només es mostra, mai s'obre des del panell.",
+  "The motorised blind or shutter on this opening, driven by position from the panel.": "La persiana motoritzada d'esta obertura, controlada per posició des del panell.",
+  "The motorised blinds on this opening, driven by position from the panel.": "Les persianes motoritzades d'esta obertura, controlades per posició des del panell."
 }
