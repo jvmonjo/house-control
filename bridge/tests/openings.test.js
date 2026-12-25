@@ -89,11 +89,11 @@ test('homeassistant: contact and cover readings, with blind position inverted', 
   // No position attribute: fall back to the state, omitting what is unknown.
   assert.deepEqual(
     mapHomeAssistantReading({ entity_id: 'cover.blind', state: 'closed', attributes: {} }).blind,
-    { moving: false, blind: 1 },
+    { moving: false, dir: 0, blind: 1 },
   );
   assert.deepEqual(
     mapHomeAssistantReading({ entity_id: 'cover.blind', state: 'opening', attributes: {} }).blind,
-    { moving: true },
+    { moving: true, dir: -1 },
   );
   const blindGone = mapHomeAssistantReading({ entity_id: 'cover.blind', state: 'unknown', attributes: {} });
   assert.equal(blindGone.online, false);

@@ -396,6 +396,7 @@ export function createHub({
           if (typeof blindReading.blind?.moving === 'boolean') {
             entry[`moving${suffix}`] = blindReading.blind.moving;
           }
+          if (blindReading.blind?.dir) entry[`blindDir${suffix}`] = blindReading.blind.dir;
         });
         if (Object.keys(entry).length) out.openings[appId] = entry;
       }

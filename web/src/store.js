@@ -132,6 +132,11 @@ export function createStore(config, { timers = true } = {}) {
   // Doors and windows (not open passages): state only, from a contact sensor or
   // simulated. A window's blind is the one part driven from here.
   const blindTimers = {};
+  // Blind travel simulation: a real cover may only report its final
+  // position, so while it travels the displayed percentage is simulated
+  // over a realistic full-travel time; intermediate real readings resync it.
+  const BLIND_TRAVEL_MS = 28000; // full drop, typical roller blind
+  const blindSims = new Map(); // `${id}:${index}` -> {from,target,start,timer}
   const openingCfg = new Map((config.openings || []).filter((o) => o.type === 'door' || o.type === 'window').map((o) => [o.id, o]));
 
   // `festive`: Christmas mode — snow round the home, its walls lit, the trees and garlands on.
@@ -457,6 +462,48 @@ export function createStore(config, { timers = true } = {}) {
     }
     if (Number.isFinite(patch.blind)) clean.blind = clamp(patch.blind, 0, 1);
     if (Number.isFinite(patch.blind2)) clean.blind2 = clamp(patch.blind2, 0, 1);
+    if (remote) {
+      for (const [index, key, moveKey] of [[0, 'blind', 'moving'], [1, 'blind2', 'moving2']]) {
+        const sim = blindSims.get(`${id}:${index}`);
+        if (!sim) {
+          // Moved from elsewhere (wall switch, HA): if it reports a
+          // direction but no intermediate positions will follow, simulate
+          // toward that end; real readings resync/stop it as above.
+          const dir = patch[index === 1 ? 'blindDir2' : 'blindDir'];
+          if (clean[moveKey] === true && dir) {
+            const target = dir > 0 ? 1 : 0;
+            const from = key in clean ? clean[key] : cur[key];
+            if (Math.abs(target - from) > 0.001) {
+              const ext = { from, target, start: Date.now(), dur: Math.abs(target - from) * BLIND_TRAVEL_MS, timer: 0 };
+              blindSims.set(`${id}:${index}`, ext);
+              ext.timer = setInterval(() => {
+                const k = Math.min(1, (Date.now() - ext.start) / ext.dur);
+                const done = k >= 1;
+                if (done) { clearInterval(ext.timer); blindSims.delete(`${id}:${index}`); }
+                if (writeOpening(id, { [key]: ext.from + (ext.target - ext.from) * k, ...(done ? { [moveKey]: false } : {}) }, { remote: true })) {
+                  emit({ type: 'opening', id });
+                }
+              }, 200);
+            }
+          }
+          continue;
+        }
+        if (!(key in clean)) continue;
+        if (clean[moveKey] === false) {
+          // The cover stopped and reports where: trust it, end simulation.
+          clearInterval(sim.timer); blindSims.delete(`${id}:${index}`);
+        } else if (Math.abs(clean[key] - cur[key]) > 0.02) {
+          // Intermediate real position: resync the simulation from it.
+          sim.from = clean[key];
+          sim.start = Date.now();
+          sim.dur = Math.max(300, Math.abs(sim.target - sim.from) * BLIND_TRAVEL_MS);
+        } else {
+          // Stale/echo reading: keep the simulated position.
+          delete clean[key];
+          if (clean[moveKey] === true) delete clean[moveKey];
+        }
+      }
+    }
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
     if (!Object.keys(diff).length) return false;
     const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
@@ -837,19 +884,32 @@ export function createStore(config, { timers = true } = {}) {
       const key = index === 1 ? 'blind2' : 'blind';
       const moveKey = index === 1 ? 'moving2' : 'moving';
       const target = clamp(Number(pos) || 0, 0, 1);
-      const travel = Math.abs(target - cur[key]) / 0.3; // seconds, the model's blind speed
-      if (writeOpening(id, { [key]: target, [moveKey]: travel > 0 })) emit({ type: 'opening', id });
-      // A real cover reports when it stops; a simulated one stops on this clock.
-      const timerKey = `${id}:${index}`;
-      clearTimeout(blindTimers[timerKey]);
-      if (travel > 0) {
-        blindTimers[timerKey] = setTimeout(() => {
-          if (state.openings[id]?.[key] === target
-            && writeOpening(id, { [moveKey]: false }, { remote: true })) {
-            emit({ type: 'opening', id });
-          }
-        }, travel * 1000 + 60);
+      const from = cur[key];
+      const simKey = `${id}:${index}`;
+      const old = blindSims.get(simKey);
+      if (old) { clearInterval(old.timer); blindSims.delete(simKey); }
+      clearTimeout(blindTimers[simKey]);
+      // Command the real cover once, to the target.
+      const link = index === 1 ? openingCfg.get(id)?.blindLink2 : openingCfg.get(id)?.blindLink;
+      if (link) dispatch('blind', id, { blind: target, ...(index ? { index } : {}) }, { [key]: from });
+      if (Math.abs(target - from) < 0.001) {
+        if (writeOpening(id, { [key]: target, [moveKey]: false }, { remote: true })) emit({ type: 'opening', id });
+        return;
       }
+      // Simulate the travel: percentage and 3D slats update live. Real
+      // intermediate readings resync this (see writeOpening).
+      const sim = { from, target, start: Date.now(), dur: Math.abs(target - from) * BLIND_TRAVEL_MS, timer: 0 };
+      blindSims.set(simKey, sim);
+      if (writeOpening(id, { [moveKey]: true }, { remote: true })) emit({ type: 'opening', id });
+      sim.timer = setInterval(() => {
+        const k = Math.min(1, (Date.now() - sim.start) / sim.dur);
+        const value = sim.from + (sim.target - sim.from) * k;
+        const done = k >= 1;
+        if (done) { clearInterval(sim.timer); blindSims.delete(simKey); }
+        if (writeOpening(id, { [key]: value, ...(done ? { [moveKey]: false } : {}) }, { remote: true })) {
+          emit({ type: 'opening', id });
+        }
+      }, 200);
     },
 
     /** Up, down or stop, as a cover's own buttons would. */
@@ -863,6 +923,8 @@ export function createStore(config, { timers = true } = {}) {
           call('command', { kind: 'blind', id, patch: { action, ...(index ? { index } : {}) }, state: { ...cur } })
             .catch((error) => store.onDeviceError?.(id, error.message));
         }
+        const sim = blindSims.get(`${id}:${index}`);
+        if (sim) { clearInterval(sim.timer); blindSims.delete(`${id}:${index}`); }
         if (writeOpening(id, { [index === 1 ? 'moving2' : 'moving']: false }, { remote: true })) {
           emit({ type: 'opening', id });
         }
