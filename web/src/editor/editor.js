@@ -2527,6 +2527,18 @@ export async function bootEditor(root) {
           colorField(t('Colour (hex, optional)'), item)) : null,
         item.type === 'window' ? row(bind(t('Sill, m'), number(), { ...prop(item, 'sill', 0.85), parse: parseNum }),
           bind(t('Head, m'), number(), { ...prop(item, 'head', 2.1), parse: parseNum })) : null,
+        item.type === 'door' ? row(
+          bind(t('Door'), choice([['1', t('Single')], ['2', t('Double')]]), {
+            get: () => String(item.panes === 2 ? 2 : 1),
+            set: (v) => { if (v === '2') item.panes = 2; else { delete item.panes; delete item.link2; } },
+            event: 'change',
+          }),
+          bind(t('Glass'), h('input', { type: 'checkbox' }), {
+            get: () => item.glass === true,
+            set: (v) => { if (v) item.glass = true; else delete item.glass; },
+            event: 'change',
+          })) : null,
+        item.type === 'door' ? colorField(t('Door colour (hex, optional)'), item, 'color', '#a9744f') : null,
         item.type === 'window' ? row(
           bind(t('Window'), choice([['1', t('Single')], ['2', t('Double')]]), {
             get: () => String(item.panes === 2 ? 2 : 1),

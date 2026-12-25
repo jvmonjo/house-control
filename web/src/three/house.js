@@ -226,16 +226,53 @@ export function buildHouse(config, level = config.levels[0]) {
     if (o.type === 'door') {
       // Interior walls are cut low for the camera, so an interior leaf is cut with them.
       const height = exterior ? Math.min(2.08, H - 0.04) : Hi;
-      unit.hit = addBox(pivot, len - 0.06, height - 0.03, 0.045, doorLeafMat, len / 2, 0.015, 0);
-      unit.hit.userData = { kind: 'opening', id: o.id };
-      const panelH = Math.max(0.18, height * 0.32);
-      for (const z of [0.033, -0.033]) {
-        addBox(pivot, len - 0.26, panelH, 0.018, doorPanelMat, len / 2, height * 0.58, z);
-        addBox(pivot, len - 0.26, panelH, 0.018, doorPanelMat, len / 2, height * 0.1, z);
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), handleMat);
-        knob.position.set(len - 0.12, Math.min(1.02, height * 0.55), z * 1.9);
-        knob.castShadow = true;
-        pivot.add(knob);
+      const panes = o.panes === 2 ? 2 : 1;
+      const leafW = len / panes;
+      const leafMat = o.color ? mat(o.color, { rough: 0.7 }) : doorLeafMat;
+      const panelMat = o.color
+        ? mat(`#${new THREE.Color(o.color).multiplyScalar(0.82).getHexString()}`, { rough: 0.75 })
+        : doorPanelMat;
+      // One leaf per pane, hinged at its outer jamb; a double door's second
+      // leaf hangs from the far jamb and swings the other way, like a window.
+      const buildLeaf = (group, dir) => {
+        let hit;
+        if (o.glass) {
+          // Glazed leaf: coloured frame around a see-through glass panel.
+          hit = addBox(group, leafW - 0.14, height - 0.2, 0.025, glass, dir * leafW / 2, 0.1, 0);
+          hit.castShadow = false;
+          for (const fx of [0.035, leafW - 0.035]) {
+            addBox(group, 0.07, height - 0.03, 0.05, leafMat, dir * fx, 0.015, 0);
+          }
+          addBox(group, leafW - 0.03, 0.09, 0.05, leafMat, dir * leafW / 2, height - 0.12, 0);
+          addBox(group, leafW - 0.03, 0.16, 0.05, leafMat, dir * leafW / 2, 0.015, 0);
+          addBox(group, leafW - 0.03, 0.05, 0.05, leafMat, dir * leafW / 2, height * 0.42, 0);
+        } else {
+          hit = addBox(group, leafW - 0.03, height - 0.03, 0.045, leafMat, dir * leafW / 2, 0.015, 0);
+          const panelH = Math.max(0.18, height * 0.32);
+          for (const z of [0.033, -0.033]) {
+            addBox(group, Math.max(0.1, leafW - 0.26), panelH, 0.018, panelMat, dir * leafW / 2, height * 0.58, z);
+            addBox(group, Math.max(0.1, leafW - 0.26), panelH, 0.018, panelMat, dir * leafW / 2, height * 0.1, z);
+          }
+        }
+        hit.userData = { kind: 'opening', id: o.id };
+        for (const z of [0.063, -0.063]) {
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), handleMat);
+          knob.position.set(dir * (leafW - 0.12), Math.min(1.02, height * 0.55), z);
+          knob.castShadow = true;
+          group.add(knob);
+        }
+        return hit;
+      };
+      unit.hit = buildLeaf(pivot, 1);
+      if (panes === 2) {
+        const frameGroup = new THREE.Group();
+        frameGroup.position.copy(pivot.position);
+        frameGroup.rotation.y = base;
+        group.add(frameGroup);
+        unit.sash2 = new THREE.Group();
+        unit.sash2.position.set(len, 0, 0);
+        frameGroup.add(unit.sash2);
+        buildLeaf(unit.sash2, -1);
       }
       // Jambs and lintel stay with the wall, not with the leaf.
       piece(s, a, a + 0.055, 0, height, (exterior ? EXT_T : INT_T) + 0.03, frame, parent);
