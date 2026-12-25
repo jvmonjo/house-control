@@ -151,11 +151,6 @@ export function buildHouse(config, level = config.levels[0]) {
   // A wall piece running from a..b along its line, between heights y0..y1.
   const piece = (s, a, b, y0, y1, t, materials = wallMats, parent = group) => {
     const len = b - a;
-    // A glazed door carrying a blind stands full height like a window, so
-    // the blind travel reads correctly; other interior doors are cut low
-    // with the interior walls for the camera.
-    const doorFullHeight = exterior || (o.type === 'door' && o.glass && o.blinds > 0);
-    const doorHeight = doorFullHeight ? Math.min(2.08, H - 0.04) : Hi;
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, t), materials);
     const [mx, mz] = s.pointAt((a + b) / 2);
     m.position.set(mx, (y0 + y1) / 2, mz);
@@ -198,6 +193,8 @@ export function buildHouse(config, level = config.levels[0]) {
     const o = s.opening;
     if (!o || openingUnits.has(o.id)) return openingUnits.get(o?.id);
     const a = o.a; const b = o.b;
+    const doorFullHeight = exterior || (o.type === 'door' && o.glass && o.blinds > 0);
+    const doorHeight = doorFullHeight ? Math.min(2.08, H - 0.04) : Hi;
     const len = b - a;
     // Local frame: +x runs from the hinge along the leaf/sash, +z points into
     // the room (the wall segment's inward normal), at whatever angle the
