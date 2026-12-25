@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { weatherKind, daylightAt, weatherMood } from '../../web/src/weather.js';
+import { weatherKind, weatherFog } from '../../web/src/weather.js';
 
 test('WMO codes map to weather kinds', () => {
   assert.equal(weatherKind(0), 'clear');
@@ -14,14 +14,8 @@ test('WMO codes map to weather kinds', () => {
   assert.equal(weatherKind(999), 'cloudy');
 });
 
-test('daylight is bright at midday and dim at night', () => {
-  assert.ok(daylightAt(12).sunI > daylightAt(0).sunI);
-  assert.equal(daylightAt(12).isDay, true);
-  assert.equal(daylightAt(0).isDay, false);
-  assert.ok(daylightAt(19.5).el < daylightAt(12).el);
-});
-
-test('storm mood dims more than clear', () => {
-  assert.ok(weatherMood('storm').dim < weatherMood('clear').dim);
-  assert.ok(weatherMood('fog').fog > 0);
+test('fog stays subtle and clear skies have none', () => {
+  assert.equal(weatherFog('clear'), 0);
+  assert.ok(weatherFog('fog') > 0 && weatherFog('fog') <= 0.01);
+  assert.ok(weatherFog('storm') <= weatherFog('fog'));
 });

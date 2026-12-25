@@ -137,15 +137,14 @@ async function boot() {
   }
 
 
-  // Daylight by the hour + real weather (Open-Meteo, no key), two
-  // independent toggles in the house menu, kept per home.
-  // Testing overrides (undocumented): ?hour=12&weather=rain|storm|snow|fog|clear|cloudy&wind=40
+  // Real weather (Open-Meteo, no key), one toggle in the house menu,
+  // kept per home. Effects only; brightness never changes.
+  // Testing override (undocumented): ?weather=rain|storm|snow|fog|clear|cloudy&wind=40
   const atmoKey = `house.atmosphere:${config.name}`;
   const atmoPrefs = (() => {
     try { return JSON.parse(localStorage.getItem(atmoKey) || '{}'); } catch { return {}; }
   })();
   const params = new URLSearchParams(location.search);
-  const hourOverride = params.has('hour') ? Number(params.get('hour')) : null;
   const weatherOverride = params.get('weather');
   let weatherNow = weatherOverride
     ? { kind: weatherOverride, wind: Number(params.get('wind') || 0), temp: null }
@@ -154,11 +153,7 @@ async function boot() {
   weatherChip.hidden = true;
   app.append(weatherChip);
   function applyAtmosphere() {
-    world?.setAtmosphere({
-      daylight: Boolean(atmoPrefs.daylight),
-      weather: atmoPrefs.weather ? weatherNow : null,
-      hour: hourOverride,
-    });
+    world?.setAtmosphere({ weather: atmoPrefs.weather ? weatherNow : null });
     const show = Boolean(atmoPrefs.weather && weatherNow);
     weatherChip.hidden = !show;
     if (show) {
@@ -193,7 +188,6 @@ async function boot() {
     clearTimeout(weatherTimer);
     if (atmoPrefs.weather && !weatherOverride) weatherTimer = setTimeout(fetchWeather, 15 * 60000);
   }
-  setInterval(() => world?.refreshAtmosphere(), 60000);
 
   panel.attach(world);
   applyAtmosphere();
@@ -404,11 +398,6 @@ async function boot() {
       }
     }
     items.push('-',
-      {
-        label: t('Daylight by time of day'),
-        icon: atmoPrefs.daylight ? icon('check', 16, 2.4) : null,
-        action: () => { atmoPrefs.daylight = !atmoPrefs.daylight; saveAtmo(); },
-      },
       {
         label: t('Real weather'),
         icon: atmoPrefs.weather ? icon('check', 16, 2.4) : null,
