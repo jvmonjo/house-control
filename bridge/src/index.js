@@ -334,6 +334,9 @@ export async function createServer({
       case 'hue.pair':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.pairHue({ host: payload.host, bridgeId: payload.bridgeId, name: payload.name });
+      case 'ikea.pair':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.pairIkea({ host: payload.host, name: payload.name });
       case 'homebridge.connect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.connectHomebridge({

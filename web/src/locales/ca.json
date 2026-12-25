@@ -1372,5 +1372,15 @@
   "Storefront": "Botiga (storefront)",
   "The token needs an Apple Developer account (MusicKit key, signed as a JWT). Without one, leave this unconnected.": "El token necessita un compte d'Apple Developer (clau MusicKit signada com a JWT). Sense compte, deixa-ho sense connectar.",
   "Reconnect": "Torna a connectar",
-  "{service} connected": "{service} connectat"
+  "{service} connected": "{service} connectat",
+  "IKEA lights, blinds and sensors through a DIRIGERA hub, no Home Assistant needed": "Llums, persianes i sensors IKEA amb un hub DIRIGERA, sense Home Assistant",
+  "Hub": "Hub",
+  "Press the button on the DIRIGERA hub": "Prem el botó del hub DIRIGERA",
+  "Paired with the DIRIGERA hub": "Enllaçat amb el hub DIRIGERA",
+  "The button on the DIRIGERA hub lets one app in for a short while. House Control keeps the token it gets, on this Mac, and talks to the hub directly — no Home Assistant in between.": "El botó del hub DIRIGERA deixa entrar una app durant una estona. House Control conserva el token que obté en aquest Mac i parla directament amb el hub, sense Home Assistant pel mig.",
+  "Looking for DIRIGERA hubs…": "S'estan cercant hubs DIRIGERA…",
+  "No hub found by itself. Type its address below (your router or the IKEA Home smart app shows it).": "No s'ha trobat cap hub tot sol. Escriu-ne l'adreça ací baix (el router o l'app IKEA Home smart la mostren).",
+  "Hub address": "Adreça del hub",
+  "Press Pair, then press the button on the DIRIGERA hub when asked.": "Prem Enllaça i després prem el botó del hub DIRIGERA quan t'ho demane.",
+  "Lights, blinds and sensors appear here; link them from the plan like any other device.": "Les llums, persianes i sensors apareixeran ací; enllaça'ls des del plànol com qualsevol altre dispositiu."
 }

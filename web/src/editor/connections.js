@@ -9,11 +9,12 @@ import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
 import { tvBrand } from '../tv-brands.js';
 
-const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'music', 'computers', 'homekit'];
+const ORDER = ['smartlife', 'homeassistant', 'hue', 'ikea', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'music', 'computers', 'homekit'];
 const LOOK = {
   smartlife: { icon: 'plug', tint: '#ff7a3d', blurb: t('Tuya, Smart Life and the many brands built on them') },
   homeassistant: { icon: 'homeassistant', tint: '#18bcf2', blurb: t('Everything it runs: Zigbee, Matter, Nest, Xiaomi, Sonoff…') },
   hue: { icon: 'bulb', tint: '#c38bff', blurb: t('A Hue Bridge on this network. No account needed') },
+  ikea: { icon: 'bulb', tint: '#ffdb00', blurb: t('IKEA lights, blinds and sensors through a DIRIGERA hub, no Home Assistant needed') },
   homebridge: { icon: 'homebridge', tint: '#8f6bff', blurb: t('Every accessory its plugins bring: Govee, Xiaomi, Nest, Sonoff…') },
   aqara: { icon: 'bridge', tint: '#2dd4bf', blurb: t('Aqara lights, switches, thermostats, sensors and cameras via Aqara Open Cloud') },
   go2rtc: { icon: 'cctv', tint: '#f59e0b', blurb: t('RTSP, ONVIF and HomeKit cameras (Aqara G2H, G3, E1, G4, G5 Pro…) via go2rtc') },
@@ -106,7 +107,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'go2rtc') {
       return [info.url, state.devices ? tn(count, '{n} camera', '{n} cameras') : null].filter(Boolean).join(' · ') || t('Connected');
     }
-    const name = ['homeassistant', 'hue', 'homebridge'].includes(id) ? info.name : id === 'smartlife' ? info.account
+    const name = ['homeassistant', 'hue', 'ikea', 'homebridge'].includes(id) ? info.name : id === 'smartlife' ? info.account
       : id === 'roborock' ? info.nickname || info.email
         : id === 'aqara' ? (info.account || info.region?.toUpperCase() || 'Aqara') : '';
     return [name, state.devices ? tn(count, '{n} device', '{n} devices') : null].filter(Boolean).join(' · ') || t('Connected');
@@ -299,6 +300,83 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       section(t('Or by address'),
         h('label.field', h('span', t('Bridge address')), host),
         pairButton),
+    ];
+  }
+
+
+  /* ---------- IKEA DIRIGERA ---------- */
+
+  let ikeaPairTimer = 0;
+  const ikeaManual = { host: '' };
+
+  function stopIkeaPairing() { clearInterval(ikeaPairTimer); ikeaPairTimer = 0; state.ikeaPairing = null; }
+
+  function pairIkea(hub) {
+    stopIkeaPairing();
+    state.ikeaPairing = { ...hub, until: Date.now() + 90_000, error: null };
+    const attempt = async () => {
+      if (!state.ikeaPairing) return;
+      if (Date.now() > state.ikeaPairing.until) {
+        state.ikeaPairing.error = t('Nobody pressed the button in time. Try again.');
+        clearInterval(ikeaPairTimer);
+        rerender();
+        return;
+      }
+      try {
+        const r = await call('ikea.pair', { host: hub.host, name: hub.name });
+        if (r.waiting) { rerender(); return; }
+        stopIkeaPairing();
+        state.info = r;
+        toast(t('Paired with the DIRIGERA hub'));
+        await load();
+      } catch (e) {
+        if (state.ikeaPairing) state.ikeaPairing.error = e.message;
+        clearInterval(ikeaPairTimer);
+      }
+      rerender();
+    };
+    attempt();
+    ikeaPairTimer = setInterval(attempt, 3000);
+    rerender();
+  }
+
+  function ikea() {
+    const info = state.info.ikea || {};
+    if (info.connected) {
+      if (!state.devices && !state.loading) setTimeout(() => load(), 0);
+      return [connectedHeader('ikea', t('Hub'), info.name, info.host), deviceList('ikea')];
+    }
+    if (state.ikeaPairing) {
+      const left = Math.max(0, Math.ceil((state.ikeaPairing.until - Date.now()) / 1000));
+      return [section(t('Pairing'),
+        h('div.press',
+          h('div.press-button', h('span')),
+          h('div', h('b', t('Press the button on the DIRIGERA hub')),
+            h('span', state.ikeaPairing.error || `${state.ikeaPairing.host} · ${t('waiting {seconds} s', { seconds: left })}`))),
+        h('div.fields',
+          state.ikeaPairing.error ? h('button.btn', { onclick: () => pairIkea(state.ikeaPairing) }, t('Try again')) : null,
+          h('button.btn', { onclick: () => { stopIkeaPairing(); rerender(); } }, t('Cancel'))),
+        h('p.note', t('The button on the DIRIGERA hub lets one app in for a short while. House Control keeps the token it gets, on this Mac, and talks to the hub directly — no Home Assistant in between.')))];
+    }
+    if (!state.found.ikea && !state.scanning.ikea) setTimeout(() => scan('ikea'), 0);
+    const found = state.found.ikea || [];
+    const host = h('input', { type: 'text', spellcheck: 'false', placeholder: t('e.g. {example}', { example: '192.168.1.30' }), value: ikeaManual.host });
+    const pairButton = h('button.btn.wide', { onclick: () => pairIkea({ host: ikeaManual.host.trim(), name: 'DIRIGERA' }), disabled: !isNative || !ikeaManual.host.trim() }, t('Pair'));
+    host.addEventListener('input', () => { ikeaManual.host = host.value; pairButton.disabled = !isNative || !host.value.trim(); });
+    return [
+      section(t('On your network'),
+        state.scanning.ikea ? h('p.note.busy', icon('spinner', 13), t('Looking for DIRIGERA hubs…'))
+          : found.length ? found.map((b) => h('div.device',
+            h('span.dot.on'), h('div', h('b', b.name), h('span', b.host)),
+            h('button.btn.primary', { onclick: () => pairIkea(b), disabled: !isNative }, t('Pair'))))
+            : h('p.note', t('No hub found by itself. Type its address below (your router or the IKEA Home smart app shows it).')),
+        state.scanning.ikea ? null : h('button.btn.link', { onclick: () => scan('ikea') }, icon('radar', 13), t('Look again'))),
+      section(t('Or by address'),
+        h('label.field', h('span', t('Hub address')), host),
+        pairButton,
+        h('ol.steps',
+          h('li', t('Press Pair, then press the button on the DIRIGERA hub when asked.')),
+          h('li', t('Lights, blinds and sensors appear here; link them from the plan like any other device.')))),
     ];
   }
 
@@ -1090,6 +1168,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'smartlife') return smartLifePanel();
     if (id === 'homeassistant') return homeAssistant();
     if (id === 'hue') return hue();
+    if (id === 'ikea') return ikea();
     if (id === 'homebridge') return homebridge();
     if (id === 'aqara') return aqara();
     if (id === 'go2rtc') return go2rtc();

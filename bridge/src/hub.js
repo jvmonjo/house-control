@@ -1,5 +1,6 @@
 import { createHomeAssistantService } from './services/homeassistant.js';
 import { createHueService } from './services/hue.js';
+import { createIkeaService } from './services/ikea.js';
 import { createHomebridgeService } from './services/homebridge.js';
 import { createRoborockService } from './services/roborock.js';
 import { createTVService } from './services/tv.js';
@@ -45,6 +46,7 @@ export function createHub({
 
   const homeassistant = providedServices?.homeassistant || createHomeAssistantService({ storage, onChange: scheduleRefresh });
   const hue = providedServices?.hue || createHueService({ storage, onChange: scheduleRefresh });
+  const ikea = providedServices?.ikea || createIkeaService({ storage, onChange: scheduleRefresh });
   const homebridge = providedServices?.homebridge || createHomebridgeService({ storage, onChange: scheduleRefresh });
   const roborock = providedServices?.roborock || createRoborockService({ storage, onChange: scheduleRefresh });
   const tv = providedServices?.tv || createTVService({ storage, onChange: scheduleRefresh });
@@ -57,8 +59,8 @@ export function createHub({
   const music = providedServices?.music || createMusicService({ storage });
   const rtsp = providedServices?.rtsp || createRtspManager();
 
-  const serviceMap = { homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc, computers };
-  const serviceList = [homeassistant, hue, homebridge, roborock, tv, aqara, go2rtc, computers];
+  const serviceMap = { homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers };
+  const serviceList = [homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers];
 
   // Plan links: appId -> { kind, service, id, sensor, blinds? }
   let links = new Map();
@@ -101,6 +103,7 @@ export function createHub({
     const watchByService = {
       homeassistant: new Set(),
       hue: new Set(),
+      ikea: new Set(),
       homebridge: new Set(),
       roborock: new Set(),
       tv: new Set(),
@@ -224,6 +227,7 @@ export function createHub({
     return {
       homeassistant: homeassistant.info(),
       hue: hue.info(),
+      ikea: ikea.info(),
       homebridge: homebridge.info(),
       roborock: roborock.info(),
       tv: tv.info(),
@@ -623,6 +627,7 @@ export function createHub({
 
   async function discover(service) {
     if (service === 'hue' && hue.discover) return hue.discover();
+    if (service === 'ikea' && ikea.discover) return ikea.discover();
     if (service === 'tv' && tv.discover) return tv.discover();
     if (service === 'go2rtc' && go2rtc.discover) return go2rtc.discover();
     return [];
@@ -638,6 +643,18 @@ export function createHub({
   async function pairHue(payload) {
     try {
       await hue.pair(payload);
+      onServicesChanged(servicesInfo());
+      scheduleRefresh();
+      return servicesInfo();
+    } catch (err) {
+      if (err.code === 'BUTTON_NOT_PRESSED') return { waiting: true };
+      throw err;
+    }
+  }
+
+  async function pairIkea(payload) {
+    try {
+      await ikea.pair(payload);
       onServicesChanged(servicesInfo());
       scheduleRefresh();
       return servicesInfo();
@@ -856,6 +873,7 @@ export function createHub({
     discover,
     connectHomeAssistant,
     pairHue,
+    pairIkea,
     connectHomebridge,
     requestRoborockCode,
     connectRoborock,
