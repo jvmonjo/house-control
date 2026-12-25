@@ -1249,11 +1249,11 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       });
       return select;
     };
-    const nodes = item.type === 'window' && item.panes === 2
+    const nodes = (item.type === 'window' || item.type === 'door') && item.panes === 2
       ? [
         h('label.field', h('span', t('Left contact sensor')), bindLink('link', 'contact')),
         h('label.field', h('span', t('Right contact sensor')), bindLink('link2', 'contact')),
-        h('p.note', t('Each sash reports open or closed. The window itself is only shown, never opened from the panel.')),
+        h('p.note', item.type === 'door' ? t('Each leaf reports open or closed. The door itself is only shown, never opened from the panel.') : t('Each sash reports open or closed. The window itself is only shown, never opened from the panel.')),
       ]
       : [
         h('label.field', h('span', t('Contact sensor')), bindLink('link', 'contact')),

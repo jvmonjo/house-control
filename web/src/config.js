@@ -280,12 +280,16 @@ export function normalize(raw) {
       // blind over its whole width, or two half-width blinds (`blinds: 0|1|2`,
       // older plans said `blind: true`), each driven by a cover (`blindLink`,
       // `blindLink2`). Older plans have none of it: simulated, like the rest.
-      panes: type === 'window' && o.panes === 2 ? 2 : 1,
+      panes: (type === 'window' || type === 'door') && o.panes === 2 ? 2 : 1,
       blinds: type !== 'window' ? 0
         : o.blinds === 2 ? 2
         : o.blinds === 1 || o.blind === true ? 1 : 0,
       link: type === 'door' || type === 'window' ? linkOf(o.link) : null,
-      link2: type === 'window' && o.panes === 2 ? linkOf(o.link2) : null,
+      link2: (type === 'window' || type === 'door') && o.panes === 2 ? linkOf(o.link2) : null,
+      ...(type === 'door' ? {
+        color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color.toLowerCase() : null,
+        glass: o.glass === true,
+      } : {}),
       blindLink: type === 'window' ? linkOf(o.blindLink) : null,
       blindLink2: type === 'window' ? linkOf(o.blindLink2) : null,
       open: o.open === true,

@@ -244,6 +244,11 @@ export function applyOperations(raw, operations) {
         const o = { type, from: op.from.map(round), to: op.to.map(round) };
         if (op.level != null) o.level = String(op.level);
         if (type === 'window') { if (isNum(op.sill)) o.sill = op.sill; if (isNum(op.head)) o.head = op.head; }
+        if (type === 'door') {
+          if (op.panes === 2) o.panes = 2;
+          if (op.glass === true) o.glass = true;
+          if (typeof op.color === 'string' && /^#[0-9a-f]{6}$/i.test(op.color)) o.color = op.color.toLowerCase();
+        }
         if (type === 'railing') {
           if (isNum(op.height)) o.height = op.height;
           if (typeof op.color === 'string' && /^#[0-9a-f]{6}$/i.test(op.color)) o.color = op.color.toLowerCase();
