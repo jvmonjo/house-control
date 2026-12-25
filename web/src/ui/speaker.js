@@ -50,6 +50,8 @@ export function speakerSheet({ store, id, head, roomName }) {
 
   const sub = h('div.sheet-sub');
   const art = h('img.speaker-art', { alt: '' });
+  let artFailedFor = null;
+  art.addEventListener('error', () => { artFailedFor = art.getAttribute('src'); art.hidden = true; badge.hidden = false; });
   const badge = h('span.tv-badge.speaker-badge');
   const artBox = h('div.speaker-artbox', art, badge);
   const title = h('div.speaker-title');
@@ -93,7 +95,7 @@ export function speakerSheet({ store, id, head, roomName }) {
       sub.textContent = [roomName, speakerStatus(v)].filter(Boolean).join(' · ');
       const brand = tvBrand(v.app || cfg.name);
       artBox.style.setProperty('--a', brand.color);
-      const showArt = Boolean(v.art && (v.playing === 'playing' || v.playing === 'paused'));
+      const showArt = Boolean(v.art && v.art !== artFailedFor && (v.playing === 'playing' || v.playing === 'paused'));
       art.hidden = !showArt;
       badge.hidden = showArt;
       if (showArt && art.getAttribute('src') !== v.art) art.src = v.art;
