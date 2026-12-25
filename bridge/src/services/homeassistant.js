@@ -496,6 +496,12 @@ export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {},
         out.push(call('play_media', { media_content_type: 'url', media_content_id: patch.app }));
       }
     }
+    if (patch.playMedia?.url) {
+      out.push(call('play_media', {
+        media_content_type: patch.playMedia.contentType || 'music',
+        media_content_id: patch.playMedia.url,
+      }));
+    }
     if (typeof patch.volume === 'number') {
       // A speaker's volume is a 0..1 fraction; a TV's is a percentage.
       const level = kind === 'speaker' ? clamp(patch.volume, 0, 1) : clamp(patch.volume, 0, 100) / 100;

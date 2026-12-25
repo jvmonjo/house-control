@@ -430,6 +430,26 @@ export async function createServer({
       case 'tv.remove':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.removeTV(payload.id);
+      case 'music.info':
+        requirePerm(principal, 'devicesControl', 'Forbidden: read-only role');
+        return hub.musicInfo();
+      case 'music.connect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.connectMusic(payload.provider, payload.fields || {});
+      case 'music.disconnect':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.disconnectMusic(payload.provider);
+      case 'music.authorizeUrl':
+        requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
+        return hub.musicAuthorizeUrl(payload.clientId, payload.redirectUri);
+      case 'music.search':
+        requirePerm(principal, 'devicesControl', 'Forbidden: read-only role');
+        return hub.musicSearch(payload.provider, payload.query);
+      case 'music.play':
+        requirePerm(principal, 'devicesControl', 'Forbidden: read-only role');
+        return hub.musicPlay(payload.id, {
+          provider: payload.provider, track: payload.track, speakerName: payload.speakerName,
+        });
       case 'service.disconnect':
         requirePerm(principal, 'servicesManage', 'Forbidden: admin role required');
         return hub.disconnect(payload.service);

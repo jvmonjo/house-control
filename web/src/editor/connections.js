@@ -9,7 +9,7 @@ import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
 import { tvBrand } from '../tv-brands.js';
 
-const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'computers', 'homekit'];
+const ORDER = ['smartlife', 'homeassistant', 'hue', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'music', 'computers', 'homekit'];
 const LOOK = {
   smartlife: { icon: 'plug', tint: '#ff7a3d', blurb: t('Tuya, Smart Life and the many brands built on them') },
   homeassistant: { icon: 'homeassistant', tint: '#18bcf2', blurb: t('Everything it runs: Zigbee, Matter, Nest, Xiaomi, Sonoff…') },
@@ -20,6 +20,7 @@ const LOOK = {
   roborock: { icon: 'vacuum', tint: '#3ec7a0', blurb: t('Roborock robot vacuums, through your Roborock app account') },
   tv: { icon: 'tv', tint: '#ff5a7a', blurb: t('Android TV, Apple TV, Samsung, LG, Roku and Chromecast, straight over your Wi-Fi') },
   computers: { icon: 'tv', tint: '#7dd3fc', blurb: t('Macs and PCs found on this network, by presence only') },
+  music: { icon: 'music', tint: '#1db954', blurb: t('Search and play on your speakers: Navidrome, Spotify, YouTube, Apple Music') },
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
@@ -97,6 +98,11 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if ((id === 'homebridge' && info.expired) || (id === 'roborock' && info.needsSignIn) || (id === 'aqara' && info.needsSignIn)) return t('Sign in again');
     const count = devicesOf(id).length;
     if (id === 'tv') return tn(info.tvs?.length || 0, '{n} TV paired', '{n} TVs paired');
+    if (id === 'music') {
+      const names = { navidrome: 'Navidrome', spotify: 'Spotify', youtube: 'YouTube', apple: 'Apple Music' };
+      const on = Object.entries(info.providers || {}).filter(([, v]) => v.configured).map(([k]) => names[k]);
+      return on.length ? on.join(' · ') : t('Not connected');
+    }
     if (id === 'go2rtc') {
       return [info.url, state.devices ? tn(count, '{n} camera', '{n} cameras') : null].filter(Boolean).join(' · ') || t('Connected');
     }
@@ -978,6 +984,106 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     ];
   }
 
+
+  /* ---------- music ---------- */
+
+  const mus = {
+    navidrome: { url: '', username: '', password: '' },
+    spotify: { clientId: '', clientSecret: '', redirectUri: 'http://127.0.0.1:8888/callback', code: '', refreshToken: '' },
+    youtube: { apiKey: '' },
+    apple: { developerToken: '', storefront: 'es' },
+    busy: null, error: {},
+  };
+
+  function musicField(provider, key, label, { type = 'text', placeholder = '' } = {}) {
+    const input = h('input', { type, spellcheck: 'false', autocomplete: 'off', placeholder, value: mus[provider][key] });
+    input.addEventListener('input', () => { mus[provider][key] = input.value; });
+    return h('label.field', h('span', label), input);
+  }
+
+  function musicProvider(provider, title, blurb, fields, steps) {
+    const info = state.info.music?.providers?.[provider] || {};
+    const connect = async () => {
+      mus.busy = provider; mus.error[provider] = null; rerender();
+      try {
+        state.info = await call('music.connect', { provider, fields: { ...mus[provider] } });
+        for (const key of ['password', 'clientSecret', 'code', 'refreshToken', 'apiKey', 'developerToken']) {
+          if (mus[provider][key] !== undefined) mus[provider][key] = '';
+        }
+        toast(t('{service} connected', { service: title }));
+      } catch (e) { mus.error[provider] = e.message; }
+      mus.busy = null;
+      rerender();
+    };
+    const disconnectProvider = async () => {
+      try {
+        state.info = await call('music.disconnect', { provider });
+        toast(t('{service} disconnected', { service: title }));
+      } catch (e) { toast(e.message, true); }
+      rerender();
+    };
+    return section(title,
+      h('p.note', blurb),
+      info.configured
+        ? h('div.device', h('span.dot.on'), h('div', h('b', t('Connected')),
+          h('span', provider === 'navidrome' ? [info.url, info.username].filter(Boolean).join(' · ') : '')),
+          h('button.btn', { onclick: disconnectProvider }, t('Disconnect')))
+        : null,
+      fields,
+      steps ? h('ol.steps', steps.map((step) => h('li', step))) : null,
+      h('button.btn.primary.wide', { onclick: connect, disabled: !isNative || mus.busy === provider },
+        mus.busy === provider ? t('Connecting…') : info.configured ? t('Reconnect') : t('Connect')),
+      mus.error[provider] ? h('p.note.bad', mus.error[provider]) : null);
+  }
+
+  function music() {
+    const authorizeSpotify = async () => {
+      try {
+        const { url } = await call('music.authorizeUrl', {
+          clientId: mus.spotify.clientId.trim(), redirectUri: mus.spotify.redirectUri.trim(),
+        });
+        window.open(url, '_blank');
+      } catch (e) { toast(e.message, true); }
+    };
+    return [
+      h('p.note', t('Search from a speaker’s card and play there. Credentials stay in the bridge, encrypted; they are never sent back to this screen.')),
+      musicProvider('navidrome', 'Navidrome',
+        t('Your own library, through the Subsonic API. Search works at once; the speaker streams from your server.'),
+        [
+          musicField('navidrome', 'url', t('Address'), { type: 'url', placeholder: 'http://nuc.local:4533' }),
+          musicField('navidrome', 'username', t('Username')),
+          musicField('navidrome', 'password', t('Password'), { type: 'password' }),
+        ],
+        [t('Use the same username and password as in Navidrome. The address must be reachable from the bridge and from the speaker.')]),
+      musicProvider('spotify', 'Spotify',
+        t('Search the catalogue and play through Spotify Connect on the speaker with the same name. Premium is required to play.'),
+        [
+          musicField('spotify', 'clientId', 'Client ID'),
+          musicField('spotify', 'clientSecret', 'Client Secret', { type: 'password' }),
+          musicField('spotify', 'redirectUri', t('Redirect URI'), { type: 'url' }),
+          h('button.btn.wide', { onclick: authorizeSpotify, disabled: !isNative }, t('Open Spotify authorization')),
+          musicField('spotify', 'code', t('Authorization code')),
+          musicField('spotify', 'refreshToken', t('…or a refresh token'), { type: 'password' }),
+        ],
+        [
+          t('At developer.spotify.com create an app and add the redirect URI above to its settings.'),
+          t('Paste its Client ID and Secret here, open the authorization, accept, and copy the code from the address you land on (after ?code=).'),
+          t('Paste the code here and press Connect. The speaker must appear in Spotify Connect with the same name as its card.'),
+        ]),
+      musicProvider('youtube', 'YouTube',
+        t('Search YouTube music videos and play them on the speaker as a URL. Cast speakers handle this best; others may refuse.'),
+        [musicField('youtube', 'apiKey', t('YouTube Data API v3 key'), { type: 'password' })],
+        [t('In Google Cloud Console create a project, enable “YouTube Data API v3” and create an API key. There is no official YouTube Music API; this searches YouTube’s music category.')]),
+      musicProvider('apple', 'Apple Music',
+        t('Catalogue search with a MusicKit developer token. Playing on a speaker is not possible from here: MusicKit only plays in the browser, so use AirPlay from the Music app.'),
+        [
+          musicField('apple', 'developerToken', t('MusicKit developer token'), { type: 'password' }),
+          musicField('apple', 'storefront', t('Storefront'), { placeholder: 'es' }),
+        ],
+        [t('The token needs an Apple Developer account (MusicKit key, signed as a JWT). Without one, leave this unconnected.')]),
+    ];
+  }
+
   /* ---------- detail screen ---------- */
 
   function detail(id, smartLifePanel) {
@@ -990,6 +1096,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'roborock') return roborock();
     if (id === 'tv') return tvs();
     if (id === 'computers') return computers();
+    if (id === 'music') return music();
     return homeKit();
   }
 
