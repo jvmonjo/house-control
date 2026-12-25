@@ -305,7 +305,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const hgt = heights[item?.type] ?? 0.3;
       const baseY = y + (item?.y ?? (f.kind === 'speaker' ? 0 : 0.76));
       const fp = item ? footprint(item) : [0.4, 0.4];
-      const spanObj = clamp(Math.max(fp[0], fp[1], hgt) * 3.4, 0.85, 2.4);
+      const spanObj = clamp(Math.max(fp[0], fp[1], hgt) * 2.2, 0.38, 2.4);
       box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(p.x, baseY + hgt / 2, p.z), new THREE.Vector3(spanObj, spanObj * 0.8, spanObj));
       fill = 0.92;

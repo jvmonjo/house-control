@@ -1062,6 +1062,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     toggleLight,
     get room() { return ui.room; },
     get controlsHidden() { return ui.controlsHidden; },
+    sheet,
+    /** Pixels of the stage an open sheet covers: only when it overlays the
+        model (controls hidden, stage full-screen); otherwise it sits below. */
+    get sheetInset() { return ui.sheet && ui.controlsHidden ? sheet.offsetHeight : 0; },
     toggleControls,
     setNotch(x) { card.style.setProperty('--notch-x', `${x}px`); },
     setAgentLive(live) { aiBadge.hidden = !live; },
