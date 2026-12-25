@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildHouse } from './house.js';
-import { buildFurniture } from './furniture.js';
+import { buildFurniture, footprint } from './furniture.js';
 import { LightUnit } from './lights.js';
 import { ACUnit } from './ac.js';
 import { CameraUnit, verticalFov } from './camera.js';
@@ -285,7 +285,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const cfg = (config.openings || []).find((o) => o.id === f.id);
       const mx = (cfg.from[0] + cfg.to[0]) / 2;
       const mz = (cfg.from[1] + cfg.to[1]) / 2;
-      box = new THREE.Box3(new THREE.Vector3(mx - 1.6, y, mz - 1.6), new THREE.Vector3(mx + 1.6, y + H * 0.8, mz + 1.6));
+      box = new THREE.Box3(new THREE.Vector3(mx - 1.1, y, mz - 1.1), new THREE.Vector3(mx + 1.1, y + H * 0.8, mz + 1.1));
       fill = 0.88;
     } else if (f?.kind === 'camera') {
       // The camera and the part of its room it looks at.
@@ -293,14 +293,22 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const p = unit.group.getWorldPosition(new THREE.Vector3());
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
       box = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(p.x + out.x * 1.5, y + 1.1, p.z + out.z * 1.5), new THREE.Vector3(3.8, 2.6, 3.8));
+        new THREE.Vector3(p.x + out.x * 0.7, p.y - 0.3, p.z + out.z * 0.7), new THREE.Vector3(2.6, 2.0, 2.6));
       fill = 0.9;
     } else if (f?.kind === 'appliance' || f?.kind === 'speaker') {
+      // Centre on the object itself, at its own height, framed by its size:
+      // a HomePod mini is inspected closer than a soundbar or a PC.
+      const item = (config.furniture || []).find((x) => x.id === f.id);
       const hit = computerHits.find((h) => h.userData.id === f.id);
       const p = hit ? hit.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(center.x, y + 1, center.z);
+      const heights = { homepodMini: 0.09, nestMini: 0.05, echoDot: 0.09, googleHome: 0.15, homepod: 0.17, echoShow: 0.25, soundbar: 0.07, macbook: 0.25, pc: 0.5 };
+      const hgt = heights[item?.type] ?? 0.3;
+      const baseY = y + (item?.y ?? (f.kind === 'speaker' ? 0 : 0.76));
+      const fp = item ? footprint(item) : [0.4, 0.4];
+      const spanObj = clamp(Math.max(fp[0], fp[1], hgt) * 3.4, 0.85, 2.4);
       box = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(p.x, y + 0.9, p.z), new THREE.Vector3(2.2, 1.8, 2.2));
-      fill = 0.9;
+        new THREE.Vector3(p.x, baseY + hgt / 2, p.z), new THREE.Vector3(spanObj, spanObj * 0.8, spanObj));
+      fill = 0.92;
     } else if (f?.kind === 'tv') {
       // The screen and the sofa side of the room in front of it.
       const unit = tvs.get(f.id);
@@ -308,7 +316,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
       const w = unit.cfg.width;
       box = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(p.x + out.x * 0.9, p.y - 0.2, p.z + out.z * 0.9), new THREE.Vector3(w + 1.6, w * 0.8 + 0.6, w + 1.6));
+        new THREE.Vector3(p.x + out.x * 0.35, p.y, p.z + out.z * 0.35), new THREE.Vector3(w + 0.9, w * 0.62 + 0.5, w + 0.9));
       fill = 0.9;
     } else if (f?.kind === 'vacuum') {
       // The room the robot is in, or its dock's.
@@ -333,7 +341,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const p = unit.group.getWorldPosition(new THREE.Vector3());
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
       box = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(p.x + out.x * 1.3, y + 1.25, p.z + out.z * 1.3), new THREE.Vector3(3.6, 2.6, 3.6));
+        new THREE.Vector3(p.x + out.x * 0.6, p.y - 0.2, p.z + out.z * 0.6), new THREE.Vector3(2.8, 2.2, 2.8));
       fill = 0.92;
     } else {
       const b = level.bounds;
