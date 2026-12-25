@@ -1384,5 +1384,10 @@
   "Press Pair, then press the button on the DIRIGERA hub when asked.": "Prem Enllaça i després prem el botó del hub DIRIGERA quan t'ho demane.",
   "Lights, blinds and sensors appear here; link them from the plan like any other device.": "Les llums, persianes i sensors apareixeran ací; enllaça'ls des del plànol com qualsevol altre dispositiu.",
   "Stream address (optional)": "Adreça de stream (opcional)",
-  "Use the same username and password as in Navidrome. The address must be reachable from the bridge; if the speaker cannot reach it (for example a Docker-internal name), set the stream address to one the speaker can open, such as the public address.": "Usa el mateix usuari i contrasenya que a Navidrome. L'adreça ha de ser accessible des del bridge; si l'altaveu no hi pot arribar (per exemple un nom intern de Docker), posa com a adreça de stream una que l'altaveu puga obrir, com l'adreça pública."
+  "Use the same username and password as in Navidrome. The address must be reachable from the bridge; if the speaker cannot reach it (for example a Docker-internal name), set the stream address to one the speaker can open, such as the public address.": "Usa el mateix usuari i contrasenya que a Navidrome. L'adreça ha de ser accessible des del bridge; si l'altaveu no hi pot arribar (per exemple un nom intern de Docker), posa com a adreça de stream una que l'altaveu puga obrir, com l'adreça pública.",
+  "HomePod mini": "HomePod mini",
+  "Midnight": "Mitjanit",
+  "Yellow": "Groc",
+  "Orange": "Taronja",
+  "Blue": "Blau"
 }

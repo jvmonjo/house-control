@@ -160,7 +160,7 @@ export function createHub({
           item = { ...item, id: `${item.id}${n}` };
         }
         seenFurnitureIds.add(item.id);
-        const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'soundbar'].includes(item.type);
+        const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(item.type);
         if (item.smart !== true && !['macbook', 'pc'].includes(item.type) && !speaker) continue;
         if (item.link?.service && item.link?.id) {
           links.set(item.id, { kind: speaker ? 'speaker' : 'appliance', service: item.link.service, id: item.link.id, sensor: null });
