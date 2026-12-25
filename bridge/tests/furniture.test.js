@@ -28,6 +28,26 @@ test('built-in wardrobe fills its footprint and reaches the ceiling', () => {
   }
 });
 
+test('built-in wardrobe structure stops short of the wall cap and does not receive shadows', () => {
+  // A wardrobe filling its niche exactly used to end coplanar with the
+  // 2.6 m wall cap and receive the shadow of the wall it crosses: both
+  // flickered while the camera moved, until the shadow map was redrawn
+  // at rest. The structure now stops a shadow gap short and does not
+  // receive; the doors still do.
+  const root = buildFurniture([{ type: 'builtInWardrobe', pos: [0, 0], rot: 0, width: 2.24, doors: 4 }]);
+  const structure = [];
+  const doors = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    (o.name === 'wardrobeStructure' ? structure : doors).push(o);
+  });
+  assert.ok(structure.length >= 7, 'structure pieces are marked');
+  const top = Math.max(...structure.map((m) => new THREE.Box3().setFromObject(m).max.y));
+  assert.ok(top < 2.6 - 0.005 && top > 2.6 - 0.03, `shadow gap under the ceiling, top ${top}`);
+  assert.ok(structure.every((m) => !m.receiveShadow), 'structure does not receive the wall shadow');
+  assert.ok(doors.length && doors.every((m) => m.receiveShadow), 'doors still receive shadows');
+});
+
 test('built-in wardrobe sinks to a curb in front of its room, stands full at the back', () => {
   // Doors face -z (rot 180), back against the +z wall, as in Veramar's main
   // bedroom: a camera on the +z side sees its back, in front of the room.
