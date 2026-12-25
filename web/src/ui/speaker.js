@@ -133,7 +133,7 @@ export function speakerSheet({ store, id, head, roomName }) {
       }
       renderSearch();
     };
-    searchBox.replaceChildren(
+    searchBox.replaceChildren(...[
       h('div.field-label', h('span', t('Search music'))),
       tabs,
       h('div.music-row', input,
@@ -147,7 +147,7 @@ export function speakerSheet({ store, id, head, roomName }) {
           h('span.music-title', r.title),
           h('span.music-detail', [r.artist, r.album, r.duration ? fmtTime(r.duration) : null].filter(Boolean).join(' · '))),
         icon('play', 16, 2)))) : null,
-    );
+    ].filter(Boolean));
     const fresh = searchBox.querySelector('.music-input');
     if (document.activeElement?.classList?.contains('music-input') && fresh) {
       fresh.focus();
