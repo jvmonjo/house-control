@@ -184,7 +184,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   }
 
   // The moon goes round with the camera, steep and from the viewer's side, so the faces we
-  // look at stay readable. Its shadows catch up when the camera comes to rest.
+  // look at stay readable. Its shadow map is redrawn as it goes (see frame).
   function placeMoon(az) {
     if (atmosphere?.active) return;
     const a = rad(baseAz);
@@ -401,7 +401,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   }
 
   // The outer walls follow the camera, and built-in wardrobes sink with them.
-  // The shadows wait for it to stop, so turning never stutters.
+  // The lamps' shadows wait for it to stop, so turning never stutters; the
+  // moon's are redrawn as it goes (see frame), or a wardrobe crossing a
+  // wall flickers through the stale map until the shadow finally lands.
   function updateWalls(dt) {
     let active = false;
     for (const { house, furniture } of floors.values()) {
@@ -714,7 +716,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     let active = updateRig(dt);
-    active = updateWalls(dt) || active;
+    const wallsActive = updateWalls(dt);
+    active = wallsActive || active;
     for (const unit of lights.values()) active = unit.update(dt) || active;
     for (const unit of acs.values()) active = unit.update(dt) || active;
     for (const unit of cameras.values()) active = unit.update(dt) || active;
@@ -807,11 +810,21 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
     }
     for (const unit of vacuums.values()) if (unit.animating && unit.group.visible) ambient = true;
     for (const unit of tvs.values()) if (unit.animating && unit.group.visible) ambient = true;
-    if (shadowFrames > 0 || (!active && (wallsMoved || Math.abs(rig.az - shadowAz) > 1))) {
-      if (shadowFrames > 0 || wallsMoved) for (const shadow of lampShadows) shadow.needsUpdate = true;
+    // The moon goes round with the camera and the walls/wardrobes sink
+    // while it turns, so its one directional map is redrawn whenever
+    // either has moved: a frozen map makes surfaces crossing a wall
+    // (a built-in wardrobe above all) flicker with shadow acne until
+    // the camera rests and the shadow is finally projected. The lamps'
+    // six-face maps stay on request, as before: they only catch up
+    // once everything stops, which is where the stutter would be.
+    const moonMoved = wallsActive || (!atmosphere.active && Math.abs(rig.az - shadowAz) > 0.35);
+    if (shadowFrames > 0 || moonMoved || (!active && (wallsMoved || Math.abs(rig.az - shadowAz) > 1))) {
+      if (shadowFrames > 0 || (!active && wallsMoved)) {
+        for (const shadow of lampShadows) shadow.needsUpdate = true;
+        wallsMoved = false;
+      }
       renderer.shadowMap.needsUpdate = true;
       shadowFrames = Math.max(0, shadowFrames - 1);
-      wallsMoved = false;
       shadowAz = rig.az;
       active = true;
     }

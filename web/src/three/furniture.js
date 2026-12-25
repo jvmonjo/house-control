@@ -699,17 +699,24 @@ const builders = {
     // Built in: the whole structure is wall-coloured; only the doors
     // carry the chosen colour.
     const trim = mat('#e7e3db', { rough: 0.95 });
+    // The structure stops a shadow gap short of the ceiling and a few
+    // millimetres inside the footprint: a wardrobe filling its niche
+    // exactly otherwise ends coplanar with the wall cap and the wall
+    // faces it crosses, and those shared planes flicker (z-fighting)
+    // while the camera moves. The gap reads as the usual shadow line.
+    const structureH = height - 0.012;
+    const structure = (mesh) => { mesh.name = 'wardrobeStructure'; return mesh; };
     const g = group(
       // Recessed plinth and the shadow gap under the doors.
-      at(box(width - 0.08, 0.07, depth - 0.1, trim, { r: 0.005 }), 0, 0, -0.02),
+      structure(at(box(width - 0.08, 0.07, depth - 0.1, trim, { r: 0.005 }), 0, 0, -0.02)),
       // Carcass cheeks and pelmet, mostly hidden behind the trim.
-      at(box(0.03, height, depth, trim, { r: 0.004 }), -width / 2 + 0.015, 0, 0),
-      at(box(0.03, height, depth, trim, { r: 0.004 }), width / 2 - 0.015, 0, 0),
-      at(box(width, 0.05, depth, trim, { r: 0.004 }), 0, height - 0.05, 0),
+      structure(at(box(0.03, structureH, depth - 0.01, trim, { r: 0.004 }), -width / 2 + 0.02, 0, 0.005)),
+      structure(at(box(0.03, structureH, depth - 0.01, trim, { r: 0.004 }), width / 2 - 0.02, 0, 0.005)),
+      structure(at(box(width - 0.01, 0.05, depth - 0.01, trim, { r: 0.004 }), 0, structureH - 0.05, 0.005)),
       // Trim frame standing proud of the doors, like architrave round a doorway.
-      at(box(0.07, height, 0.03, trim, { r: 0.006 }), -width / 2 - 0.02, 0, depth / 2),
-      at(box(0.07, height, 0.03, trim, { r: 0.006 }), width / 2 + 0.02, 0, depth / 2),
-      at(box(width + 0.11, 0.07, 0.03, trim, { r: 0.006 }), 0, height - 0.035, depth / 2),
+      structure(at(box(0.07, structureH, 0.03, trim, { r: 0.006 }), -width / 2 - 0.02, 0, depth / 2)),
+      structure(at(box(0.07, structureH, 0.03, trim, { r: 0.006 }), width / 2 + 0.02, 0, depth / 2)),
+      structure(at(box(width + 0.11, 0.07, 0.03, trim, { r: 0.006 }), 0, structureH - 0.07, depth / 2)),
     );
     const count = Math.max(1, Math.round(doors || Math.max(2, Math.round(width / 0.55))));
     const doorW = width / count;
@@ -1402,7 +1409,15 @@ export function buildFurniture(items) {
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;
     g.traverse((o) => {
-      if (o.isMesh) { const fx = o.name === 'mirrorGlass' || o.name.startsWith('speaker'); o.castShadow = !flat && !fx; o.receiveShadow = !fx; }
+      if (o.isMesh) {
+        const fx = o.name === 'mirrorGlass' || o.name.startsWith('speaker');
+        o.castShadow = !flat && !fx;
+        // A built-in wardrobe's structure is wall, and the wall it crosses
+        // is its own shadow caster: receiving there only buys shadow acne
+        // flickering across the trim while the cutaway moves. The doors
+        // still receive, so lamps keep modelling them.
+        o.receiveShadow = !fx && o.name !== 'wardrobeStructure';
+      }
     });
     root.add(g);
     const screenParts = { id: item.id || null };
