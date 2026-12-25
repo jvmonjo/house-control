@@ -532,7 +532,7 @@ export function createAgent({ store, config, raw, render, onAction }) {
         + 'Operations: set_home{name,outdoorTemp,wallHeight}, add_floor{id,name,wallHeight,below}, update_floor{id,name,wallHeight}, '
         + 'add_room{id,name,rect,floor,level}, update_room{id,name,rect,floor}, remove_room{id}, '
         + 'furnish_room{room,items[]}, add_furniture{item|items[]}, update_furniture{index,set{}}, remove_furniture{index}, '
-        + 'add_opening{type,from,to,sill,head,level,panes,glass,color} (door: panes 2 = double leaf, glass: true = glazed, color hex), remove_opening{index}, add_light{id,name,room,type,outlet,tree,garland,pos,capabilities,y,rot,length,color} (outlet: true for a smart plug shown as a wall socket; '
+        + 'add_opening{type,from,to,sill,head,level,panes,glass,color} (door: panes 2 = double leaf, glass: true = glazed (blinds 1|2 allowed on glazed doors), color hex), remove_opening{index}, add_light{id,name,room,type,outlet,tree,garland,pos,capabilities,y,rot,length,color} (outlet: true for a smart plug shown as a wall socket; '
         + 'tree: {style: classic|slim|full|spiral, height, width, color: green|blue|frosted|white|silver|gold, ornaments: classic|silver|candy|rainbow|none, topper: star|snowflake|none, gifts, lights, effect} with type "floor" for a Christmas tree; '
         + 'garland: {style: swag|straight|curtain, drop, lights, effect} with type "strip" and length for a garland on the nearest wall), '
         + 'update_light{id,set{}}, remove_light{id}, add_ac{id,name,room,wall,pos,y,min,max}, update_ac{id,set{}}, remove_ac{id}, '

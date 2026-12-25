@@ -2535,10 +2535,26 @@ export async function bootEditor(root) {
           }),
           bind(t('Glass'), h('input', { type: 'checkbox' }), {
             get: () => item.glass === true,
-            set: (v) => { if (v) item.glass = true; else delete item.glass; },
+            set: (v) => {
+              if (v) item.glass = true;
+              else { delete item.glass; delete item.blinds; delete item.blind; delete item.blindLink; delete item.blindLink2; }
+            },
             event: 'change',
           })) : null,
         item.type === 'door' ? colorField(t('Door colour (hex, optional)'), item, 'color', '#a9744f') : null,
+        item.type === 'door' && item.glass === true ? bind(t('Blinds'),
+          choice(item.panes === 2
+            ? [['0', t('None')], ['1', t('One blind')], ['2', t('Two blinds')]]
+            : [['0', t('None')], ['1', t('One blind')]]), {
+            get: () => String(item.blinds === 2 ? 2 : item.blinds === 1 || item.blind === true ? 1 : 0),
+            set: (v) => {
+              delete item.blind;
+              if (v === '0') { delete item.blinds; delete item.blindLink; delete item.blindLink2; }
+              else if (v === '1') { item.blinds = 1; delete item.blindLink2; }
+              else item.blinds = 2;
+            },
+            event: 'change',
+          }) : null,
         item.type === 'window' ? row(
           bind(t('Window'), choice([['1', t('Single')], ['2', t('Double')]]), {
             get: () => String(item.panes === 2 ? 2 : 1),
