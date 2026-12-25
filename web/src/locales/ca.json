@@ -1389,5 +1389,19 @@
   "Midnight": "Mitjanit",
   "Yellow": "Groc",
   "Orange": "Taronja",
-  "Blue": "Blau"
+  "Blue": "Blau",
+  "TV bench (BESTÅ)": "Moble de TV (BESTÅ)",
+  "TV bench": "Moble de TV",
+  "Mounting": "Muntatge",
+  "Legs": "Potes",
+  "Wall-mounted": "Penjat a la paret",
+  "Fronts": "Fronts",
+  "Drawers": "Calaixos",
+  "Open shelves": "Prestatges oberts",
+  "Modules": "Mòduls",
+  "Black-brown": "Negre marró",
+  "Walnut effect": "Efecte noguera",
+  "Oak effect": "Efecte roure",
+  "Grey": "Gris",
+  "BESTÅ-style: one module per 0.6 m if Modules is empty. Any other colour can be set with the colour picker above.": "Estil BESTÅ: un mòdul cada 0,6 m si Mòduls està buit. Qualsevol altre color es pot posar amb el selector de color de dalt."
 }
