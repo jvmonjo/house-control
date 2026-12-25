@@ -32,6 +32,7 @@ export const SERVICES = {
   smartlife: { name: 'Smart Life', short: 'Smart Life' },
   homeassistant: { name: 'Home Assistant', short: 'Home Assistant' },
   hue: { name: 'Philips Hue', short: 'Hue' },
+  ikea: { name: 'IKEA DIRIGERA', short: 'IKEA' },
   homebridge: { name: 'Homebridge', short: 'Homebridge' },
   aqara: { name: 'Aqara', short: 'Aqara' },
   go2rtc: { name: 'go2rtc', short: 'go2rtc' },

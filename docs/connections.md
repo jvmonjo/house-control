@@ -10,6 +10,7 @@ Everything you do not link stays simulated.
 | **Smart Life / Tuya** | ✓ | ✓ | Tuya's cloud, signed in with a QR code | The Smart Life or Tuya Smart app — see [smart-life.md](smart-life.md) |
 | **Home Assistant** | ✓ | ✓ (from the Mac) | Your server's API, on your network | A long-lived access token |
 | **Philips Hue** | ✓ | ✓ (from the Mac) | The Hue Bridge's own API, on your network | Press the bridge's button once |
+| **IKEA DIRIGERA** | ✓ | ✓ (from the Mac) | The DIRIGERA hub's own API, on your network | Press the hub's button once |
 | **Homebridge** | ✓ | ✓ (from the Mac) | The Homebridge UI's API, on your network | The user name and password of its web page |
 | **Roborock** | ✓ | ✓ | Roborock's cloud, like the Roborock app | The Roborock app account's email, and a code it gets |
 | **Apple Home** | Linking only | ✓ | HomeKit, on the iPhone | Allow access to your Home data |
@@ -61,6 +62,20 @@ show up at once. No Hue account or internet connection is involved.
 
 The bridge's certificate is self-signed. House Control trusts it the first time and remembers its fingerprint,
 so a different device answering at that address later is refused.
+
+## IKEA DIRIGERA
+
+1. In House Control: **Connections → IKEA DIRIGERA**. Hubs on your network are found by themselves (or type the
+   address your router or the IKEA Home smart app shows).
+2. Press **Pair**, then the button on the hub when asked.
+
+Lights and plugs appear with what each can do, blinds (FYRTUR and kin) can be linked to a window's or glass
+door's blind, and door/motion and temperature sensors can be linked too. The hub pushes changes over a
+WebSocket, so a lamp switched from a remote shows up at once. No IKEA account, internet connection or Home
+Assistant is involved — the old TRÅDFRI gateway is not supported, only DIRIGERA.
+
+The hub's certificate is self-signed; House Control accepts it for the hub on your network. IKEA does not
+document this API, so a hub firmware update could change it.
 
 ## Homebridge
 
