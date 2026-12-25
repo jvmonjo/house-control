@@ -78,15 +78,16 @@ test('navidrome connect, search and stream URL; info leaks no password', async (
   const storage = fakeStorage();
   const music = createMusicService({ storage, fetchImpl });
   await music.init();
-  const info = await music.connect('navidrome', { url: 'http://nuc:4533/', username: 'josep', password: 'pw' });
+  const info = await music.connect('navidrome', { url: 'http://navidrome:4533/', username: 'josep', password: 'pw', streamUrl: 'https://navidrome.example.com/' });
   assert.equal(info.providers.navidrome.configured, true);
-  assert.equal(info.providers.navidrome.url, 'http://nuc:4533/');
+  assert.equal(info.providers.navidrome.url, 'http://navidrome:4533/');
+  assert.equal(info.providers.navidrome.streamUrl, 'https://navidrome.example.com/');
   assert.ok(!JSON.stringify(info).includes('pw'));
   const { results } = await music.search('navidrome', 'song');
   assert.equal(results[0].title, 'Song');
   const target = music.playUrl('navidrome', 's1');
-  assert.match(target.url, /^http:\/\/nuc:4533\/rest\/stream\?/);
-  assert.equal(target.contentType, 'music');
+  assert.match(target.url, /^https:\/\/navidrome\.example\.com\/rest\/stream\?/);
+  assert.equal(target.contentType, 'url');
   assert.ok(seen.every((u) => !u.includes('pw')));
 });
 
@@ -125,7 +126,7 @@ test('hub plays navidrome on the linked speaker via HA play_media', async () => 
   const music = {
     id: 'music', title: 'Music',
     init: async () => {}, info: () => ({ connected: true, providers: {} }),
-    playUrl: () => ({ url: 'http://nuc/rest/stream?id=s1', contentType: 'music' }),
+    playUrl: () => ({ url: 'http://nuc/rest/stream?id=s1', contentType: 'url' }),
     spotifyPlay: async () => ({ ok: true }),
   };
   const hub = createHub({ storage: fakeStorage(), services: { homeassistant, music }, pollIntervalMs: 0 });
@@ -136,7 +137,7 @@ test('hub plays navidrome on the linked speaker via HA play_media', async () => 
   assert.equal(out.ok, true);
   assert.deepEqual(sent, [{
     kind: 'speaker', id: 'media_player.dormitorio',
-    patch: { playMedia: { url: 'http://nuc/rest/stream?id=s1', contentType: 'music' } },
+    patch: { playMedia: { url: 'http://nuc/rest/stream?id=s1', contentType: 'url' } },
   }]);
   await assert.rejects(
     () => hub.musicPlay('nestMini', { provider: 'apple', track: 'a1' }),
@@ -147,9 +148,9 @@ test('hub plays navidrome on the linked speaker via HA play_media', async () => 
 
 test('HA playMedia patch becomes a play_media service call', () => {
   const calls = buildHomeAssistantCalls('media_player.dormitorio',
-    { playMedia: { url: 'http://nuc/stream', contentType: 'music' } }, {}, { kind: 'speaker' });
+    { playMedia: { url: 'http://nuc/stream', contentType: 'url' } }, {}, { kind: 'speaker' });
   assert.deepEqual(calls, [{
     domain: 'media_player', service: 'play_media',
-    data: { entity_id: 'media_player.dormitorio', media_content_type: 'music', media_content_id: 'http://nuc/stream' },
+    data: { entity_id: 'media_player.dormitorio', media_content_type: 'url', media_content_id: 'http://nuc/stream' },
   }]);
 });

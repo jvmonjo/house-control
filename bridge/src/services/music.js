@@ -129,6 +129,7 @@ export function createMusicService({ storage, fetchImpl = fetch } = {}) {
     if (config.navidrome?.url) {
       providers.navidrome.url = config.navidrome.url;
       providers.navidrome.username = config.navidrome.username || '';
+      providers.navidrome.streamUrl = config.navidrome.streamUrl || '';
     }
     return { connected: MUSIC_PROVIDERS.some(configured), providers };
   }
@@ -223,11 +224,12 @@ export function createMusicService({ storage, fetchImpl = fetch } = {}) {
     const clean = (v) => String(v || '').trim();
 
     if (provider === 'navidrome') {
-      const candidate = { url: clean(fields.url), username: clean(fields.username), password: String(fields.password || '') };
+      const candidate = { url: clean(fields.url), username: clean(fields.username), password: String(fields.password || ''), streamUrl: clean(fields.streamUrl) };
       if (!candidate.url || !candidate.username || !candidate.password) {
         throw new Error('Navidrome needs its address, username and password.');
       }
       if (!/^https?:\/\//i.test(candidate.url)) candidate.url = `http://${candidate.url}`;
+      if (candidate.streamUrl && !/^https?:\/\//i.test(candidate.streamUrl)) candidate.streamUrl = `https://${candidate.streamUrl}`;
       await subsonic(candidate, 'ping');
       config.navidrome = candidate;
     } else if (provider === 'spotify') {
@@ -346,7 +348,12 @@ export function createMusicService({ storage, fetchImpl = fetch } = {}) {
       const params = subsonicParams(c.username, c.password);
       params.set('id', String(trackId));
       params.set('format', 'mp3');
-      return { url: `${navidromeBase(c)}/rest/stream?${params}`, contentType: 'music' };
+      // The speaker fetches this itself, so it needs an address it can
+      // resolve: the optional stream address (e.g. the public one) when
+      // the search address is a Docker-internal name. 'url' is the type
+      // Music Assistant accepts for a direct stream; 'music' is rejected.
+      const streamBase = String(c.streamUrl || '').trim().replace(/\/+$/, '') || navidromeBase(c);
+      return { url: `${streamBase}/rest/stream?${params}`, contentType: 'url' };
     }
     if (provider === 'youtube') {
       return { url: `https://www.youtube.com/watch?v=${encodeURIComponent(trackId)}`, contentType: 'url' };
