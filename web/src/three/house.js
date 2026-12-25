@@ -151,6 +151,11 @@ export function buildHouse(config, level = config.levels[0]) {
   // A wall piece running from a..b along its line, between heights y0..y1.
   const piece = (s, a, b, y0, y1, t, materials = wallMats, parent = group) => {
     const len = b - a;
+    // A glazed door carrying a blind stands full height like a window, so
+    // the blind travel reads correctly; other interior doors are cut low
+    // with the interior walls for the camera.
+    const doorFullHeight = exterior || (o.type === 'door' && o.glass && o.blinds > 0);
+    const doorHeight = doorFullHeight ? Math.min(2.08, H - 0.04) : Hi;
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, t), materials);
     const [mx, mz] = s.pointAt((a + b) / 2);
     m.position.set(mx, (y0 + y1) / 2, mz);
@@ -212,7 +217,7 @@ export function buildHouse(config, level = config.levels[0]) {
       openPos: [o.open ? 1 : 0, 0], targetOpen: [o.open ? 1 : 0, 0], anims: [null, null],
       blindPos: [o.blindPos || 0, o.blindPos2 || 0],
       targetBlinds: [o.blindPos || 0, o.blindPos2 || 0],
-      curtains: [], sash2: null, sill: o.type === 'door' ? 0.02 : o.sill, head: o.type === 'door' ? (exterior ? Math.min(2.08, H - 0.04) : Hi) : o.head, known: true, known2: true, hit: null, bead: null,
+      curtains: [], sash2: null, sill: o.type === 'door' ? 0.02 : o.sill, head: o.type === 'door' ? doorHeight : o.head, known: true, known2: true, hit: null, bead: null,
     };
 
     const addBox = (group, w, h, d, material, x, y, z) => {
@@ -251,8 +256,7 @@ export function buildHouse(config, level = config.levels[0]) {
     };
 
     if (o.type === 'door') {
-      // Interior walls are cut low for the camera, so an interior leaf is cut with them.
-      const height = exterior ? Math.min(2.08, H - 0.04) : Hi;
+      const height = doorHeight;
       const panes = o.panes === 2 ? 2 : 1;
       const leafW = len / panes;
       const leafMat = o.color ? mat(o.color, { rough: 0.7 }) : doorLeafMat;
@@ -348,7 +352,7 @@ export function buildHouse(config, level = config.levels[0]) {
       beadGroup.position.copy(pivot.position);
       beadGroup.rotation.y = base;
       group.add(beadGroup);
-      const top = o.type === 'door' ? (exterior ? Math.min(2.08, H - 0.04) : Hi) : o.head;
+      const top = o.type === 'door' ? doorHeight : o.head;
       unit.bead = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12),
         mat('#ffb46b', { rough: 0.4, emissive: '#ff9a3c', emissiveIntensity: 0.9 }));
       unit.bead.position.set(len - 0.09, top - 0.13, 0.075);
