@@ -212,7 +212,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   moon.shadow.normalBias = 0.04;
   moon.shadow.radius = 4;
   scene.add(moon, moon.target);
-  atmosphere = createAtmosphere(scene, { center, span, moon, hemi, baseBg: background });
+  atmosphere = createAtmosphere(scene, { center, span, baseBg: background });
 
   /* ---------- post-processing ---------- */
 
