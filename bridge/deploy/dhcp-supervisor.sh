@@ -8,6 +8,12 @@ log(){ echo "House Control LAN $* ns=$ns"; }
 namespace_ok(){
   ip link show dev "$lan" >/tmp/tv-lan.probe 2>&1 || { reason=tv-lan-missing; return 1; }
   ip -o -4 addr show scope global | awk -v want="$proxy" -v lan="$lan" '{ split($4,a,"/"); if ($2!=lan && a[1]==want) found=1 } END { exit !found }' || { reason=private-address-missing; return 1; }
+  # Extra Docker networks (e.g. Navidrome's) add a default route that would
+  # give this namespace direct internet egress, bypassing the cloud-egress
+  # proxy. The bridge only needs those subnets, never the default route:
+  # remove it and keep the isolation invariant instead of failing.
+  ip -4 route del default 2>/dev/null || true
+  ip -6 route del default 2>/dev/null || true
   v4=$(ip -4 route show default) && v6=$(ip -6 route show default) || { reason=route-read-failed; return 1; }
   [ -z "$v4" ] && [ -z "$v6" ] || { reason=unexpected-default-route; return 1; }
 }

@@ -25,6 +25,7 @@ services:
         ipv4_address: ${HOUSE_CONTROL_TRIAL_ADDRESS:?Set the existing app address in Dockhand}
       music:
         aliases: [house-control-music]
+        gw_priority: -1
       household-lan:
         interface_name: tv-lan
         mac_address: ${HOUSE_CONTROL_LAN_MAC:?Set House Control dedicated link MAC}
