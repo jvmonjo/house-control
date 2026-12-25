@@ -237,13 +237,19 @@ async function boot() {
     // With the controls hidden the plan owns the whole screen: nothing
     // covers its foot but the floor buttons of a multi-floor home.
     const hidden = panel.controlsHidden;
-    if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' && !hidden ? 36 : 0) + floorsInset);
+    // A detail sheet over the full-screen model covers its foot: centre the
+    // inspected object in what is left visible above the sheet.
+    const sheetInset = panel.sheetInset || 0;
+    if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' && !hidden ? 36 : 0) + floorsInset + sheetInset);
     else if (isBridge && layout?.kind === 'split') world.setInsets(72 + safeAreaTop(), 20 + floorsInset);
-    else if (isBridge) world.setInsets(STAGE_INSETS[0] + safeAreaTop(), (hidden ? 20 : STAGE_INSETS[1]) + floorsInset);
-    else world.setInsets(STAGE_INSETS[0], (hidden ? 20 : STAGE_INSETS[1]) + floorsInset);
+    else if (isBridge) world.setInsets(STAGE_INSETS[0] + safeAreaTop(), (hidden ? 20 : STAGE_INSETS[1]) + floorsInset + sheetInset);
+    else world.setInsets(STAGE_INSETS[0], (hidden ? 20 : STAGE_INSETS[1]) + floorsInset + sheetInset);
   }
   applyInsets();
   new ResizeObserver(() => (isPhone || isBridge ? applyInsets() : world.resize())).observe(panel.canvas);
+  // The sheet grows/shrinks with its content (search results, keyboard):
+  // keep the inspected object centred above it.
+  if (panel.sheet) new ResizeObserver(() => applyInsets()).observe(panel.sheet);
 
   const show = () => { world.setRunning(true); world.intro(); };
   const hide = () => { world.setRunning(false); };

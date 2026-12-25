@@ -261,7 +261,7 @@ html.split .card.controls-hidden .stage,
 html.bridge.split .card.controls-hidden .stage { width: 100%; }
 .card.controls-hidden .sheet {
   inset: auto 0 0 0;
-  max-height: 66%;
+  max-height: 58dvh;
   overflow-y: auto;
   background: linear-gradient(180deg, rgba(16, 22, 38, 0.55), rgba(10, 14, 26, 0.88) 22%);
   backdrop-filter: blur(20px);
