@@ -101,3 +101,12 @@ test('hub registers linked speaker furniture and routes its commands', async () 
     hub.dispose();
   }
 });
+
+test('cover art inlines as a data URI only for real images', async () => {
+  const { artDataUri } = await import('../src/services/homeassistant.js');
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  assert.match(artDataUri(jpeg), /^data:image\/jpeg;base64,/);
+  assert.equal(artDataUri(Buffer.from('<html>login</html>')), null);
+  assert.equal(artDataUri(Buffer.alloc(600_001, 0xff)), null);
+  assert.equal(artDataUri(null), null);
+});

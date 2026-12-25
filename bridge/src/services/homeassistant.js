@@ -537,6 +537,22 @@ export function buildHomeAssistantCalls(id, patch = {}, state = {}, { fans = {},
   return [];
 }
 
+
+// Cover art travels as a data URI: HA entity_picture is a tokenised
+// relative path on the HA origin, which the phone browser often cannot
+// load (internal address, auth, mixed content). The bridge fetches it
+// with its own credentials and inlines it, cached per URL.
+export function artDataUri(buf) {
+  if (!buf || !buf.length || buf.length > 600_000) return null;
+  let type = null;
+  if (buf[0] === 0xff && buf[1] === 0xd8) type = 'image/jpeg';
+  else if (buf[0] === 0x89 && buf[1] === 0x50) type = 'image/png';
+  else if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') type = 'image/webp';
+  else if (buf.toString('ascii', 0, 3) === 'GIF') type = 'image/gif';
+  if (!type) return null;
+  return `data:${type};base64,${buf.toString('base64')}`;
+}
+
 export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSocketImpl = WebSocket, onChange = () => {} } = {}) {
   let config = null;
   let watched = new Set();
@@ -549,6 +565,7 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
   const modeNames = new Map();
   const tvFeatureBits = new Map();
   const tvSources = new Map();
+  const artCache = new Map();
 
   async function init() {
     stopSocket();
@@ -645,6 +662,22 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
     }
   }
 
+
+  async function inlineArt(art) {
+    if (!art || art.startsWith('data:')) return art || null;
+    if (artCache.has(art)) return artCache.get(art);
+    let uri = null;
+    try {
+      const buf = art.startsWith('/')
+        ? await request('GET', art, { binary: true })
+        : Buffer.from(await (await fetchImpl(art, { signal: AbortSignal.timeout(8000) })).arrayBuffer());
+      uri = artDataUri(buf);
+    } catch { uri = null; }
+    if (artCache.size > 24) artCache.clear();
+    artCache.set(art, uri);
+    return uri;
+  }
+
   async function devices() {
     const states = (await request('GET', '/api/states')) || [];
     const areas = await areaNames();
@@ -678,8 +711,7 @@ export function createHomeAssistantService({ storage, fetchImpl = fetch, WebSock
         tvSources.set(id, Array.isArray(attrs.source_list) ? attrs.source_list : []);
       }
       out[id] = mapHomeAssistantReading(s);
-      const art = out[id]?.speaker?.art;
-      if (art && art.startsWith('/') && config?.url) out[id].speaker.art = `${config.url}${art}`;
+      if (out[id]?.speaker?.art) out[id].speaker.art = await inlineArt(out[id].speaker.art);
     }
     return out;
   }
