@@ -61,6 +61,7 @@ const FURNITURE_LABEL = {
   oven: t('Oven'), bidet: t('Bidet'), outdoorSet: t('Outdoor table'), sunLounger: t('Sun lounger'),
   rattanEggChair: t('Rattan egg chair'), rattanPouf: t('Rattan pouf'), rattanSideTable: t('Rattan side table'),
   crib: t('Crib'), fireplace: t('Fireplace'), bench: t('Bench'), shoeCabinet: t('Shoe cabinet'), waterHeater: t('Water heater'), microwave: t('Microwave'), coffeeMaker: t('Capsule coffee maker'), coffeeMakerAuto: t('Bean-to-cup coffee machine'), macbook: t('MacBook'), pc: t('Desktop PC'), mirror: t('Standing mirror'),
+  ps4: t('PlayStation 4'), ps5: t('PlayStation 5'), switch: t('Nintendo Switch'),
   nestMini: t('Google Nest Mini'), googleHome: t('Google Home'), echoDot: t('Amazon Echo Dot'), echoShow: t('Amazon Echo Show'), homepod: t('Apple HomePod'), homepodMini: t('HomePod mini'), soundbar: t('Soundbar'),
 };
 
@@ -71,6 +72,7 @@ const FURNITURE_GROUPS = [
   ['Appliances', ['washer', 'dryer', 'dishwasher', 'oven', 'microwave', 'coffeeMaker', 'coffeeMakerAuto', 'waterHeater']],
   ['Computers', ['macbook', 'pc', 'desk']],
   ['Speakers', ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar']],
+  ['Video games', ['ps4', 'ps5', 'switch']],
   ['Bedroom', ['bed', 'nightstand', 'dresser', 'wardrobe', 'builtInWardrobe', 'crib', 'mirror']],
   ['Bathroom', ['bathtub', 'shower', 'toilet', 'bidet', 'vanity']],
   ['Storage and hall', ['bookshelf', 'shoeCabinet', 'bench']],
@@ -566,6 +568,7 @@ export async function bootEditor(root) {
       ['furniture', 'furniture', t('Furniture'), () => add('furniture'), t('Add furniture')],
       ['speaker', 'speaker', t('Speakers'), () => add('furniture', { type: 'nestMini' }), t('Add a smart speaker')],
       ['computer', 'laptop', t('Computers'), () => add('furniture', { type: 'macbook' }), t('Add a computer')],
+      ['console', 'gamepad', t('Video games'), () => add('furniture', { type: 'ps5' }), t('Add a game console')],
     ];
   }
 
@@ -2461,6 +2464,31 @@ export async function bootEditor(root) {
           }),
           h('p.note', t('On a desk the height is about 0.76 m, on a dresser about 0.84 m. Link it to a computer found on the network to see whether it is awake.'))));
         nodes.push(links.deviceSection(item, 'computer', linkHooks));
+      }
+      if (['ps4', 'ps5', 'switch'].includes(item.type)) {
+        if (!item.id) item.id = uniqueId(item.type);
+        nodes.push(section(t('Game console'),
+          bind(t('Name'), text(), prop(item, 'name', '')),
+          bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }),
+          bind(t('Height above floor, m'), number(0.05), {
+            get: () => item.y ?? 0.45,
+            set: (v) => { const n = optNum(v); if (n === undefined) delete item.y; else item.y = n; },
+          }),
+          item.type === 'ps5' ? bind(t('Position'), choice([['vertical', t('Standing')], ['horizontal', t('Lying down')]]), {
+            get: () => item.orientation || 'vertical',
+            set: (v) => { if (v === 'vertical') delete item.orientation; else item.orientation = v; },
+            event: 'change',
+          }) : null,
+          bind(t('Manual address (IP)'), text(), {
+            get: () => item.host || '',
+            set: (v) => {
+              const host = String(v || '').trim();
+              if (host) { item.host = host; item.link = { service: 'consoles', id: host }; }
+              else { delete item.host; if (/^\d+\.\d+\.\d+\.\d+$/.test(item.link?.id || '')) delete item.link; }
+            },
+          }),
+          h('p.note', t('On a TV bench the height is about 0.45 m. A PlayStation is found on the network by itself and reports whether it is on or in rest mode. A Switch announces nothing: give it a manual address and it is detected by presence only.'))));
+        nodes.push(links.deviceSection(item, 'console', linkHooks));
       }
       if (['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(item.type)) {
         if (!item.id) item.id = uniqueId(item.type);

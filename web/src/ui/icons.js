@@ -10,7 +10,7 @@ import {
   EyeOff, WifiOff, Maximize2, Minimize2, Aperture, ChevronUp, PersonStanding, CircleDot, FlipVertical2, Cctv,
   Layers, Waypoints, Timer, ChevronsUp, RotateCw, ZoomIn, ZoomOut, SquareSplitHorizontal, CopyPlus, AppWindow, SquareDashed,
   TreePine, Sparkle, Waves, Gift, Star, Play, Pause, Locate, BatteryCharging, BatteryFull, BatteryMedium, BatteryLow, BatteryWarning,
-  HousePlug, Droplet, Pencil,
+  HousePlug, Droplet, Pencil, Gamepad2,
   Volume2, VolumeX, Volume1, Music, Speaker, Search, ArrowLeft, Menu, Fence, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid, Blinds,
 } from 'lucide';
 
@@ -57,6 +57,7 @@ const ICONS = {
   vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
   volume: Volume2, music: Music, speaker: Speaker, search: Search, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,
   previous: SkipBack, skip: SkipForward, keyboard: Keyboard, info: Info, input: HdmiPort, apps: LayoutGrid,
+  gamepad: Gamepad2,
   batteryCharging: BatteryCharging, batteryFull: BatteryFull, batteryMedium: BatteryMedium, batteryLow: BatteryLow, batteryWarning: BatteryWarning,
 };
 

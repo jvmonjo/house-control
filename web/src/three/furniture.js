@@ -729,6 +729,70 @@ const builders = {
     );
   },
 
+  // A PlayStation 4: two slanted black slabs with the light strip along
+  // the top front edge, lit while it is on.
+  ps4() {
+    const black = mat('#17181d', { rough: 0.35, metal: 0.2 });
+    const slab = (y) => {
+      const m = at(box(0.275, 0.026, 0.305, black, { r: 0.004 }), 0, y, 0);
+      m.rotation.x = 0.1;
+      return m;
+    };
+    const strip = at(box(0.24, 0.004, 0.006, new THREE.MeshStandardMaterial({
+      color: '#101820', roughness: 0.4, emissive: '#4db2ff', emissiveIntensity: 0,
+    })), 0, 0.052, 0.148);
+    strip.name = 'consoleLightMat';
+    const light = new THREE.PointLight('#4db2ff', 0, 1.2, 1.8);
+    light.position.set(0, 0.12, 0.25);
+    light.name = 'consoleLight';
+    return group(slab(0.004), slab(0.03), strip, light);
+  },
+
+  // A PlayStation 5: black core between two white fins, blue LED strip
+  // along the core. `orientation: 'horizontal'` lays it down (tombada);
+  // default stands upright (plantada).
+  ps5({ orientation } = {}) {
+    const core = at(box(0.085, 0.39, 0.26, mat('#101114', { rough: 0.3, metal: 0.3 }), { r: 0.01 }), 0, 0.005, 0);
+    const finMat = mat('#f2f3f5', { rough: 0.45 });
+    const fins = [-1, 1].map((side) => {
+      const fin = at(box(0.018, 0.4, 0.27, finMat, { r: 0.008 }), side * 0.055, 0, 0);
+      fin.rotation.z = side * -0.045;
+      return fin;
+    });
+    const strip = at(box(0.004, 0.34, 0.006, new THREE.MeshStandardMaterial({
+      color: '#101820', roughness: 0.4, emissive: '#2f7bff', emissiveIntensity: 0,
+    })), 0.046, 0.03, 0.128);
+    strip.name = 'consoleLightMat';
+    const light = new THREE.PointLight('#2f7bff', 0, 1.4, 1.8);
+    light.position.set(0, 0.25, 0.3);
+    light.name = 'consoleLight';
+    const upright = group(core, ...fins, strip, light);
+    if (orientation !== 'horizontal') return upright;
+    const laid = group(upright);
+    upright.rotation.z = Math.PI / 2;
+    upright.position.y = 0.075;
+    return laid;
+  },
+
+  // A Nintendo Switch in its dock: black dock, tablet rising above it
+  // with a glowing screen and neon Joy-Con either side.
+  switch() {
+    const dock = at(box(0.165, 0.105, 0.055, mat('#1c1d22', { rough: 0.4 }), { r: 0.008 }), 0, 0, 0);
+    const screen = at(box(0.17, 0.095, 0.012, new THREE.MeshStandardMaterial({
+      color: '#0a0d12', roughness: 0.25, emissive: '#7fd4ff', emissiveIntensity: 0,
+    }), { r: 0.004 }), 0, 0.075, 0.004);
+    screen.name = 'consoleLightMat';
+    const joy = (x, color) => at(box(0.036, 0.1, 0.016, mat(color, { rough: 0.45 }), { r: 0.008 }), x, 0.072, 0.004);
+    const led = at(box(0.008, 0.008, 0.004, new THREE.MeshStandardMaterial({
+      color: '#101820', emissive: '#39ff88', emissiveIntensity: 0,
+    })), -0.06, 0.012, 0.03);
+    led.name = 'consoleLightMat';
+    const light = new THREE.PointLight('#7fd4ff', 0, 1.1, 1.8);
+    light.position.set(0, 0.18, 0.25);
+    light.name = 'consoleLight';
+    return group(dock, screen, joy(-0.104, '#00c3e3'), joy(0.104, '#ff4554'), led, light);
+  },
+
   wardrobe({ width = 1.6, height = 2.1, color = WHITE }) {
     return group(
       at(box(width, height, 0.6, mat(color, { rough: 0.6 }), { r: 0.015 }), 0, 0, 0),
@@ -1477,6 +1541,9 @@ export function footprint(item) {
     case 'homepod': return [0.19, 0.19];
     case 'homepodMini': return [0.1, 0.1];
     case 'soundbar': return [w || 1.1, 0.12];
+    case 'ps4': return [0.28, 0.31];
+    case 'ps5': return item.orientation === 'horizontal' ? [0.42, 0.27] : [0.15, 0.27];
+    case 'switch': return [0.25, 0.08];
     case 'stairs': return [w || 1, item.depth || 2.8];
     default: return [0.6, 0.6];
   }
@@ -1497,6 +1564,7 @@ export function buildFurniture(items) {
   const wardrobes = [];
   const computerScreens = [];
   const speakerParts = [];
+  const consoleParts = [];
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
@@ -1504,13 +1572,13 @@ export function buildFurniture(items) {
       continue;
     }
     const g = make(item);
-    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25, macbook: 0.76, pc: 0.76 }[item.type] || 0;
+    const defaultY = { microwave: 0.9, coffeeMaker: 0.9, coffeeMakerAuto: 0.9, waterHeater: 1.25, macbook: 0.76, pc: 0.76, ps4: 0.45, ps5: 0.45, switch: 0.45 }[item.type] || 0;
     g.position.set(item.pos[0], item.y ?? defaultY, item.pos[1]);
     g.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
     const flat = g.userData.flat;
     g.traverse((o) => {
       if (o.isMesh) {
-        const fx = o.name === 'mirrorGlass' || o.name.startsWith('speaker');
+        const fx = o.name === 'mirrorGlass' || o.name.startsWith('speaker') || o.name.startsWith('console');
         o.castShadow = !flat && !fx;
         // A built-in wardrobe's structure is wall, and the wall it crosses
         // is its own shadow caster: receiving there only buys shadow acne
@@ -1540,6 +1608,12 @@ export function buildFurniture(items) {
       if (o.name === 'speakerDot') sp.dots.push(o);
     });
     if (sp.bars.length || sp.light) speakerParts.push(sp);
+    const cp = { id: item.id || null, mats: [] };
+    g.traverse((o) => {
+      if (o.name === 'consoleLightMat') cp.mats.push(o.material);
+      if (o.name === 'consoleLight') cp.light = o;
+    });
+    if (cp.mats.length) consoleParts.push(cp);
     if (item.type === 'builtInWardrobe') {
       const rot = THREE.MathUtils.degToRad(item.rot || 0);
       wardrobes.push({
@@ -1561,6 +1635,7 @@ export function buildFurniture(items) {
   // The first call sets each wardrobe at once, without animating.
   root.userData.computerScreens = computerScreens;
   root.userData.speakerParts = speakerParts;
+  root.userData.consoleParts = consoleParts;
   root.userData.cutawayView = (dx, dz) => {
     for (const w of wardrobes) {
       const facing = w.back[0] * dx + w.back[1] * dz;

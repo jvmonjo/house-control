@@ -1403,5 +1403,21 @@
   "Walnut effect": "Efecte noguera",
   "Oak effect": "Efecte roure",
   "Grey": "Gris",
-  "BESTÅ-style: one module per 0.6 m if Modules is empty. Any other colour can be set with the colour picker above.": "Estil BESTÅ: un mòdul cada 0,6 m si Mòduls està buit. Qualsevol altre color es pot posar amb el selector de color de dalt."
+  "BESTÅ-style: one module per 0.6 m if Modules is empty. Any other colour can be set with the colour picker above.": "Estil BESTÅ: un mòdul cada 0,6 m si Mòduls està buit. Qualsevol altre color es pot posar amb el selector de color de dalt.",
+  "Video games": "Videojocs",
+  "Game consoles": "Consoles de videojocs",
+  "Game console": "Consola de videojocs",
+  "Consoles": "Consoles",
+  "Add a game console": "Afegeix una consola",
+  "PlayStation found on this network; Switch by manual address, presence only": "PlayStation trobada en esta xarxa; Switch per adreça manual, només presència",
+  "Looking for consoles…": "Buscant consoles…",
+  "No PlayStation found. It answers discovery when on or in rest mode with network features enabled.": "No s'ha trobat cap PlayStation. Respon a la descoberta quan està en marxa o en mode repòs amb les funcions de xarxa activades.",
+  "Nothing to pair: pick a PlayStation or Switch model on the plan and link it. A PlayStation reports whether it is on or in rest mode. A Switch announces nothing, so give its model a manual address in the editor; it is then detected by presence on the network only.": "Res a emparellar: tria un model de PlayStation o Switch al plànol i enllaça'l. La PlayStation diu si està en marxa o en mode repòs. La Switch no s'anuncia, així que posa-li una adreça manual a l'editor; llavors es detecta només per presència a la xarxa.",
+  "Position": "Posició",
+  "Standing": "Plantada",
+  "Lying down": "Tombada",
+  "Manual address (IP)": "Adreça manual (IP)",
+  "On a TV bench the height is about 0.45 m. A PlayStation is found on the network by itself and reports whether it is on or in rest mode. A Switch announces nothing: give it a manual address and it is detected by presence only.": "Damunt del moble de TV l'alçada és d'uns 0,45 m. La PlayStation es troba sola a la xarxa i diu si està en marxa o en mode repòs. La Switch no s'anuncia: posa-li una adreça manual i es detecta només per presència.",
+  "A PlayStation reports whether it is on or in rest mode. A Switch is detected by presence on the network only.": "La PlayStation diu si està en marxa o en mode repòs. La Switch es detecta només per presència a la xarxa.",
+  "Rest mode": "Mode repòs"
 }

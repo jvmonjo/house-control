@@ -569,11 +569,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     const nodes = [
       sheetHead(cfg.name, h('div.sheet-sub', roomName.get(cfg.room) || '')),
       status,
-      h('div.sheet-note', t('Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.')),
+      h('div.sheet-note', ['ps4', 'ps5', 'switch'].includes(cfg.type)
+        ? t('A PlayStation reports whether it is on or in rest mode. A Switch is detected by presence on the network only.')
+        : t('Presence on the local network: awake means it answers discovery or a probe. A sleeping computer may still answer.')),
     ];
     const update = () => {
       const st = state.appliances[id] || {};
-      status.textContent = st.online === false ? t('Offline') : st.known === false ? t('Unknown') : st.on ? t('Awake') : t('Off or asleep');
+      status.textContent = st.online === false ? t('Offline') : st.known === false ? t('Unknown') : st.on ? t('On') : st.standby ? t('Rest mode') : t('Off or asleep');
     };
     update();
     return { nodes, update };
@@ -951,7 +953,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onControlsTo
     } else if (hit.kind === 'appliance') {
       const cfg = (config.appliances || []).find((a) => a.id === hit.id) || { name: hit.id };
       const s = state.appliances[hit.id] || {};
-      name = cfg.name; status = s.on ? t('Awake') : t('Off or asleep'); on = Boolean(s.on); color = '#35c4e8';
+      name = cfg.name; status = s.on ? t('On') : s.standby ? t('Rest mode') : t('Off or asleep'); on = Boolean(s.on); color = '#35c4e8';
     } else {
       const cfg = store.acCfg.get(hit.id);
       const s = state.acs[hit.id];
