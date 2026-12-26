@@ -7,6 +7,7 @@ import { createTVService } from './services/tv.js';
 import { createAqaraService } from './services/aqara.js';
 import { createGo2rtcService } from './services/go2rtc.js';
 import { createComputersService } from './services/computers.js';
+import { createConsolesService } from './services/consoles.js';
 import { createMusicService } from './services/music.js';
 import { createRtspManager, isRtspUrl } from './services/rtsp.js';
 
@@ -53,14 +54,15 @@ export function createHub({
   const aqara = providedServices?.aqara || createAqaraService({ storage, onChange: scheduleRefresh });
   const go2rtc = providedServices?.go2rtc || createGo2rtcService({ storage, onChange: scheduleRefresh });
   const computers = providedServices?.computers || createComputersService();
+  const consoles = providedServices?.consoles || createConsolesService();
   // Music search/play (Navidrome, Spotify, YouTube, Apple Music): no devices
   // of its own, so it stays out of serviceList/polling; it plays through the
   // linked speaker (HA play_media) or Spotify Connect.
   const music = providedServices?.music || createMusicService({ storage });
   const rtsp = providedServices?.rtsp || createRtspManager();
 
-  const serviceMap = { homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers };
-  const serviceList = [homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers];
+  const serviceMap = { homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers, consoles };
+  const serviceList = [homeassistant, hue, ikea, homebridge, roborock, tv, aqara, go2rtc, computers, consoles];
 
   // Plan links: appId -> { kind, service, id, sensor, blinds? }
   let links = new Map();
@@ -110,6 +112,7 @@ export function createHub({
       aqara: new Set(),
       go2rtc: new Set(),
       computers: new Set(),
+      consoles: new Set(),
     };
 
     if (plan && typeof plan === 'object') {
@@ -161,7 +164,7 @@ export function createHub({
         }
         seenFurnitureIds.add(item.id);
         const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(item.type);
-        if (item.smart !== true && !['macbook', 'pc'].includes(item.type) && !speaker) continue;
+        if (item.smart !== true && !['macbook', 'pc', 'ps4', 'ps5', 'switch'].includes(item.type) && !speaker) continue;
         if (item.link?.service && item.link?.id) {
           links.set(item.id, { kind: speaker ? 'speaker' : 'appliance', service: item.link.service, id: item.link.id, sensor: null });
           if (watchByService[item.link.service]) watchByService[item.link.service].add(item.link.id);
@@ -234,6 +237,7 @@ export function createHub({
       aqara: aqara.info(),
       go2rtc: go2rtc.info(),
       computers: computers.info(),
+      consoles: consoles.info(),
       music: music.info(),
     };
   }
@@ -347,6 +351,9 @@ export function createHub({
           on: reading.online !== false && reading.light?.on === true,
           known: reading.online !== false && typeof reading.light?.on === 'boolean',
           online: reading.online !== false,
+          // A PlayStation in rest mode says so itself; surface it so the
+          // card can tell rest mode from fully off.
+          ...(reading.console?.standby ? { standby: true } : {}),
         };
       } else if (link.kind === 'light' && reading?.light && reading.online !== false) {
         out.lights[appId] = reading.light;

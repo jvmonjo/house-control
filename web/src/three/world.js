@@ -141,13 +141,13 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
   const computerHits = [];
   for (const item of config.furniture || []) {
     const speaker = ['nestMini', 'googleHome', 'echoDot', 'echoShow', 'homepod', 'homepodMini', 'soundbar'].includes(item.type);
-    if ((!['macbook', 'pc'].includes(item.type) && !speaker) || !item.id || !item.pos) continue;
+    if ((!['macbook', 'pc', 'ps4', 'ps5', 'switch'].includes(item.type) && !speaker) || !item.id || !item.pos) continue;
     const cfg = { id: item.id, level: item.level };
     const hit = new THREE.Mesh(
       new THREE.BoxGeometry(speaker ? 0.7 : 1.1, 0.9, 0.9),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     );
-    hit.position.set(item.pos[0], (item.y ?? (speaker ? 0 : 0.76)) + 0.2, item.pos[1]);
+    hit.position.set(item.pos[0], (item.y ?? (speaker ? 0 : ['ps4', 'ps5', 'switch'].includes(item.type) ? 0.45 : 0.76)) + 0.2, item.pos[1]);
     hit.userData = { kind: speaker ? 'speaker' : 'appliance', id: cfg.id, level: cfg.level };
     floors.get(cfg.level)?.group.add(hit);
     computerHits.push(hit);
@@ -301,9 +301,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
       const item = (config.furniture || []).find((x) => x.id === f.id);
       const hit = computerHits.find((h) => h.userData.id === f.id);
       const p = hit ? hit.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(center.x, y + 1, center.z);
-      const heights = { homepodMini: 0.09, nestMini: 0.05, echoDot: 0.09, googleHome: 0.15, homepod: 0.17, echoShow: 0.25, soundbar: 0.07, macbook: 0.25, pc: 0.5 };
+      const heights = { homepodMini: 0.09, nestMini: 0.05, echoDot: 0.09, googleHome: 0.15, homepod: 0.17, echoShow: 0.25, soundbar: 0.07, macbook: 0.25, pc: 0.5, ps4: 0.06, ps5: 0.4, switch: 0.17 };
       const hgt = heights[item?.type] ?? 0.3;
-      const baseY = y + (item?.y ?? (f.kind === 'speaker' ? 0 : 0.76));
+      const baseY = y + (item?.y ?? (f.kind === 'speaker' ? 0 : ['ps4', 'ps5', 'switch'].includes(item?.type) ? 0.45 : 0.76));
       const fp = item ? footprint(item) : [0.4, 0.4];
       const spanObj = clamp(Math.max(fp[0], fp[1], hgt) * 2.2, 0.38, 2.4);
       box = new THREE.Box3().setFromCenterAndSize(
@@ -748,6 +748,17 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLongPick
         if (screen.keyboard) screen.keyboard.emissiveIntensity = on ? 0.35 + 0.85 * pulse : 0;
         if (screen.glow) screen.glow.opacity = on ? 0.10 + 0.22 * pulse : 0;
         if (screen.light) screen.light.intensity = on ? 0.35 + 0.75 * pulse : 0;
+        if (on) ambient = true;
+      }
+    }
+    // A console that is on lights its strip/screen, gently pulsing;
+    // off (or PlayStation rest mode) stays dark.
+    for (const { furniture } of floors.values()) {
+      for (const cp of furniture.userData.consoleParts || []) {
+        const on = Boolean(cp.id && store.state.appliances?.[cp.id]?.on);
+        const pulse = 0.5 + 0.5 * Math.sin(now / 420);
+        for (const m of cp.mats) m.emissiveIntensity = on ? 1.1 + 0.9 * pulse : 0;
+        if (cp.light) cp.light.intensity = on ? 0.25 + 0.45 * pulse : 0;
         if (on) ambient = true;
       }
     }

@@ -40,6 +40,7 @@ export const SERVICES = {
   roborock: { name: 'Roborock', short: 'Roborock' },
   tv: { name: t('TVs'), short: t('TV') },
   computers: { name: t('Computers'), short: t('Computers') },
+  consoles: { name: t('Game consoles'), short: t('Consoles') },
   music: { name: t('Music'), short: t('Music') },
 };
 export const FLOOR_KINDS = ['oak', 'walnut', 'tile', 'stone'];
@@ -412,13 +413,13 @@ export function normalize(raw) {
   const roomAt = (pos, level) => rooms.find((r) => r.level === level && Array.isArray(pos)
     && pos[0] >= r.x && pos[0] <= r.x + r.w && pos[1] >= r.z && pos[1] <= r.z + r.d)?.id;
   const appliances = furniture
-    .filter((f) => f.id && (f.smart === true || (['macbook', 'pc'].includes(f.type) && f.link)))
+    .filter((f) => f.id && (f.smart === true || (['macbook', 'pc', 'ps4', 'ps5', 'switch'].includes(f.type) && f.link)))
     .map((f) => ({
       id: f.id,
       // A linked computer is named by the computer itself unless renamed;
       // its room is the one it stands in, not the first room of the plan.
       name: f.name && f.name !== f.id ? f.name
-        : (['macbook', 'pc'].includes(f.type) && f.link?.id ? f.link.id : f.name || f.id),
+        : (['macbook', 'pc', 'ps4', 'ps5', 'switch'].includes(f.type) && f.link?.id && !/^\d+\.\d+\.\d+\.\d+$/.test(f.link.id) ? f.link.id : f.name || f.id),
       type: f.type,
       room: roomAt(f.pos, f.level) || (roomIds.has(f.room) ? f.room : rooms[0]?.id),
       link: f.link?.service && f.link?.id ? f.link : null,

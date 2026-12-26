@@ -6,7 +6,7 @@ import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 
 export const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'bed', 'tv', 'sparkles'];
 export const WALLS = ['north', 'south', 'east', 'west'];
-const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level', 'doors', 'style', 'mount', 'fronts', 'modules'];
+const FURNITURE_KEYS = ['type', 'pos', 'rot', 'width', 'height', 'depth', 'size', 'color', 'chairs', 'stools', 'upper', 'level', 'doors', 'style', 'mount', 'fronts', 'modules', 'orientation'];
 const LIGHT_KEYS = ['id', 'name', 'room', 'type', 'outlet', 'tree', 'garland', 'pos', 'y', 'rot', 'length', 'capabilities', 'color'];
 const AC_KEYS = ['id', 'name', 'room', 'wall', 'pos', 'y', 'min', 'max'];
 
@@ -426,6 +426,9 @@ export const FURNITURE_GUIDE = {
   homepod: 'Apple HomePod smart speaker; link to a Home Assistant speaker to show and control playback; place on furniture with y',
   soundbar: 'LG-style soundbar; option width; link to a Home Assistant speaker to show and control playback',
   pc: 'desktop PC with tower, monitor, keyboard and mouse; place on a desk with y around 0.76',
+  ps4: 'PlayStation 4 console, slanted black slab with light strip; place on a TV bench with y around 0.45; link to a discovered PlayStation to show on/rest mode',
+  ps5: 'PlayStation 5 console, white fins and black core; option orientation vertical (standing, default) or horizontal (lying down); place on a TV bench with y around 0.45; link to a discovered PlayStation to show on/rest mode',
+  switch: 'Nintendo Switch in its dock with neon Joy-Con; place on a TV bench with y around 0.45; detected by presence via manual address only',
   coffeeMakerAuto: 'bean-to-cup superautomatic coffee machine; place on a kitchen counter with y around 0.9; option smart',
   stairs: 'straight stairs up to the floor above, climbing towards the back (north at rot 0); options width, depth (its length)',
 };

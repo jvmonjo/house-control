@@ -9,7 +9,7 @@ import { SERVICES, linkOf, streamOf } from '../config.js';
 import { t, tn, lang, locale } from '../i18n.js';
 import { tvBrand } from '../tv-brands.js';
 
-const ORDER = ['smartlife', 'homeassistant', 'hue', 'ikea', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'music', 'computers', 'homekit'];
+const ORDER = ['smartlife', 'homeassistant', 'hue', 'ikea', 'homebridge', 'aqara', 'go2rtc', 'roborock', 'tv', 'music', 'computers', 'consoles', 'homekit'];
 const LOOK = {
   smartlife: { icon: 'plug', tint: '#ff7a3d', blurb: t('Tuya, Smart Life and the many brands built on them') },
   homeassistant: { icon: 'homeassistant', tint: '#18bcf2', blurb: t('Everything it runs: Zigbee, Matter, Nest, Xiaomi, Sonoff…') },
@@ -21,11 +21,12 @@ const LOOK = {
   roborock: { icon: 'vacuum', tint: '#3ec7a0', blurb: t('Roborock robot vacuums, through your Roborock app account') },
   tv: { icon: 'tv', tint: '#ff5a7a', blurb: t('Android TV, Apple TV, Samsung, LG, Roku and Chromecast, straight over your Wi-Fi') },
   computers: { icon: 'tv', tint: '#7dd3fc', blurb: t('Macs and PCs found on this network, by presence only') },
+  consoles: { icon: 'gamepad', tint: '#a78bfa', blurb: t('PlayStation found on this network; Switch by manual address, presence only') },
   music: { icon: 'music', tint: '#1db954', blurb: t('Search and play on your speakers: Navidrome, Spotify, YouTube, Apple Music') },
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'), computer: t('Computers'), speaker: t('Speakers'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Door and window sensors'), blind: t('Blinds and covers'), computer: t('Computers'), speaker: t('Speakers'), console: t('Game consoles'),
 };
 // What a lamp can do, as the note after linking one names it.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
@@ -1063,6 +1064,25 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   }
 
 
+  /* ---------- game consoles ---------- */
+
+  function consoles() {
+    if (!state.devices && !state.loading) setTimeout(() => load(), 0);
+    const found = devicesOf('consoles');
+    return [
+      section(t('On this network'),
+        state.loading ? h('p.note.busy', icon('spinner', 13), t('Looking for consoles…'))
+          : found.length ? found.map((d) => h('div.device',
+            h('span.dot.on'),
+            h('div', h('b', d.name), h('span', d.detail || d.id)),
+            usedBy().get(`consoles|${d.id}`) ? h('span.pill.on', usedBy().get(`consoles|${d.id}`)) : null))
+            : h('p.note', t('No PlayStation found. It answers discovery when on or in rest mode with network features enabled.')),
+        h('button.btn.link', { onclick: () => load() }, icon('radar', 13), t('Look again'))),
+      section(t('How it works'),
+        h('p.note', t('Nothing to pair: pick a PlayStation or Switch model on the plan and link it. A PlayStation reports whether it is on or in rest mode. A Switch announces nothing, so give its model a manual address in the editor; it is then detected by presence on the network only.'))),
+    ];
+  }
+
   /* ---------- music ---------- */
 
   const mus = {
@@ -1176,6 +1196,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (id === 'roborock') return roborock();
     if (id === 'tv') return tvs();
     if (id === 'computers') return computers();
+    if (id === 'consoles') return consoles();
     if (id === 'music') return music();
     return homeKit();
   }
